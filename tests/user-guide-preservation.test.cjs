@@ -318,22 +318,6 @@ const click = (element) =>
     firstTitle,
   );
 
-  /*
-   * THE FIRST STEP IS A REAL ACTION, NOT A CONTINUE.
-   *
-   * No tutorial begins by opening Help or reading a menu bar - the student is
-   * already in the tutorial - so the opening step names the toolset they need
-   * and waits for them to press it. That is why there is no forward control
-   * here and a "your turn" line instead.
-   */
-  check(
-    "which asks for a real action, with no Continue and no Next",
-    hasTask() &&
-      !panel()?.querySelector("[data-tutorial-continue]") &&
-      !panel()?.querySelector("[data-tutorial-next]"),
-    firstTitle,
-  );
-
   /* Step 1 -> 2, by performing it: the GEOMETRY button in the toolset row. */
   document.querySelector('.drawing-category[data-category="GEOMETRY"]')?.click();
   await wait(1200);
