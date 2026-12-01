@@ -73,7 +73,15 @@ test("typing a force's value changes its label, never its arrow", async () => {
   const source = statics.serializeStaticsObject(force);
 
   assert.match(source, /\(0,0\) -- \(0,30\)/, "the Source draws the arrow as drawn");
-  assert.match(source, /F = 5000/, "and states the typed value");
+
+  /*
+   * AND IT PRINTS NO VALUE BOX. The arrow is the statement: its direction and
+   * length are the two canvas clicks, and the magnitude is a property of the
+   * force, stated in its Features tab - not a "F = 5000" node the student never
+   * asked for. The magnitude is still ON the object and still round-trips.
+   */
+  assert.doesNotMatch(source, /F\s*=\s*5000/, "a Point Load prints no derived value");
+  assert.equal(force.geometry.magnitude, 5000, "the value is still stored");
 });
 
 test("turning a force rotates its drawn arrow at the same length", async () => {
@@ -132,11 +140,32 @@ test("the force's label sits at the arrowhead it is drawn with", async () => {
   const force = model.geometryFactories.force({ x: 0, y: 0 }, { x: 30, y: 0 }, {});
   profile.setForceVector(force.geometry, 900, 0);
 
-  /* The value node is placed just beyond the drawn head (30), not at 900. */
-  const node = /\\node\[[^\]]*\] at \((-?[\d.]+),(-?[\d.]+)\) \{\$F = 900/.exec(statics.serializeStaticsObject(force));
+  /*
+   * A FORCE WRITES NO VALUE NODE OF ITS OWN any more, so there is nothing to
+   * place - see `forceNodes`: the arrow is the statement, and a label the
+   * student gave it is still written at the head.
+   */
+  const node = /\\node\[[^\]]*\] at \((-?[\d.]+),(-?[\d.]+)\) \{\$F = 900/.exec(
+    statics.serializeStaticsObject(force),
+  );
 
-  assert.ok(node, "no value node");
-  assert.ok(Number(node[1]) > 30 && Number(node[1]) < 40, `label at x=${node[1]}`);
+  assert.equal(node, null, "no derived value node is written");
+
+  /*
+   * A LABEL THE STUDENT GAVE IT still sits at the drawn head (30), not at the
+   * magnitude (900) - that is the placement rule, and it is unchanged.
+   */
+  force.label = "R";
+
+  const placed = /\\node\[[^\]]*\] at \((-?[\d.]+),(-?[\d.]+)\) \{R\}/.exec(
+    statics.serializeStaticsObject(force),
+  );
+
+  assert.ok(placed, "the student's label is written");
+  assert.ok(
+    Number(placed[1]) > 30 && Number(placed[1]) < 40,
+    `label at x=${placed[1]}`,
+  );
 });
 
 test("an old force with no drawn end is drawn at its magnitude", async () => {

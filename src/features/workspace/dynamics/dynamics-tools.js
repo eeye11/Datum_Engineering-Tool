@@ -417,7 +417,7 @@ export function midpointBetween(start, end) {
 
 /* The default display sizes, in drawing units (one unit is one paper mm). */
 export const DYNAMICS_SIZES = Object.freeze({
-    /* The marker's DISPLAY SIZE, in screen pixels - see draw-dynamics.js. */
+    /* The marker's radius, in DRAWING units - drawn through the camera, so it compiles to the size shown. */
     particleRadius: 5,
     bodyWidth: 24,
     bodyHeight: 14,

@@ -113,31 +113,31 @@ check(
 check(
   "the new category is marked active BEFORE the reset runs",
   toolbar.indexOf('classList.add("active")') <
-    toolbar.lastIndexOf("resetActiveToolForCategory()"),
+    toolbar.lastIndexOf("resetActiveToolForCategory("),
   "the reset re-renders for whichever category the DOM says is current",
 );
 
 check(
   "the reset cancels an unfinished construction, preview and all",
-  /export function resetActiveToolForCategory[\s\S]{0,2000}?clearInteraction/.test(
+  /export function resetActiveToolForCategory[\s\S]{0,3000}?clearInteraction/.test(
     selection,
   ),
 );
 
 check(
   "it releases any drag the previous tool was holding",
-  /resetActiveToolForCategory[\s\S]{0,1200}?creationDrag = null/.test(selection) &&
-    /resetActiveToolForCategory[\s\S]{0,1400}?selectionDrag = null/.test(selection),
+  /resetActiveToolForCategory[\s\S]{0,1600}?creationDrag = null/.test(selection) &&
+    /resetActiveToolForCategory[\s\S]{0,1800}?selectionDrag = null/.test(selection),
 );
 
 check(
   "it clears temporary control handles",
-  /resetActiveToolForCategory[\s\S]{0,1800}?cancelManipulationDrag/.test(selection),
+  /resetActiveToolForCategory[\s\S]{0,2600}?cancelManipulationDrag/.test(selection),
 );
 
 check(
   "and it activates Select in the new category",
-  /resetActiveToolForCategory[\s\S]{0,2600}?setActiveTool\(\s*drawingState,\s*"select"\s*\)/.test(
+  /resetActiveToolForCategory[\s\S]{0,3400}?setActiveTool\(\s*drawingState,\s*"select"\s*\)/.test(
     selection,
   ),
 );
@@ -150,7 +150,7 @@ console.log("\n  and it does NOT modify the drawing\n");
  */
 check(
   "no feature is deleted or filtered out",
-  !/resetActiveToolForCategory[\s\S]{0,2600}?(removeObjectsAndDescendants|objects\.splice|objects = \[\]|\.filter\()/.test(
+  !/resetActiveToolForCategory[\s\S]{0,3400}?(removeObjectsAndDescendants|objects\.splice|objects = \[\]|\.filter\()/.test(
     selection,
   ),
   "switching category must leave the drawing intact",
@@ -158,7 +158,7 @@ check(
 
 check(
   "the selection is left alone",
-  !/resetActiveToolForCategory[\s\S]{0,2600}?selectedObjectIds = \[\]/.test(
+  !/resetActiveToolForCategory[\s\S]{0,3400}?selectedObjectIds = \[\]/.test(
     selection,
   ),
   "a student inspecting a beam should still have it selected after glancing away",

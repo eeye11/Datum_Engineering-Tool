@@ -23,6 +23,7 @@ import { drawingState } from "../editor-state.js";
 import { drawingCanvas } from "../dom.js";
 import enggNoteEditor from "../../../shared/ui/editors/note-editor.js";
 import enggInlineEntry from "../../../shared/ui/editors/inline-text-entry.js";
+import * as textTools from "../../../components/layout/toolbar/text-tools.js";
 import { renderProperties } from "../../../components/layout/panels/feature-panel.js";
 
 /*
@@ -71,6 +72,24 @@ export function installAxisLabelEditor() {
       });
 
       if (!hit) {
+        return;
+      }
+
+      /*
+       * A DIAGRAM'S AXIS NAME IS TYPED IN ANNOTATE (OR MATH / ANALYSIS).
+       *
+       * Axis names are independent text on a figure, and independent text
+       * belongs to those two categories (see `text-tools.js`). In every other
+       * toolset this press is left alone rather than opening a text field, so a
+       * Thermodynamics student clicks straight through to the diagram instead
+       * of landing in an editor they did not ask for.
+       */
+      if (
+        !textTools.categoryAllowsText(
+          globalThis.document?.querySelector(".drawing-category.active")?.dataset
+            ?.category
+        )
+      ) {
         return;
       }
 

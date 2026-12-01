@@ -6,7 +6,6 @@ import enggBodyFrames from "../../../shared/geometry/body-frames.js";
 import enggDrawingState from "../../../shared/model/drawing-state.js";
 import { renderCurrentDrawing } from "../../../components/layout/workspace/canvas-render.js";
 import { RIGID_BODY_HEIGHT, RIGID_BODY_WIDTH, staticsForceLineWidth } from "../constants.js";
-import { openMomentValuePrompt } from "../geometry/preview.js";
 import { drawingState } from "../editor-state.js";
 import { renderProperties } from "../../../components/layout/panels/feature-panel.js";
 import { STATICS_PLACEMENT_TOOLS } from "./statics-tools.js";
@@ -285,6 +284,14 @@ export function createStaticsFeature(
          * with, and it is written as the word rather than as a flag so
          * that the feature states its own sense instead of leaving a
          * reader to invert a boolean.
+         *
+         * THE SIZE IS THE SHARED DEFAULT, NOT A NUMBER OF ITS OWN. The
+         * symbol is a curved arc about the clicked point; writing 50 here used
+         * to be read as the arc's radius, which drew a symbol far larger than
+         * the one the source writer states - so a fresh moment was huge on the
+         * canvas and small on the sheet. Leaving `arcRadius` unset means both
+         * read `MOMENT_DEFAULT_RADIUS`, and the student's actions on the
+         * symbol are what change its size afterwards.
          */
         object =
             enggDrawingState.geometryFactories.moment(
@@ -379,21 +386,22 @@ export function createStaticsFeature(
 
     /*
      * ========================================================
-     * A MOMENT PLACED IN FREE SPACE IS ASKED ABOUT TOO
+     * A MOMENT IS PLACED BY ONE CLICK, AND ASKS NOTHING
      * ========================================================
      *
-     * A moment has TWO creation paths, and both must end the same way:
+     * A moment's symbol is a curved arc about the clicked point with an arrow
+     * at its end. That is the whole feature as it is drawn, and the click that
+     * places it answers everything the drawing needs - where it acts and which
+     * way it turns.
      *
-     *   on a body   two stages (point, then radius), committed by
-     *               `commitMomentPlacement`
-     *   in free space this one, a single click
+     * It used to open a text field here for the magnitude, on BOTH creation
+     * paths. That turned a one-click drawing tool into a dialog: the box
+     * appeared over the sheet, the status line asked for a number, and there was
+     * nothing about the arc that the number would have changed - its size is a
+     * presentation property and its sense is the direction. A value can still
+     * be stated in the Features tab, as every other property can.
      *
-     * The two-stage path was made to ask; this one was not, so a moment placed
-     * in empty space was still silently given a magnitude of 50 that the
-     * student never chose. The question is opened from the SHARED function, so
-     * `M`, `250` and an empty box mean the same thing whichever path placed it.
+     * So both paths end here: the moment is placed, selected, and the tool
+     * waits for the next one.
      */
-    if (type === "moment") {
-        openMomentValuePrompt(stored, previous);
-    }
 }

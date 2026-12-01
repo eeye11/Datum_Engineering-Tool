@@ -60,6 +60,21 @@ import { carnotCycleFeatures } from "../../features/workspace/model/thermodynami
         { matches: entity => entity.type === "annotate", draw: drawAnnotate },
         { matches: entity => entity.type === "annotation", draw: drawAnnotation },
         { matches: entity => entity.type === "beam" || entity.type === "truss" || entity.type === "cable" || entity.type === "shaft" || entity.type === "analysis-diagram", draw: drawMemberOrDiagram },
+        /*
+         * A LOAD DRAWN BY THE VARYING TOOL IS A VARYING LOAD.
+         *
+         * Both load tools build one `load` feature - a body, a direction and
+         * a profile of points - and both are drawn by the same painter. What
+         * the painter keys on is the SHAPE of that profile, and it has always
+         * read a profile whose points differ in magnitude as the varying one.
+         * The `staticsType` recorded at creation is the other, older
+         * statement of the same fact, so a varying load saved before this is
+         * still drawn (and listed, and annotated) as the varying load it is.
+         */
+        { matches: entity =>
+            entity.type === "load" &&
+            entity.engineering?.staticsType === "varying-distributed-load",
+          draw: drawUniformLoad },
         { matches: entity => entity.type === "load", draw: drawUniformLoad },
         { matches: entity => entity.type === "varying-load", draw: drawVaryingLoad },
         { matches: entity => entity.type === "connection", draw: drawGenericConnection },

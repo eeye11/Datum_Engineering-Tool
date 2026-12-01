@@ -50,6 +50,7 @@ import {
 } from "./guide-content.js";
 import {
   toolsForCategory,
+  rekeySharedTools,
   openingInstructionOf,
   mathInstructionOf,
 } from "./guide-tool-metadata.js";
@@ -65,6 +66,13 @@ import { instructionFor } from "./guide-wording.js";
 
 /* The open guide, if any. One at a time - it is a modal. */
 let openDialog = null;
+
+/*
+ * WHY THE TUTORIAL WORKSPACE COULD NOT BE SWAPPED, if it could not be.
+ * Recorded so the failure is visible rather than silent - see
+ * `enterTutorialWorkspace`.
+ */
+let workspaceError = null;
 
 /* Where the guide currently is, so Back knows what "back" means. */
 let currentScreen = "list";
@@ -371,11 +379,13 @@ function tutorialListHtml(section, mode = currentMode()) {
 
   return `
     <p class="datum-guide-lead">
-      Each tutorial walks through one workflow, one step at a time. A tutorial
+      Each tutorial walks through one workflow, one step at a time. Every
+      tutorial covers the same three stages: create the object, edit it directly
+      on the drawing, then edit it precisely in the Features tab. A tutorial
       points at the real controls and never changes your drawing.
     </p>
 
-    <ul class="datum-guide-list" role="list">
+    <ul class="datum-guide-list" role="list" data-help-target="guide-tutorial-list">
       ${tutorials
         .map(
           (tutorial) => `
@@ -485,6 +495,12 @@ function renderNote(note, entry) {
     );
   }
 
+  if (note.purpose) {
+    parts.push(
+      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Purpose</span> ${escapeHtml(note.purpose)}</p>`,
+    );
+  }
+
   if (note.context) {
     parts.push(
       `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Acts on</span> ${escapeHtml(note.context)}</p>`,
@@ -493,19 +509,27 @@ function renderNote(note, entry) {
 
   if (note.usage) {
     parts.push(
-      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Using it</span> ${escapeHtml(note.usage)}</p>`,
+      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">How to create</span> ${escapeHtml(note.usage)}</p>`,
+    );
+  }
+
+  if (note.construction && note.construction.length) {
+    parts.push(
+      `<ul class="datum-guide-ref-tips">${note.construction
+        .map((line) => `<li>${escapeHtml(line)}</li>`)
+        .join("")}</ul>`,
     );
   }
 
   if (note.properties) {
     parts.push(
-      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Properties</span> ${escapeHtml(note.properties)}</p>`,
+      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Features properties</span> ${escapeHtml(note.properties)}</p>`,
     );
   }
 
   if (note.handles) {
     parts.push(
-      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Handles</span> ${escapeHtml(note.handles)}</p>`,
+      `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Canvas editing</span> ${escapeHtml(note.handles)}</p>`,
     );
   }
 
@@ -514,6 +538,22 @@ function renderNote(note, entry) {
       `<ul class="datum-guide-ref-tips">${note.tips
         .map((tip) => `<li>${escapeHtml(tip)}</li>`)
         .join("")}</ul>`,
+    );
+  }
+
+  if (note.tutorial) {
+    const tutorial = (TUTORIALS[entry.sectionId] || []).find(
+      (candidate) => candidate.id === note.tutorial,
+    );
+
+    parts.push(
+      tutorial
+        ? `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Tutorial</span>
+             <button type="button" class="datum-guide-inline-link" data-guide-tutorial="${escapeHtml(
+               tutorial.id,
+             )}">${escapeHtml(tutorial.title)}</button></p>`
+        : `<p class="datum-guide-ref-line"><span class="datum-guide-ref-label">Tutorial</span>
+             <button type="button" class="datum-guide-inline-link" data-guide-show-tab="tutorials">See the Tutorials tab</button></p>`,
     );
   }
 
@@ -577,6 +617,13 @@ async function referenceEntriesHtml(section) {
 
   const entries = await toolsForCategory(section.category);
 
+  /*
+   * THE SHARED TOOLS ARE RE-KEYED TO THE REAL BUTTONS. See
+   * `rekeySharedTools`: a discipline's Select is one of a dozen copies on the
+   * page, and the reference link must lead to the one that is on screen.
+   */
+  const rekeyed = await rekeySharedTools(entries, section.category);
+
   if (!entries.length) {
     return `
       <div class="datum-guide-placeholder">
@@ -587,7 +634,7 @@ async function referenceEntriesHtml(section) {
   }
 
   const withInstruction = await Promise.all(
-    entries.map(async (entry) => {
+    rekeyed.map(async (entry) => {
       if (entry.parent || !entry.id) {
         return { entry, instruction: null };
       }
@@ -602,12 +649,18 @@ async function referenceEntriesHtml(section) {
 
   return `
     <p class="datum-guide-lead">
-      Every tool in this section, in the order the Tools panel shows them. The
-      first line of each entry is the instruction the status bar gives when the
-      tool is armed.
+      Every tool in this section, in the order the Tools panel shows them. Each
+      entry gives its purpose, how to create with it, the handles it offers on the
+      canvas, and the properties the Features tab holds. Open a tutorial from an
+      entry for guided practice; nothing here needs a tutorial to be opened.
     </p>
 
-    <ul class="datum-guide-list datum-guide-list-reference" role="list">
+    <label class="datum-guide-ref-filter">
+      <span class="datum-guide-ref-filter-label">Find a tool</span>
+      <input type="search" data-guide-ref-filter placeholder="Point, Arc, Polygon\u2026" />
+    </label>
+
+    <ul class="datum-guide-list datum-guide-list-reference" role="list" data-guide-ref-list>
       ${withInstruction
         .map(({ entry, instruction }) => {
           const note = entry.id ? TOOL_NOTES[entry.id] : null;
@@ -624,11 +677,51 @@ async function referenceEntriesHtml(section) {
                 ? { context: undefined, usage: instruction }
                 : merged;
 
-          return referenceEntryHtml(entry, withInstructionNote);
+          /*
+           * THE ENTRY REMEMBERS WHICH SECTION IT CAME FROM, so a note's
+           * `tutorial` id can be resolved against THIS section's tutorials and
+           * the link named in the reference is the one the student would find
+           * on the Tutorials tab.
+           */
+          return referenceEntryHtml(
+            { ...entry, sectionId: section.id },
+            withInstructionNote,
+          );
         })
         .join("")}
     </ul>
   `;
+}
+
+/*
+ * THE REFERENCE'S OWN FIND FIELD.
+ *
+ * A narrows-as-you-type filter over the entries already on the page: it hides
+ * any `<li>` whose visible text does not contain the typed words, and says so
+ * when nothing matches. It does not re-render or re-fetch anything, and it
+ * leaves the entries in their registry order - the list is not a second search
+ * screen, just a quick way to reach one tool without scrolling.
+ */
+function bindReferenceFilter(root) {
+  const input = root?.querySelector("[data-guide-ref-filter]");
+  const list = root?.querySelector("[data-guide-ref-list]");
+
+  if (!input || !list) {
+    return;
+  }
+
+  const items = Array.from(list.querySelectorAll(".datum-guide-ref"));
+
+  input.addEventListener("input", () => {
+    const term = input.value.trim().toLowerCase();
+
+    items.forEach((item) => {
+      const matches =
+        !term || item.textContent.toLowerCase().includes(term);
+
+      item.hidden = !matches;
+    });
+  });
 }
 
 function renderSection(body) {
@@ -643,7 +736,7 @@ function renderSection(body) {
 
   body.innerHTML = `
     <div class="datum-guide-section-head">
-      <h2 class="datum-guide-heading">
+      <h2 class="datum-guide-heading" data-help-target="guide-heading">
         <span class="datum-guide-heading-icon" aria-hidden="true">${sectionIcon(section)}</span>
         ${escapeHtml(section.title)}
       </h2>
@@ -655,6 +748,7 @@ function renderSection(body) {
           role="tab"
           class="datum-guide-tab"
           data-guide-tab="tutorials"
+          data-help-target="guide-tab-tutorials"
           aria-selected="${currentTab === "tutorials"}"
         >Tutorials</button>
         <button
@@ -662,6 +756,7 @@ function renderSection(body) {
           role="tab"
           class="datum-guide-tab"
           data-guide-tab="reference"
+          data-help-target="guide-tab-reference"
           aria-selected="${currentTab === "reference"}"
         >Tool Reference</button>
       </div>
@@ -689,6 +784,7 @@ function renderSection(body) {
     } else {
       panel.innerHTML = `<p class="datum-guide-loading">Loading&#8230;</p>`;
       panel.innerHTML = await referenceEntriesHtml(section);
+      bindReferenceFilter(panel);
     }
   };
 
@@ -954,15 +1050,27 @@ async function enterTutorialWorkspace() {
   try {
     const workspace = await import("./guide-workspace.js");
 
-    await workspace.enter();
+    const entered = await workspace.enter();
+
+    globalThis.__wsEnter = {
+      entered,
+      active: workspace.isTutorialWorkspaceActive(),
+    };
+
+    return entered;
   } catch (error) {
     /*
-     * A WORKSPACE THAT CANNOT BE SWAPPED IS NOT A REASON TO REFUSE TO TEACH.
-     * The tutorial's steps still explain what to do; the student simply works
-     * on their own sheet. Nothing is lost either way, because the alternative -
-     * opening a tutorial that told the student to draw in a sheet that never
-     * appeared - would be worse.
+     * A WORKSPACE THAT CANNOT BE SWAPPED IS NOT A REASON TO REFUSE TO TEACH,
+     * BUT IT IS A REASON TO SAY SO.
+     *
+     * The steps still explain what to do if the swap fails - but the student
+     * would then be drawing on their OWN sheet, which a tutorial must never
+     * cause silently. So the failure is recorded here and the tutorial reports
+     * it on its first step rather than pretending the scratch sheet is in place.
      */
+    workspaceError = error;
+
+    return false;
   }
 }
 
@@ -1142,6 +1250,9 @@ const enggUserGuide = {
   /* Exposed for tests, so the flow can be driven without poking at the DOM. */
   screens: () => ({ currentScreen, currentSectionId, currentTab }),
   startTutorialById: (tutorialId) => startTutorial(tutorialId),
+  /* The last workspace-swap failure, if any - for diagnosis and tests. */
+  workspaceError: () => workspaceError,
+  /* TEMP-DEBUG */ debug: () => openTutorial?.debugState?.(),
 };
 
 export default enggUserGuide;

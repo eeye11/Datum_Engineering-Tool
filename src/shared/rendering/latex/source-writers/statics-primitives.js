@@ -33,6 +33,7 @@ import {
 } from "../../../../tool-library/shared/primitives/tikz-style.js";
 
 import { COMPONENT_COLOURS } from "../../component-colours.js";
+import { MOMENT_DEFAULT_RADIUS } from "../symbol-sizes.js";
 import enggStaticsLabel from "../../../geometry/statics-label.js";
 
 /* ============================================================
@@ -1012,7 +1013,19 @@ function ownLabelAnchorOf(object) {
     return { at: home, anchor: "west" };
 }
 
-/* A force's own label and its magnitude, kept apart. */
+/*
+ * A FORCE'S OWN LABEL - and NOTHING ELSE.
+ *
+ * A Point Load used to print "F = 100 N" beside its arrowhead. That number is
+ * never typed: the arrow's direction and length are the two canvas clicks the
+ * student made, and the magnitude belongs to the feature (the Features tab and
+ * the object header state it). So the only text a force writes on the sheet is
+ * the label the student gave it, if any.
+ *
+ * `valuesShown` is still honoured for that label: it is the same display
+ * setting the rest of the drawing's stated values obey, and a force whose label
+ * IS a stated value hides with it, exactly as before.
+ */
 function forceNodes(object) {
     const geometry = object?.geometry || {};
     const style = object?.style || {};
@@ -1026,11 +1039,9 @@ function forceNodes(object) {
     const reach = Number.isFinite(magnitude) ? Math.abs(magnitude) : 0;
 
     /*
-     * THE VALUE SITS BESIDE THE ARROWHEAD THE SOURCE DRAWS - the stored `end`,
-     * the arrow the student drew. Placing it at `start + magnitude * direction`
-     * floated it away from the head whenever the typed value differed from the
-     * drawn length, which is the whole point of the two being separate. A force
-     * with no stored end is drawn at its magnitude, and so is labelled there.
+     * THE LABEL SITS BESIDE THE ARROWHEAD THE SOURCE DRAWS - the stored `end`,
+     * the arrow the student drew. A force with no stored end is drawn at its
+     * magnitude, and so is labelled there.
      */
     const storedEnd =
         geometry.end && Number.isFinite(Number(geometry.end.x)) && Number.isFinite(Number(geometry.end.y))
@@ -1046,27 +1057,12 @@ function forceNodes(object) {
 
     const label = labelTextOf(object);
 
-    if (label) {
+    if (label && valuesShown(object)) {
         nodes.push(labelNode({ at, text: label, colour, font, anchor: own ? own.anchor : direction.x >= 0 ? "west" : "east" }));
     }
 
-    if (valuesShown(object) && Number.isFinite(magnitude)) {
-        const unit = unitOf(object);
-        const text = `$F = ${formatNumber(magnitude)}${unit ? `\\ ${unit}` : ""}$`;
-
-        /* The value stands one line below the student's own label, never on it. */
-        const valueAt = own ? { x: at.x, y: at.y - font * 0.9 } : { x: at.x, y: at.y - font * 0.45 };
-
-        nodes.push(
-            labelNode({
-                at: valueAt,
-                text,
-                colour,
-                font,
-                anchor: own ? own.anchor : direction.x >= 0 ? "west" : "east",
-            }),
-        );
-    }
+    /* No derived magnitude node: see the note above the function. */
+    void magnitude;
 
     return nodes;
 }
@@ -1086,9 +1082,8 @@ function loadNodes(object) {
     const nodes = [];
 
     /*
-     * THE LOAD'S OWN LABEL COMES FROM THE SHARED ANCHOR; the INTENSITIES
-     * below keep the load's own offset, because they are engineering values
-     * printed at the ends of the field rather than the student's words.
+     * THE LOAD'S OWN LABEL COMES FROM THE SHARED ANCHOR. The intensities used
+     * to follow it; see below for why they no longer do.
      */
     const own = ownLabelAnchorOf(object);
     const label = labelTextOf(object);
@@ -1109,67 +1104,23 @@ function loadNodes(object) {
         return nodes;
     }
 
-    const unit = unitOf(object);
-
-    if (object.type === "varying-load") {
-        /* One intensity per end, from the stored values. */
-        const ends = [
-            { at: start, value: geometry.startIntensity },
-            { at: end, value: geometry.endIntensity },
-        ];
-
-        ends.forEach((entry) => {
-            const value = Number(entry.value);
-
-            if (!Number.isFinite(value)) {
-                return;
-            }
-
-            nodes.push(
-                labelNode({
-                    at: { x: Number(entry.at.x) + normal.x * 3, y: Number(entry.at.y) + normal.y * 3 },
-                    text: `$${formatNumber(value)}${unit ? `\\ ${unit}` : ""}$`,
-                    colour,
-                    font,
-                    anchor: normal.y >= 0 ? "south" : "north",
-                }),
-            );
-        });
-
-        return nodes;
-    }
-
-    const intensity = Number(geometry.intensity);
-
-    if (Number.isFinite(intensity)) {
-        /*
-         * A LOAD HAS NO CONVENTIONAL SYMBOL ON THE SHEET.
-         *
-         * The canvas draws a load's value as its intensity and unit - `20
-         * kN/m` - because the row of arrows already says which way it acts.
-         * This node used to state `$w = 20\ kN/m$` unconditionally, so the
-         * source printed a symbol the sheet did not, and a student who had
-         * typed a symbol of their own got both.
-         *
-         * So the symbol is written ONLY when the student stated one (the
-         * Features Label field, which the canvas reads as `magnitudeLabel`) -
-         * the same value in both places, from the same rule.
-         */
-        const symbol =
-            typeof object?.magnitudeLabel === "string"
-                ? object.magnitudeLabel.trim()
-                : "";
-
-        nodes.push(
-            labelNode({
-                at: { x: mid.x + normal.x * (font * 0.9), y: mid.y + normal.y * (font * 0.9) },
-                text: `$${symbol ? `${texText(symbol)} = ` : ""}${formatNumber(intensity)}${unit ? "\\ " + unit : ""}$`,
-                colour,
-                font,
-                anchor: normal.y >= 0 ? "south" : "north",
-            }),
-        );
-    }
+    /*
+     * A DISTRIBUTED LOAD PRINTS NO INTENSITY ON THE SHEET.
+     *
+     * The row of arrows is the statement: their direction and their reach are
+     * the canvas clicks the student made, and the intensity is a property of
+     * the load - it is stated in the Features tab and in the object header.
+     * A "20 kN/m" node beside arrows whose length nobody typed was text the
+     * student never asked for, and it is not drawn.
+     *
+     * THE VALUES THEMSELVES REMAIN. `intensity`, `startIntensity` and
+     * `endIntensity` are still read, saved, loaded and edited; nothing about
+     * the statics data or the Features tab changes.
+     */
+    void start;
+    void end;
+    void mid;
+    void normal;
 
     return nodes;
 }
@@ -1181,7 +1132,8 @@ function momentNodes(object) {
     const font = fontFor(style);
 
     const position = geometry.position || { x: 0, y: 0 };
-    const radius = Number(geometry.arcRadius) || 7;
+    const storedRadius = Number(geometry.arcRadius);
+    const radius = Number.isFinite(storedRadius) && storedRadius > 0 ? storedRadius : MOMENT_DEFAULT_RADIUS;
 
     const own = ownLabelAnchorOf(object);
     const at = own ? own.at : { x: Number(position.x) + radius * 0.35, y: Number(position.y) - radius - 1 };
@@ -1189,26 +1141,23 @@ function momentNodes(object) {
 
     const nodes = [];
 
+    /*
+     * A MOMENT WRITES NO VALUE, ONLY THE STUDENT'S OWN WORDS.
+     *
+     * This used to emit `$M = 50\ N\cdot m$` beside every moment whose values
+     * were shown, so a freshly placed moment produced that line in the source
+     * and that text on the sheet - a number nobody typed, next to a symbol that
+     * already states which way it turns. The canvas stopped deriving one; the
+     * writer must not write one either, or the two describe different pictures.
+     *
+     * A label the student actually wrote is still written, exactly as a
+     * resultant's is. The value itself is a property in the Features tab - it
+     * is the model's business, not the drawing's.
+     */
     const label = labelTextOf(object);
 
     if (label) {
         nodes.push(labelNode({ at, text: label, colour, font, anchor }));
-    }
-
-    const magnitude = Number(geometry.magnitude);
-
-    if (valuesShown(object) && Number.isFinite(magnitude)) {
-        const unit = unitOf(object);
-
-        nodes.push(
-            labelNode({
-                at: { x: at.x, y: at.y - font * 0.45 },
-                text: `$M = ${formatNumber(magnitude)}${unit ? `\\ ${unit}` : ""}$`,
-                colour,
-                font,
-                anchor,
-            }),
-        );
     }
 
     return nodes;

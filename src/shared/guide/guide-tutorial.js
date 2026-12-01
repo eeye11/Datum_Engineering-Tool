@@ -53,6 +53,22 @@ import {
 } from "./guide-device.js";
 import { instructionFor, taskFor, gestureLabel } from "./guide-wording.js";
 import { demoFor } from "./guide-demo.js";
+import {
+  findTarget,
+  containerFor,
+  revealTarget,
+  ensureStepState,
+  isLaidOut,
+  targetKey,
+  missingFor,
+  emptyTarget,
+} from "./guide-targets.js";
+import {
+  objectForStep,
+  outlineOf,
+  handlePoint,
+  selectionHandles,
+} from "./guide-drawing.js";
 
 /*
  * How long the pointer's arrival emphasis lasts, once. It is shorter than the
@@ -66,20 +82,23 @@ const POINTER_TRAVEL_MS = 420;
  * armed tool, a property edit and a new object alike. A short interval against
  * in-memory state is cheaper and far less fragile than subscribing to five
  * subsystems, and it stops dead when the tutorial does.
+ *
+ * IT IS SHORT BECAUSE IT IS THE LATENCY THE STUDENT FEELS. However quickly the
+ * check itself runs, a step cannot be recognised before the next poll - so this
+ * interval is the floor on "I did it ... did it notice?". Reading a handful of
+ * fields from in-memory state is trivial work, and the interval is cleared the
+ * moment the step completes.
  */
-const ACTION_POLL_MS = 220;
-
-/* How long a completed step is shown before the next one appears. */
-const ADVANCE_DELAY_MS = 420;
+const ACTION_POLL_MS = 80;
 
 /*
- * How long the canvas demonstration takes, and the pause before it begins.
+ * How long a completed step is shown before the next one appears.
  *
- * Short and once. A demonstration that keeps sweeping across the sheet competes
- * with the instruction and with whatever the student is trying to draw - so the
- * mark acts it out one time and then leaves the endpoints behind.
+ * Long enough to read the tick that confirms the step and to see the change on
+ * the sheet, short enough that it does not feel like waiting. It is a pause, not
+ * a timeout: nothing is being loaded, so it does not need to be generous.
  */
-const DEMO_TRAVEL_MS = 720;
+const ADVANCE_DELAY_MS = 260;
 
 /*
  * ============================================================
@@ -187,55 +206,11 @@ function toScreen(point, frame, camera) {
  * FINDING A TARGET
  * ============================================================
  *
- * One function per target kind, returning an element or null. Kept small and
- * explicit: a selector invented per call site is a selector nobody can search
- * for when the markup changes.
+ * The lookup itself lives in `guide-targets.js`, so the overlay, the restriction
+ * and the tests all resolve a step's target the same way. What remains here is
+ * the part that must run against the OVERLAY's own layout: measuring, measuring
+ * again after a reveal, and reporting a target that genuinely cannot be found.
  */
-function findTarget(target) {
-  if (!target || !target.kind) {
-    return null;
-  }
-
-  switch (target.kind) {
-    case "menu":
-      return document.querySelector(
-        `.datum-menu-label[data-menu-id="${cssEscape(target.id)}"]`,
-      );
-
-    case "category":
-      return document.querySelector(
-        `.drawing-category[data-category="${cssEscape(target.id)}"]`,
-      );
-
-    case "tool":
-      return document.querySelector(
-        `.drawing-tool[data-tool-id="${cssEscape(target.id)}"]`,
-      );
-
-    case "control":
-      return document.getElementById(target.id);
-
-    case "canvas":
-      return (
-        document.querySelector(".drawing-canvas") ||
-        document.querySelector(".drawing-canvas-area")
-      );
-
-    case "guide":
-      return document.querySelector("[data-guide-body]");
-
-    default:
-      return null;
-  }
-}
-
-function cssEscape(value) {
-  if (globalThis.CSS && typeof globalThis.CSS.escape === "function") {
-    return globalThis.CSS.escape(String(value));
-  }
-
-  return String(value).replace(/["\\]/g, "\\$&");
-}
 
 /*
  * THE CONTROL THAT STANDS FOR A TARGET THAT IS NOT ON SCREEN.
@@ -248,47 +223,12 @@ function cssEscape(value) {
  *
  * So each kind of target has a CONTAINER that genuinely holds it, and that is
  * what is outlined when the exact control cannot be found. The instruction
- * still says what to do; the ring says where to look for it.
+ * still says what to do; the ring says where to look for it. The container is
+ * never presented as the target: `guide-targets.js` records the miss, and the
+ * panel says the control could not be found.
  */
 function fallbackTarget(target) {
-  switch (target?.kind) {
-    case "tool":
-      /* A tool lives in the Tools panel - outline the panel. */
-      return (
-        document.getElementById("drawingToolList") ||
-        document.getElementById("drawingToolPanel")
-      );
-
-    case "category":
-      /* The toolset strip, which holds every category button. */
-      return (
-        document.querySelector(".drawing-toolbar-scroll") ||
-        document.querySelector(".drawing-toolbar")
-      );
-
-    case "menu":
-      /*
-       * A MENU COMMAND THAT IS NOT DRAWN. The menu's own bar is the container,
-       * but ringing the whole bar would include the other five labels - so the
-       * LABEL the command lives under is preferred, and the bar is only the
-       * last resort for a menu that is not in the bar at all.
-       */
-      return (
-        document.querySelector(
-          `.datum-menu-label[data-menu-id="${cssEscape(target.id)}"]`,
-        ) || document.getElementById("datumMenuBar")
-      );
-
-    case "control":
-      /* A control that is hidden is most often inside a closed panel tab. */
-      return (
-        document.getElementById("drawingFeaturesPanel") ||
-        document.getElementById("drawingPanelFeatures")
-      );
-
-    default:
-      return document.querySelector(".drawing-canvas");
-  }
+  return containerFor(target);
 }
 
 /*
@@ -303,12 +243,22 @@ function rectOf(element) {
     return null;
   }
 
-  const rect = element.getBoundingClientRect();
-
-  if (!rect || (rect.width === 0 && rect.height === 0)) {
+  if (!isLaidOut(element)) {
     return null;
   }
 
+  const rect = element.getBoundingClientRect();
+
+  if (!rect) {
+    return null;
+  }
+
+  /*
+   * NOTHING IS MEASURED OFF-SCREEN EITHER. A control scrolled out of its panel
+   * is made visible by `holeForStep` before it is measured, so finding it here
+   * means it really is on the page; one that is still entirely above or below
+   * the viewport is reported as missing rather than ringed where nobody looks.
+   */
   if (rect.bottom < 0 || rect.top > window.innerHeight) {
     return null;
   }
@@ -436,21 +386,15 @@ let unsubscribeMode = null;
  */
 let lastHole = null;
 
-function sameHole(a, b) {
-  return Boolean(
-    a &&
-      b &&
-      Math.round(a.left) === Math.round(b.left) &&
-      Math.round(a.top) === Math.round(b.top) &&
-      Math.round(a.width) === Math.round(b.width) &&
-      Math.round(a.height) === Math.round(b.height),
-  );
-}
+/*
+ * A LAYOUT REDRAW ALREADY SCHEDULED. A resize can fire dozens of times a
+ * second and a panel scroll once per notch; the flag makes them ONE redraw per
+ * frame instead of a queue of them fighting each other.
+ */
+let layoutPending = false;
 
 /* The canvas demonstration: its own layer, its own timers, its own geometry. */
 let demoLayer = null;
-let demoStart = null;
-let demoEnd = null;
 let demoTimers = [];
 let demoRun = 0;
 
@@ -501,10 +445,15 @@ function stepTask(step) {
  * definition cannot reintroduce the highlight.
  */
 function isHelpMenuTarget(target) {
-  return (
-    target?.kind === "menu" &&
-    /^(help|user-?guide)$/i.test(String(target.id || ""))
-  );
+  if (!target) {
+    return false;
+  }
+
+  if (target.kind === "menu") {
+    return /^(help|user-?guide)$/i.test(String(target.id || ""));
+  }
+
+  return /^menu(-label)?-(help|user-?guide)$/i.test(String(target.helpTarget || ""));
 }
 
 function tutorialStep(index) {
@@ -994,8 +943,6 @@ function clearDemo() {
   }
 
   demoLayer = null;
-  demoStart = null;
-  demoEnd = null;
 }
 
 /* The element that carries one demonstration shape. */
@@ -1015,55 +962,345 @@ function demoElement(cls) {
  * demonstrated underneath it would have its first half hidden behind the
  * words. The start point is therefore pushed below the panel's bottom edge
  * whenever the natural one would fall behind it.
+ *
+ * A SEQUENCE ANCHORED TO THE DRAWING IS NOT MOVED. Once the clicks are anchored
+ * on the student's own pending point (or on the object's real grip) they are at
+ * the only place that is correct, and shifting them would put the demonstration
+ * off the geometry it is about - so the panel moves instead, which `placePanel`
+ * already does when the target is on the sheet.
  */
-function demoPoints(step, frame, camera) {
+async function demoPoints(step, frame, camera) {
   if (!step?.action || !frame || !camera) {
     return null;
   }
 
-  const shape = demoShape(step, frame, camera);
+  const shape = await demoShape(step, frame, camera);
 
-  if (!shape) {
+  if (!shape || !shape.clicks.length) {
     return null;
+  }
+
+  shape.outline = projectOutline(shape.object, frame, camera);
+
+  if (shape.anchored) {
+    return shape;
   }
 
   const panelRect = panel?.getBoundingClientRect();
 
-  if (panelRect && panelRect.height) {
-    const floor = panelRect.bottom + 28;
+  /*
+   * THE SEQUENCE IS PLACED IN THE FREE AREA OF THE SHEET, not wherever the
+   * camera's centre happens to fall.
+   *
+   * The instruction panel sits over the top of the drawing, so a demonstration
+   * built around the camera's centre can land behind it - and a marker hidden
+   * under the card is exactly the one the step is pointing at. So the whole
+   * sequence is first translated so that its HIGHEST point clears the panel,
+   * then translated again if it would run off the bottom of the window.
+   *
+   * Both shifts move every click together, so the geometry of the demonstration
+   * is preserved: only where it sits changes, never how it is shaped.
+   */
+  const points = shape.clicks.flatMap((click) => click.geometry || [click.point]);
 
-    if (shape.from.y < floor) {
-      const dy = floor - shape.from.y;
+  const top = Math.min(...points.map((vertex) => vertex.y));
+  const bottom = Math.max(...points.map((vertex) => vertex.y));
 
-      shape.from = { x: shape.from.x, y: shape.from.y + dy };
+  const MARGIN = 30;
 
-      if (shape.via) {
-        shape.via = { x: shape.via.x, y: shape.via.y + dy };
-      }
+  const floor = panelRect && panelRect.height ? panelRect.bottom + MARGIN : 0;
 
-      if (shape.to) {
-        shape.to = { x: shape.to.x, y: shape.to.y + dy };
-      }
-    }
+  let dy = 0;
+
+  if (top < floor) {
+    dy = floor - top;
+  }
+
+  const viewportBottom = window.innerHeight - MARGIN;
+
+  if (bottom + dy > viewportBottom) {
+    /*
+     * A SEQUENCE TALLER THAN THE FREE SPACE IS CENTRED IN IT rather than pushed
+     * off the edge. It cannot be shown in full, and half of it on screen is
+     * worth more than all of it below the fold.
+     */
+    const free = viewportBottom - floor;
+    const height = bottom - top;
+
+    dy = free > height
+      ? floor - top
+      : floor + (free - height) / 2 - top;
+  }
+
+  if (dy) {
+    shape.clicks = shape.clicks.map((click) => shiftClick(click, dy));
   }
 
   return shape;
 }
 
-/* The demonstration, converted to screen pixels. */
-function demoShape(step, frame, camera) {
+/* One click's points, moved down the screen by `dy`. */
+function shiftClick(click, dy) {
+  const drop = (vertex) =>
+    vertex ? { x: vertex.x, y: vertex.y + dy } : vertex;
+
+  return {
+    ...click,
+    point: drop(click.point),
+    centre: drop(click.centre),
+    geometry: click.geometry ? click.geometry.map(drop) : null,
+  };
+}
+
+/*
+ * THE DEMONSTRATION, CONVERTED TO SCREEN PIXELS.
+ *
+ * THE CREATION OF A MULTI-CLICK SHAPE IS SHOWN FROM THE CLICKS THE STUDENT HAS
+ * ALREADY MADE. `demoFor` produces the sequence in the middle of the sheet;
+ * `anchorCreation` then moves the click THIS step is about onto the real tool's
+ * next point (`drawingState.interaction.points`), so the second click of a line
+ * starts from where the student actually clicked, with the first point marked
+ * where it really is. The geometry drawn between them is the same geometry
+ * `applyGeometry` would draw, so what the step shows and what the student's
+ * own click leaves cannot describe two different shapes.
+ */
+async function demoShape(step, frame, camera) {
+  /*
+   * THE STEP DECIDES HOW MANY CLICKS TO SHOW, and `demoFor` reads it from the
+   * step's own `action.click.through` (or `demoClicks`) - so the picture and the
+   * instruction always describe the same click. See `guide-demo.js`.
+   */
   const spec = demoFor(step, demoView(frame, camera));
 
   if (!spec) {
     return null;
   }
 
-  return {
+  const scale = camera.perUnit * camera.zoom;
+
+  const shape = {
     kind: spec.kind,
-    from: toScreen(spec.from, frame, camera),
-    via: spec.via ? toScreen(spec.via, frame, camera) : null,
-    to: spec.to ? toScreen(spec.to, frame, camera) : null,
+    total: spec.total || (spec.clicks ? spec.clicks.length : 0),
+    complete: Boolean(spec.complete),
+    handle: spec.handle || null,
+    clicks: (spec.clicks || []).map((click) => ({
+      point: toScreen(click.point, frame, camera),
+      completes: Boolean(click.completes),
+      prompt: Boolean(click.prompt),
+      handle: click.handle || null,
+      shape: click.shape || null,
+      centre: click.centre ? toScreen(click.centre, frame, camera) : null,
+      radius: typeof click.radius === "number" ? click.radius * scale : null,
+      geometry: Array.isArray(click.geometry)
+        ? click.geometry.map((vertex) => toScreen(vertex, frame, camera))
+        : null,
+    })),
   };
+
+  if (step?.action?.kind === "change") {
+    await anchorDrag(step, shape, frame, camera);
+  } else if (step?.action?.kind === "create") {
+    await anchorCreation(step, shape, frame, camera);
+  }
+
+  return shape;
+}
+
+/*
+ * A CREATION STEP, ANCHORED ON THE TOOL'S REAL NEXT POINT.
+ *
+ * The first click is the tool's own first pending point when it already has
+ * one; the current click is the next point along the demonstrated gesture,
+ * moved so it starts at that point. Markers for earlier clicks are drawn where
+ * those clicks really landed.
+ */
+async function anchorCreation(step, shape, frame, camera) {
+  const through =
+    Number(step?.action?.click?.through) || Number(step?.demoClicks) || 0;
+
+  if (through <= 1) {
+    return;
+  }
+
+  let points = [];
+
+  try {
+    const editor = await import("../../features/workspace/editor-state.js");
+
+    points = Array.isArray(editor.drawingState?.interaction?.points)
+      ? editor.drawingState.interaction.points.filter(Boolean)
+      : [];
+  } catch (error) {
+    return;
+  }
+
+  if (!points.length) {
+    return;
+  }
+
+  const first = points[0];
+
+  const start = shape.clicks[0]?.point;
+
+  const dx = first.x - (start?.x ?? first.x);
+  const dy = first.y - (start?.y ?? first.y);
+
+  shape.anchored = true;
+
+  shape.clicks = shape.clicks.map((click, index) => {
+    /* Marker `index` is click `index + 1`; the ones already made sit on their
+       own points. */
+    if (index < through - 1 && points[index]) {
+      return {
+        ...click,
+        point: toScreen(points[index], frame, camera),
+        centre: null,
+        geometry: null,
+      };
+    }
+
+    return {
+      ...click,
+      point: { x: click.point.x + dx, y: click.point.y + dy },
+      centre: click.centre ? { x: click.centre.x + dx, y: click.centre.y + dy } : null,
+      geometry: click.geometry
+        ? click.geometry.map((vertex) => ({ x: vertex.x + dx, y: vertex.y + dy }))
+        : null,
+    };
+  });
+}
+
+/*
+ * A DRAG STEP, ANCHORED ON THE REAL OBJECT AND THE REAL GRIP.
+ *
+ * The object's own outline, its real handles and the named grip come from
+ * `guide-drawing.js` - the same handle model the canvas draws and hit-tests - so
+ * a step saying "press the lower-right corner grip" marks the corner the
+ * student would actually find there. When there is no object of that type yet
+ * (a step is shown before the object exists) the demonstrated gesture is left as
+ * the middle-of-sheet shape `guide-demo.js` produced.
+ */
+async function anchorDrag(step, shape, frame, camera) {
+  let object = null;
+
+  try {
+    object = await objectForStep(step);
+  } catch (error) {
+    return;
+  }
+
+  if (!object) {
+    return;
+  }
+
+  shape.object = outlineOf(object);
+  shape.objectType = object.type;
+  shape.anchored = true;
+
+  const kind = step?.action?.handle?.kind;
+
+  if (kind) {
+    const grip = await handlePoint(object, kind);
+
+    if (grip) {
+      const from = toScreen(grip, frame, camera);
+
+      const dx = from.x - shape.clicks[0].point.x;
+      const dy = from.y - shape.clicks[0].point.y;
+
+      shape.clicks = shape.clicks.map((click) => ({
+        ...click,
+        point: { x: click.point.x + dx, y: click.point.y + dy },
+      }));
+
+      shape.grip = from;
+    }
+  }
+
+  shape.handles = (await selectionHandles().catch(() => []))
+    .filter((handle) => handle?.point)
+    .map((handle) => ({ kind: handle.kind, point: toScreen(handle.point, frame, camera) }));
+}
+
+/* A drawing outline, projected to the screen. */
+function projectOutline(outline, frame, camera) {
+  if (!outline) {
+    return null;
+  }
+
+  if (outline.kind === "polyline") {
+    return {
+      ...outline,
+      points: outline.points.map((vertex) => toScreen(vertex, frame, camera)),
+    };
+  }
+
+  if (outline.kind === "segment") {
+    return {
+      kind: "segment",
+      start: toScreen(outline.start, frame, camera),
+      end: toScreen(outline.end, frame, camera),
+    };
+  }
+
+  if (outline.kind === "circle") {
+    return {
+      kind: "circle",
+      centre: toScreen(outline.centre, frame, camera),
+      radius: outline.radius * camera.perUnit * camera.zoom,
+    };
+  }
+
+  if (outline.kind === "point") {
+    return { kind: "point", point: toScreen(outline.point, frame, camera) };
+  }
+
+  return null;
+}
+
+export { projectOutline };
+
+/*
+ * DRAW THE GEOMETRY ONE CLICK HAS LEFT ON THE SHEET.
+ *
+ * DERIVED from the click's own `geometry`, so an intermediate picture cannot
+ * describe a different shape from the click beside it:
+ *
+ *   a circle              centre plus radius (the second click of a Circle)
+ *   a polyline            the open edges through the placed points so far
+ *   an arc                the curve through its three points
+ *   nothing               no outline yet - the first click of most tools
+ *
+ * The pair that matches is shown and the rest are hidden, so a step never keeps
+ * a stale ring from the step before it.
+ */
+function applyGeometry(click, layer) {
+  const { ringInk, ringGold, circleInk, circleGold } = layer;
+
+  const geometry = Array.isArray(click?.geometry) ? click.geometry : null;
+
+  const isCircle = click?.shape === "circle" && click.centre;
+
+  const showRing = Boolean(geometry && geometry.length > 1 && !isCircle);
+
+  const pointsAttr = showRing
+    ? geometry.map((vertex) => `${vertex.x},${vertex.y}`).join(" ")
+    : "";
+
+  [ringInk, ringGold].forEach((element) => {
+    element.hidden = !showRing;
+    element.setAttribute("points", pointsAttr);
+  });
+
+  [circleInk, circleGold].forEach((element) => {
+    element.hidden = !isCircle;
+
+    if (isCircle) {
+      element.setAttribute("cx", String(click.centre.x));
+      element.setAttribute("cy", String(click.centre.y));
+      element.setAttribute("r", String(Math.max(1, click.radius || 1)));
+    }
+  });
 }
 
 /*
@@ -1090,13 +1327,13 @@ function runDemo(step, { animate = true } = {}) {
   clearDemo();
 
   if (!overlay || !hasDemo(step)) {
-    return;
+    return Promise.resolve();
   }
 
   const frame = canvasFrame();
 
   if (!frame) {
-    return;
+    return Promise.resolve();
   }
 
   const run = demoRun;
@@ -1140,74 +1377,117 @@ function runDemo(step, { animate = true } = {}) {
   gold.setAttribute("fill", "none");
   trail.append(gold);
 
-  demoStart = demoElement("datum-tutorial-demo-marker");
-  demoStart.classList.add("datum-tutorial-demo-start");
+  /*
+   * THE GEOMETRY THE CLICKS LEAVE, EACH AS AN INK/GOLD PAIR.
+   *
+   * An open polyline for the edges between the points placed so far, and a
+   * circle for a radial tool. The pair the current click does not use is
+   * hidden, so a circle step never keeps a stale ring from the one before it.
+   */
+  const ringInk = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  ringInk.setAttribute("class", "datum-tutorial-demo-outline");
+  ringInk.setAttribute("fill", "none");
+  trail.append(ringInk);
 
-  demoEnd = demoElement("datum-tutorial-demo-marker");
-  demoEnd.classList.add("datum-tutorial-demo-end");
+  const ringGold = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  ringGold.setAttribute("class", "datum-tutorial-demo-outline datum-tutorial-demo-gold");
+  ringGold.setAttribute("fill", "none");
+  trail.append(ringGold);
+
+  const circleInk = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circleInk.setAttribute("class", "datum-tutorial-demo-outline");
+  circleInk.setAttribute("fill", "none");
+  trail.append(circleInk);
+
+  const circleGold = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circleGold.setAttribute("class", "datum-tutorial-demo-outline datum-tutorial-demo-gold");
+  circleGold.setAttribute("fill", "none");
+  trail.append(circleGold);
+
+  const layer = { ringInk, ringGold, circleInk, circleGold };
+
+  /* The numbered click markers, one per click, in creation order. */
+  const numbered = [];
 
   overlay.append(demoLayer);
 
-  const draw = () => {
+  const draw = async () => {
     if (run !== demoRun || !demoLayer) {
-      return Promise.resolve(null);
+      return null;
     }
 
     const current = canvasFrame();
 
-    return cameraOf().then((camera) => {
-      if (run !== demoRun || !demoLayer || !camera) {
-        return null;
-      }
+    const camera = await cameraOf();
 
-      const points = demoPoints(step, current, camera);
+    if (run !== demoRun || !demoLayer || !camera) {
+      return null;
+    }
 
-      if (!points) {
-        return null;
-      }
+    const sequence = await demoPoints(step, current, camera);
 
-      const { from, to } = points;
+    if (!sequence || !sequence.clicks.length || run !== demoRun || !demoLayer) {
+      return null;
+    }
 
-      trail.setAttribute("width", String(window.innerWidth));
-      trail.setAttribute("height", String(window.innerHeight));
+    trail.setAttribute("width", String(window.innerWidth));
+    trail.setAttribute("height", String(window.innerHeight));
 
-      placeDemoMarker(demoStart, from, "Start");
+    /*
+     * THE OBJECT THE STEP IS ABOUT, when it is about an existing one. Its
+     * outline and its real grips are drawn from the drawing model, so an edit
+     * step shows the shape it actually edits and the grip it actually grabs.
+     */
+    if (sequence.outline) {
+      drawOutline(sequence.outline, trail);
+    }
 
-      if (to) {
-        placeDemoMarker(demoEnd, to, "End");
-        demoEnd.hidden = false;
+    (sequence.handles || []).forEach((handle) => {
+      const grip = demoElement("datum-tutorial-demo-handle");
 
-        /* A path that curves gets its middle point; a straight one does not. */
-        const pointsAttr = points.via
-          ? `${from.x},${from.y} ${points.via.x},${points.via.y} ${to.x},${to.y}`
-          : `${from.x},${from.y} ${to.x},${to.y}`;
-
-        [line, gold].forEach((rule) => {
-          rule.setAttribute("points", pointsAttr);
-        });
-
-        /* The trail is drawn by the gesture, so its length is its own. */
-        const length = pathLength(
-          points.via ? [from, points.via, to] : [from, to],
-        );
-
-        [line, gold].forEach((rule) => {
-          rule.style.strokeDasharray = `${length}`;
-          rule.style.strokeDashoffset = animate ? `${length}` : "0";
-        });
-      } else {
-        demoEnd.hidden = true;
-        line.setAttribute("points", "");
-        gold.setAttribute("points", "");
-      }
-
-      return { ...points, line, gold };
+      grip.dataset.kind = handle.kind;
+      placeDemoMarker(grip, handle.point, `Grip ${handle.kind}`);
     });
+
+    /*
+     * A NUMBER FOR EVERY CLICK THE TOOL WILL ASK FOR, not just the ones the
+     * instruction has reached yet: the order has to be visible, and the
+     * earlier clicks stay on the sheet as "done" markers. The last one the
+     * step is about is emphasised; the completing click has its own ring.
+     */
+    sequence.clicks.forEach((click, index) => {
+      const marker = demoElement("datum-tutorial-demo-marker");
+      marker.classList.add("datum-tutorial-demo-click");
+      marker.dataset.index = String(index + 1);
+
+      if (click.completes) {
+        marker.classList.add("datum-tutorial-demo-final");
+      }
+
+      if (index === sequence.clicks.length - 1) {
+        marker.classList.add("datum-tutorial-demo-current");
+      }
+
+      placeDemoMarker(
+        marker,
+        click.point,
+        click.completes
+          ? `Click ${index + 1}, which completes the shape`
+          : `Click ${index + 1}`,
+      );
+
+      numbered.push(marker);
+    });
+
+    /* The geometry the last shown click leaves, until the walk replaces it. */
+    applyGeometry(sequence.clicks[sequence.clicks.length - 1], layer);
+
+    return { ...sequence, layer, numbered };
   };
 
   if (!animate) {
-    draw().then((points) => {
-      if (!points || !demoLayer) {
+    draw().then((sequence) => {
+      if (!sequence || !demoLayer || run !== demoRun) {
         return;
       }
 
@@ -1215,15 +1495,12 @@ function runDemo(step, { animate = true } = {}) {
       demoLayer.classList.add("datum-tutorial-demo-arrived");
       demoLayer.dataset.mode = mode();
 
-      if (!points.to) {
-        demoLayer.classList.add("datum-tutorial-demo-point");
-      }
+      /* Every click is shown as complete, and the last is where it rests. */
+      numbered.forEach((marker) =>
+        marker.classList.add("datum-tutorial-demo-done"),
+      );
 
-      /*
-       * THE MARK IS PUT BACK WHERE THE GESTURE ENDED. A resize or a zoom
-       * redraws the demonstration in place; it does not act it out again.
-       */
-      const resting = points.to || points.from;
+      const resting = sequence.clicks[sequence.clicks.length - 1].point;
 
       placePointerAt(resting);
       pointerAt = { x: resting.x, y: resting.y };
@@ -1235,17 +1512,8 @@ function runDemo(step, { animate = true } = {}) {
     return;
   }
 
-  /*
-   * THE SEQUENCE, AND WHY IT IS THIS ONE.
-   *
-   * The mark first TRAVELS to the place the gesture begins - it does not appear
-   * there - so one pointer is seen moving around the sheet the whole way
-   * through. The start marker then appears under it, the pointer draws the
-   * gesture itself, and the endpoint is marked as it lands. A short pause
-   * between the phases is what makes it read as an action rather than a flash.
-   */
-  draw().then((points) => {
-    if (!points || !demoLayer) {
+  draw().then((sequence) => {
+    if (!sequence || !demoLayer || run !== demoRun) {
       return;
     }
 
@@ -1273,43 +1541,131 @@ function runDemo(step, { animate = true } = {}) {
       y: Math.min(Math.max(panel.getBoundingClientRect().bottom, 24), window.innerHeight - 24),
     };
 
-    const settle = (resting) => {
-      pointerAt = { x: resting.x, y: resting.y };
+    const clicks = sequence.clicks;
 
-      demoLayer.classList.add("datum-tutorial-demo-arrived");
-      pointer?.classList.add("datum-tutorial-pointer-arrived");
-      ring?.classList.add("datum-tutorial-ring-arrived");
-    };
-
-    /* A single point is placed, not dragged: travel there, then settle. */
-    if (!points.to) {
-      demoLayer.classList.add("datum-tutorial-demo-point");
-
-      animateMark(journeyFrom, points.from, shape, pointerJourney, () => settle(points.from), {
-        guard: alive,
-      });
-
-      return;
-    }
-
-    /* 1. Travel to where the gesture starts. 2. Draw it. 3. Mark the end. */
-    animateMark(journeyFrom, points.from, shape, pointerJourney, () => {
+    /*
+     * WALK THE CLICKS, ONE AT A TIME.
+     *
+     * Click 1 is a travel-and-press; every later click travels from the one
+     * before it, and the geometry grows at each. The walk stops on the LAST
+     * CLICK THE STEP IS ABOUT, which is the one its instruction names - so the
+     * pointer is left on the click the student is asked for, never on the end
+     * of an object they have not been told to finish.
+     */
+    const stepThrough = (index) => {
       if (!alive() || !demoLayer) {
         return;
       }
 
-      pointerAt = { x: points.from.x, y: points.from.y };
+      const click = clicks[index];
 
-      travelDemo(points, () => {
+      if (!click) {
+        return;
+      }
+
+      /* The marker being aimed at is the emphasised one from here on. */
+      numbered.forEach((marker, position) => {
+        marker.classList.toggle("datum-tutorial-demo-current", position === index);
+        marker.classList.toggle("datum-tutorial-demo-done", position < index);
+      });
+
+      const arrive = () => {
         if (!alive() || !demoLayer) {
           return;
         }
 
-        settle(points.to);
+        numbered[index]?.classList.add("datum-tutorial-demo-pressed");
+
+        applyGeometry(click, layer);
+
+        pointerAt = { x: click.point.x, y: click.point.y };
+
+        /* A short beat to read what the click left, then the next click. */
+        window.setTimeout(() => {
+          if (!alive() || !demoLayer) {
+            return;
+          }
+
+          if (index + 1 < clicks.length) {
+            stepThrough(index + 1);
+
+            return;
+          }
+
+          /* The end of the walk: it rests on the click being asked for. */
+          demoLayer.classList.add("datum-tutorial-demo-arrived");
+          pointer?.classList.add("datum-tutorial-pointer-arrived");
+          ring?.classList.add("datum-tutorial-ring-arrived");
+        }, CLICK_BEAT_MS);
+      };
+
+      const from = index === 0
+        ? journeyFrom
+        : { x: clicks[index - 1].point.x, y: clicks[index - 1].point.y };
+
+      animateMark(from, click.point, shape, pointerJourney, arrive, {
+        guard: alive,
       });
-    }, { guard: alive });
+    };
+
+    stepThrough(0);
   });
 }
+
+/*
+ * THE OBJECT'S OWN OUTLINE, DRAWN UNDER THE GESTURE.
+ *
+ * It is the geometry the step is about, projected through the live camera - a
+ * thin, quiet line, so the student sees WHICH object the instruction means
+ * without the preview competing with the application's real drawing beneath it.
+ */
+function drawOutline(outline, trail) {
+  const svgNs = "http://www.w3.org/2000/svg";
+
+  if (outline.kind === "polyline") {
+    const line = document.createElementNS(svgNs, "polyline");
+
+    line.setAttribute("class", "datum-tutorial-demo-object");
+    line.setAttribute("fill", "none");
+    line.setAttribute(
+      "points",
+      outline.points.map((vertex) => `${vertex.x},${vertex.y}`).join(" "),
+    );
+
+    trail.append(line);
+
+    return;
+  }
+
+  if (outline.kind === "segment") {
+    const path = document.createElementNS(svgNs, "line");
+
+    path.setAttribute("class", "datum-tutorial-demo-object");
+    path.setAttribute("x1", String(outline.start.x));
+    path.setAttribute("y1", String(outline.start.y));
+    path.setAttribute("x2", String(outline.end.x));
+    path.setAttribute("y2", String(outline.end.y));
+
+    trail.append(path);
+
+    return;
+  }
+
+  if (outline.kind === "circle") {
+    const circle = document.createElementNS(svgNs, "circle");
+
+    circle.setAttribute("class", "datum-tutorial-demo-object");
+    circle.setAttribute("fill", "none");
+    circle.setAttribute("cx", String(outline.centre.x));
+    circle.setAttribute("cy", String(outline.centre.y));
+    circle.setAttribute("r", String(Math.max(1, outline.radius || 1)));
+
+    trail.append(circle);
+  }
+}
+
+/* A short beat between clicks, long enough to see what one click left. */
+const CLICK_BEAT_MS = 260;
 
 /* The mark's box is centred on its position, so it is offset by the tip. */
 function placePointerAt(point) {
@@ -1322,104 +1678,14 @@ function placePointerAt(point) {
 }
 
 /*
- * THE POINTER'S TRAVEL, AND THE TRAIL BEHIND IT.
+ * THE POINTER'S TRAVEL.
  *
- * Both are driven from the SAME two live points - the mark by left/top, the
- * trail by its dash offset - so they cannot disagree, and a layout change that
- * re-measures the canvas moves both with the sheet.
+ * Every hop in the demonstration is a straight move from one click to the next
+ * and is driven by `animateMark` - the same mover the pointer's ordinary
+ * journey uses - so there is one animation implementation, not two. The old
+ * path-sweeping version is gone: a multi-click tool is a series of clicks, and
+ * sweeping a single curve across the sheet told the student the wrong story.
  */
-function travelDemo({ from, to, via }, done) {
-  if (!pointer || !to || !demoLayer) {
-    return;
-  }
-
-  const run = demoRun;
-
-  demoLayer.classList.add("datum-tutorial-demo-travelling");
-
-  /*
-   * THE RULES ARE HELD ONCE, NOT QUERIED PER FRAME. Two of them (ink and gold)
-   * share one path and one length; reading the DOM inside a 60fps loop would be
-   * work for nothing.
-   */
-  const rules = [...demoLayer.querySelectorAll(".datum-tutorial-demo-line")];
-
-  const path = via ? [from, via, to] : [from, to];
-
-  const length = pathLength(path);
-
-  const started = performance.now();
-
-  /*
-   * THE MARK FOLLOWS THE PATH, not the straight line between its ends, so an
-   * arc's demonstration curves through its own middle point exactly as the
-   * drawn arc would.
-   */
-  const along = (t) => {
-    const total = length || 1;
-    let travelled = t * total;
-
-    for (let index = 1; index < path.length; index += 1) {
-      const a = path[index - 1];
-      const b = path[index];
-      const leg = Math.hypot(b.x - a.x, b.y - a.y);
-
-      if (travelled <= leg || index === path.length - 1) {
-        const f = leg ? Math.min(1, travelled / leg) : 1;
-
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
-      }
-
-      travelled -= leg;
-    }
-
-    return to;
-  };
-
-  const frame = (now) => {
-    if (run !== demoRun || !pointer || !demoLayer) {
-      return;
-    }
-
-    const t = Math.min(1, Math.max(0, (now - started) / DEMO_TRAVEL_MS));
-
-    /* An ease-out curve: the pointer sets off and settles, as a hand does. */
-    const eased = 1 - Math.pow(1 - t, 2.1);
-
-    placePointerAt(along(eased));
-
-    if (rules.length) {
-      const offset = `${length * (1 - eased)}`;
-
-      rules.forEach((rule) => {
-        rule.style.strokeDashoffset = offset;
-      });
-    }
-
-    if (t < 1) {
-      requestAnimationFrame(frame);
-
-      return;
-    }
-
-    demoLayer.classList.remove("datum-tutorial-demo-travelling");
-
-    done?.();
-  };
-
-  requestAnimationFrame(frame);
-}
-
-/* The pixel length of a demonstrated path, for the trail's own dash. */
-function pathLength(points) {
-  return points.reduce(
-    (total, point, index) =>
-      index === 0
-        ? total
-        : total + Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y),
-    0,
-  );
-}
 
 /*
  * ============================================================
@@ -1436,14 +1702,33 @@ function pathLength(points) {
  *
  * The order is: the real control, then its container, then a conservative
  * rectangle deliberately BELOW the menu bar rather than under it.
+ *
+ * A MISSING TARGET IS NOT HELD STILL. When even the container cannot be found
+ * the hole follows the CONTROL THE STEP ASKS THE STUDENT TO USE NEXT - the
+ * drawing area for a drawing step, the status line for a keyboard step - so the
+ * overlay never sits on a rectangle that was invented at a fixed coordinate.
  */
-function holeForStep(step) {
-  const element = findTarget(step?.target);
+async function holeForStep(step, { reveal = false } = {}) {
+  const target = step?.target;
 
-  const fallback = element ? null : fallbackTarget(step?.target);
+  /*
+   * REVEAL FIRST, THEN MEASURE. A target inside a collapsed section, a closed
+   * tab, a folded panel or a scrolled list has no box until the application's
+   * own controls have opened and scrolled it into view - so the reveal happens
+   * before the first measurement, not as a second attempt afterwards.
+   */
+  if (reveal && target) {
+    await revealTarget(target, { state: step });
+  }
 
-  const measured = rectOf(element) ||
-    rectOf(fallback) || {
+  const element = findTarget(target);
+
+  const fallback = element ? null : fallbackTarget(target);
+
+  const measured =
+    rectOf(element) ||
+    rectOf(fallback) ||
+    rectOf(structuralTarget(step)) || {
       left: 24,
       top: 140,
       width: Math.max(160, window.innerWidth - 48),
@@ -1455,64 +1740,172 @@ function holeForStep(step) {
   return inflate(measured, 6);
 }
 
-function renderStep({ animate = true } = {}) {
+/*
+ * WHERE A STEP'S ACTION HAPPENS WHEN ITS TARGET CANNOT BE RESOLVED.
+ *
+ * Derived from what the step DOES rather than from a fixed rectangle: a drawing
+ * step happens on the drawing area, a keyboard step is confirmed by the status
+ * line. It is a last resort for an instruction whose control has gone, and the
+ * panel says plainly that the control could not be found.
+ */
+function structuralTarget(step) {
+  if (step?.target?.kind === "canvas" || step?.action?.kind === "create") {
+    return document.querySelector(".drawing-canvas");
+  }
+
+  if (step?.gesture === "press") {
+    return document.getElementById("drawingToolMessage");
+  }
+
+  return null;
+}
+
+/*
+ * ============================================================
+ * SHOWING A STEP
+ * ============================================================
+ *
+ * ONE ORDER, EVERY TIME, so the instruction, the preview, the cursor, the
+ * highlight and the permitted interaction all describe the same step:
+ *
+ *   1. the step is chosen, and the previous step's work is taken down;
+ *   2. the drawing the step is about is put on the sheet, and the application
+ *      state the step needs (a selection for a Features row) is established;
+ *   3. the target is revealed - tab opened, section expanded, scrolled into
+ *      view - and measured only once the layout has settled;
+ *   4. the header, the panel and the instruction are rendered from that step;
+ *   5. the restriction is set from the REAL target's rectangle;
+ *   6. the demonstration is drawn from the drawing model through the camera;
+ *   7. the cursor is calculated from the same coordinates, and
+ *   8. the action watch is started.
+ *
+ * A step change is asynchronous now because the reveal is - so a render that
+ * has been superseded (the student pressed Previous twice, a step completed
+ * while a tab was opening) is abandoned instead of drawing over a newer one.
+ */
+let renderRun = 0;
+
+async function renderStep({ animate = true } = {}) {
   if (!tutorial) {
     return;
   }
 
-  currentStep = tutorialStep(stepIndex);
+  const run = (renderRun += 1);
 
-  if (!currentStep) {
+  const fresh = (currentStep = tutorialStep(stepIndex));
+
+  if (!fresh) {
     return;
   }
 
+  /*
+   * THE PREVIOUS STEP'S WORK GOES FIRST. Its demonstration, its scrim, its ring
+   * and its action watch all belong to an instruction that is no longer on
+   * screen, and leaving any of them behind is how a tutorial ends up pointing
+   * at two controls at once.
+   */
+  stopActionWatch();
+  clearDemo();
+
   stepState = { status: "pending", baseline: null, feedback: null };
   advancing = false;
+  lastHole = null;
 
-  /*
-   * THE FALLBACK IS THE TARGET'S OWN CONTAINER, never "the canvas" - see
-   * `fallbackTarget`. A canvas rect lies under the menu row, so a ring drawn
-   * there appears on the menu bar.
-   */
-  const hole = holeForStep(currentStep);
+  if (advanceTimer !== null) {
+    window.clearTimeout(advanceTimer);
+    advanceTimer = null;
+  }
+
+  pointer?.classList.remove("datum-tutorial-pointer-done");
+  ring?.classList.remove("datum-tutorial-ring-done", "datum-tutorial-ring-arrived");
+
+  /* 2 - the drawing and the state the step needs. */
+  await prepareStep(fresh);
+
+  if (run !== renderRun || !overlay) {
+    return;
+  }
+
+  /* 3 - the target, revealed and measured. */
+  const hole = await holeForStep(fresh, { reveal: true });
+
+  if (run !== renderRun || !overlay) {
+    return;
+  }
 
   lastHole = hole;
 
+  /* 4 - the words. */
+  renderHeader();
+  renderPanel();
+  placePanel(hole);
+
+  /* 5 - the restriction, from the real rectangle. */
   applyScrim(hole);
   applyRing(hole);
 
-  ring.classList.remove("datum-tutorial-ring-arrived");
-
-  renderHeader();
-  renderPanel();
-
-  placePanel(hole);
-
   /*
-   * A CANVAS STEP IS DEMONSTRATED, NOT POINTED AT.
+   * 6 - THE SHEET'S OWN PART OF THE STEP.
    *
-   * The step's own action says what the student must draw; `guide-demo.js`
-   * turns that into a gesture in drawing coordinates, and the pointer acts it
-   * out once and leaves the endpoints marked. There is no ring on the canvas in
-   * that case - the demonstration itself is the target.
+   * A canvas step is demonstrated from the drawing model; a control step is
+   * pointed at. `hasDemo` decides, and only one of the two is ever running.
    */
-  if (hasDemo(currentStep)) {
-    ring.classList.remove("datum-tutorial-ring-arrived");
+  if (hasDemo(fresh)) {
+    await runDemo(fresh, { animate, run });
+  } else {
     pointer.dataset.mode = mode();
     pointer.innerHTML = pointerMarkup(mode());
-    runDemo(currentStep, { animate });
-  } else {
-    clearDemo();
     guideOnce(hole, { animate });
   }
 
+  if (run !== renderRun || !overlay) {
+    return;
+  }
+
+  /* 8 - the action watch. */
   startActionWatch();
 
   announce(
-    `Step ${stepIndex + 1} of ${totalSteps()}. ${currentStep.title}. ${stepText(
-      currentStep,
+    `Step ${stepIndex + 1} of ${totalSteps()}. ${fresh.title}. ${stepText(
+      fresh,
     )}`,
   );
+}
+
+/*
+ * STEP 2: THE DRAWING AND THE STATE A STEP NEEDS.
+ *
+ * A step about an object shows THAT object; a step about a Features row needs
+ * something selected for the row to exist at all.
+ */
+async function prepareStep(step) {
+  const target = step?.target;
+
+  if (!target || emptyTarget(target)) {
+    return;
+  }
+
+  const needsObject =
+    target.kind === "featureField" ||
+    target.kind === "featureSection" ||
+    Boolean(step?.edits);
+
+  /*
+   * THE OBJECT A FEATURES ROW IS ABOUT.
+   *
+   * A step that edits an object's property needs THAT object selected, or the row
+   * it points at is not drawn - and the preview needs it on the sheet with its
+   * real grips, so the canvas shows the effect of the change the step teaches.
+   * `ensureStepState` places a representative object of the type on the TUTORIAL
+   * sheet, through the model's own factory, and selects it.
+   */
+  if (needsObject) {
+    try {
+      await ensureStepState(step, target);
+    } catch (error) {
+      /* A step whose context cannot be prepared reports through its target. */
+    }
+  }
 }
 
 /*
@@ -1559,7 +1952,16 @@ function renderPanel() {
   const gated = Boolean(step.action);
   const done = stepState.status === "done";
 
-  const missing = !findTarget(step.target);
+  /*
+   * A TARGET THAT COULD NOT BE RESOLVED IS SAID, NOT HIDDEN.
+   *
+   * `guide-targets.js` records every miss with the step it happened on; if this
+   * step is one of them the panel says so plainly. The old note offered a guess
+   * ("may need its panel open first"), which is indistinguishable from the guide
+   * being broken - and a student checking a panel that was never the problem is
+   * worse off than one told the guide cannot find the control.
+   */
+  const missing = Boolean(missingFor(targetKey(step.target)));
 
   const targetLabel = step.target?.label
     ? ` on ${step.target.label}`
@@ -1612,8 +2014,12 @@ function renderPanel() {
 
     ${
       missing && targetLabel
-        ? `<p class="datum-tutorial-note">
-             The control${escapeHtml(targetLabel)} may need its panel or menu open first.
+        ? `<p class="datum-tutorial-note" data-tutorial-target-missing="${escapeHtml(
+             targetKey(step.target),
+           )}">
+             This step points at ${escapeHtml(
+               step.target.label,
+             )}, and that control is not on screen. The instruction below still says what to do.
            </p>`
         : ""
     }
@@ -1810,7 +2216,11 @@ function markStepComplete(result = {}) {
   renderPanel();
 
   /* The panel changed height when the success line appeared. */
-  placePanel(holeForStep(currentStep));
+  holeForStep(currentStep).then((hole) => {
+    if (overlay) {
+      placePanel(hole);
+    }
+  });
 
   announce(`Done. ${currentStep.title} is complete.`);
 
@@ -1993,33 +2403,59 @@ function onModeChanged() {
   /*
    * THE GUIDE IS REDRAWN, NOT REPLAYED. The student is already looking at the
    * target, so a second journey would be noise; the mark is simply placed and
-   * the outline kept.
+   * the outline kept. The target is revealed again first, because a change of
+   * device is a change of what the student is holding - the panel may have
+   * folded itself in the meantime, and a highlight on a control that has been
+   * folded away is the same bug as one on the wrong control.
    */
-  const element = findTarget(currentStep.target);
+  redrawForLayout().then((element) => {
+    if (!overlay || !currentStep) {
+      return;
+    }
 
-  const hole = holeForStep(currentStep);
+    ring.classList.toggle(
+      "datum-tutorial-ring-arrived",
+      stepState.status === "done" || Boolean(element),
+    );
+  });
+
+  announce(`Instructions updated for ${optionFor(mode()).short}.`);
+}
+
+/*
+ * RE-MEASURE AND RE-PLACE EVERYTHING, WITHOUT MOVING THE STUDENT ALONG.
+ *
+ * One function for a resize, a scroll, a panel that opened or folded, and a
+ * change of device - because all four change WHERE the target is and none of
+ * them changes WHICH target it is. It reveals the target again (a panel that
+ * scrolled or folded may have taken it out of reach), then re-places the panel,
+ * the restriction, the ring, the demonstration and the mark from the one
+ * measurement they all share.
+ */
+async function redrawForLayout({ reveal = true } = {}) {
+  if (!overlay || !currentStep) {
+    return null;
+  }
+
+  const hole = await holeForStep(currentStep, { reveal });
+
+  if (!overlay || !currentStep) {
+    return null;
+  }
+
+  lastHole = hole;
 
   applyScrim(hole);
   applyRing(hole);
   placePanel(hole);
 
-  /*
-   * A DEMONSTRATED STEP IS REDRAWN IN THE OTHER DEVICE'S MARK, in place. The
-   * endpoints do not move, so the action is not replayed - only its shape and
-   * the wording change, which is what the student asked for.
-   */
   if (hasDemo(currentStep)) {
-    runDemo(currentStep, { animate: false });
+    await runDemo(currentStep, { animate: false });
   } else {
     guideOnce(hole, { animate: false });
   }
 
-  ring.classList.toggle(
-    "datum-tutorial-ring-arrived",
-    stepState.status === "done" || Boolean(element),
-  );
-
-  announce(`Instructions updated for ${optionFor(mode()).short}.`);
+  return findTarget(currentStep.target);
 }
 
 /*
@@ -2074,31 +2510,33 @@ function mount() {
    * the same rectangle.
    */
   const onLayoutChange = () => {
-    if (!currentStep) {
+    if (!currentStep || layoutPending) {
       return;
     }
 
-    const hole = holeForStep(currentStep);
-
-    if (sameHole(hole, lastHole)) {
-      return;
-    }
-
-    lastHole = hole;
-
-    applyScrim(hole);
-    applyRing(hole);
-    placePanel(hole);
+    layoutPending = true;
 
     /*
-     * A DEMONSTRATION IS RE-MEASURED, NOT REPLAYED. Zooming, panning or
-     * resizing moves the sheet under the demonstrated path, so the path is
-     * recomputed from the live camera and drawn where the gesture ended.
+     * DEFERRED BY A FRAME, AND COALESCED. A resize fires dozens of times a
+     * second and a panel's own scroll fires once per wheel notch; re-measuring
+     * for every one of them would fight the layout it is measuring. One redraw
+     * per frame, after the layout has settled, is what keeps the highlight on
+     * the control rather than a step behind it.
      */
-    if (hasDemo(currentStep)) {
-      runDemo(currentStep, { animate: false });
+    const settle = () => {
+      layoutPending = false;
+
+      if (!overlay || !currentStep) {
+        return;
+      }
+
+      redrawForLayout();
+    };
+
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      globalThis.requestAnimationFrame(settle);
     } else {
-      guideOnce(hole, { animate: false });
+      window.setTimeout(settle, 16);
     }
   };
 
@@ -2111,6 +2549,33 @@ function mount() {
   if (typeof ResizeObserver === "function") {
     resizeObserver = new ResizeObserver(onLayoutChange);
     resizeObserver.observe(document.body);
+
+    /*
+     * THE PANEL AND THE DRAWING ARE OBSERVED TOO. A Features panel that folds,
+     * its section that expands, the drawing area resizing as the splitter is
+     * dragged - none of these resize the body, so the target can move while the
+     * body's box is unchanged.
+     */
+    [
+      document.getElementById("drawingFeaturesPanel"),
+      document.getElementById("drawingToolPanel"),
+      document.querySelector(".drawing-canvas"),
+    ].forEach((element) => {
+      if (element) {
+        resizeObserver.observe(element);
+      }
+    });
+
+    /*
+     * AND ANYTHING THAT SCROLLS UNDER A FIXED TARGET. A step whose control is
+     * inside the Features pane must stay attached to it while that pane is
+     * scrolled, even though the page itself never scrolls.
+     */
+    document
+      .querySelectorAll(".drawing-panel-pane, .drawing-tool-list")
+      .forEach((element) => {
+        element.addEventListener("scroll", onLayoutChange, { passive: true });
+      });
   }
 
   header.addEventListener("click", (event) => {
@@ -2269,15 +2734,22 @@ export function createTutorialOverlay(options = {}) {
         ?.classList.add("datum-guide-behind-tutorial");
 
       mount();
-      renderStep();
+
+      /*
+       * THE PRELUDE COMES FIRST, BEFORE THE FIRST STEP IS MEASURED. A tutorial
+       * that starts on an object ("select the line") needs it on the sheet before
+       * its first target can be resolved - otherwise the opening step's highlight
+       * measures an empty panel and the student is told the control is missing.
+       */
+      if (nextTutorial.prelude?.recipe) {
+        await prefill(nextTutorial.prelude);
+      }
+
+      await renderStep();
 
       announce(
         `${tutorial.title}. ${totalSteps()} steps. Follow the instruction for each one.`,
       );
-
-      if (nextTutorial.prelude?.recipe) {
-        await prefill(nextTutorial.prelude);
-      }
     },
 
     stop() {
@@ -2296,6 +2768,26 @@ export function createTutorialOverlay(options = {}) {
       status: stepState.status,
       advancing,
     }),
+
+    /*
+     * THE STEP AS IT IS BEING SHOWN, for diagnosis and for tests: which target
+     * it resolved to (its help id and its key), whether that element is on
+     * screen, and where the instruction panel and the restriction were put.
+     */
+    debugState: () => {
+      const element = currentStep ? findTarget(currentStep.target) : null;
+
+      return {
+        step: stepIndex + 1,
+        key: currentStep ? targetKey(currentStep.target) : "",
+        helpTarget: currentStep?.target?.helpTarget || "",
+        resolved: Boolean(element),
+        resolvedId: element?.getAttribute?.("data-help-target") || element?.id || "",
+        missing: currentStep ? missingFor(targetKey(currentStep.target)) : null,
+        hole: lastHole ? { ...lastHole } : null,
+        pointer: pointerAt ? { ...pointerAt } : null,
+      };
+    },
   };
 }
 
@@ -2342,6 +2834,16 @@ async function prefill(prelude) {
     drawing.history.future = [];
 
     engine.clearInteraction?.(drawing);
+
+    /*
+     * A PREFILLED OBJECT IS THE STEP'S SUBJECT, so it is SELECTED - a step about
+     * its properties needs that selection for the Features tab to have anything
+     * in it, and the object has to be the one the canvas's grips belong to.
+     */
+    drawing.selection = {
+      ...drawing.selection,
+      selectedObjectIds: [object.id],
+    };
 
     const render = await import(
       "../../components/layout/workspace/canvas-render.js"

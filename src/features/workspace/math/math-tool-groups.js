@@ -91,7 +91,7 @@ export function isMathTool(toolId) {
 
 export const MATH_TOOL_GROUPS = Object.freeze([
   {
-    id: "math-selection",
+    id: "math-select",
     label: "Select",
     tools: [{ id: "select", label: "Select", shortcut: "Esc" }],
   },

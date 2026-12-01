@@ -10,7 +10,13 @@ import { ANALYSIS_DIAGRAM_AXES, ANALYSIS_DIAGRAM_TINTS, MAX_TICKS_PER_AXIS, anal
 import { applyStyle, createSvgElement, paintColour, scaledStrokeWidth, worldLength, zoomedFontHere } from "../svg-primitives.js";
 import enggDiagramEquations from "../../../features/workspace/model/analysis/diagram-equations.js";
 import enggTheme from "../../../components/layout/workspace/theme.js";
-import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
+import { BEAM_HALF_DEPTH, TRUSS_DEPTH } from "../latex/symbol-sizes.js";
+
+/*
+ * A truss joint's drawn radius, in MODEL units - the same number the source
+ * writer states (`TRUSS_JOINT_RADIUS` in `statics.js`).
+ */
+const TRUSS_JOINT_RADIUS = 1.25;
 
 
     /*
@@ -101,7 +107,21 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                  * was zoomed, so a member four times as long looked a quarter as
                  * deep, and the canvas disagreed with the picture beneath it.
                  */
-                 const depth = worldLength(BEAM_HALF_DEPTH);
+                 /*
+                  * THE BEAM'S OWN DEPTH WINS, exactly as the source writer reads
+                  * it: a beam the student resized draws its stored depth, and an
+                  * untouched one the shared default. Reading only the constant put
+                  * a resized beam on the sheet at a different depth from the one
+                  * the generated code describes.
+                  */
+                 const storedDepth =
+                     Number(geometry.depth);
+
+                 const depth = worldLength(
+                     Number.isFinite(storedDepth) && storedDepth > 0
+                         ? storedDepth / 2
+                         : BEAM_HALF_DEPTH
+                 );
 
                 svg.appendChild(
                     createSvgElement("polygon", {
@@ -113,7 +133,17 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                         ].join(" "),
                         fill: "none",
                         stroke,
-                        "stroke-width": 1.4
+
+                        /*
+                         * THE BEAM'S OWN PEN - the weight the panel states and
+                         * the source writer emits. A literal pixel width here made
+                         * the outline a different thickness from its own generated
+                         * code, and ignored the Line Width control entirely.
+                         */
+                        "stroke-width":
+                            scaledStrokeWidth(
+                                Number(style.lineWidth) || 0.5
+                            )
                     })
                 );
             } else if (
@@ -508,7 +538,17 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                                 ` L ${axisLeft} ${arrowTop}`,
                             fill: "none",
                             stroke,
-                            "stroke-width": 0.9,
+
+                            /*
+                             * A DRAWING LENGTH, NOT A PIXEL COUNT. The frame
+                             * ink is written by the source at the object's
+                             * nominal width (`thin` / `very-thin`), so it must
+                             * be drawn through the camera like every other
+                             * stroke - a bare 0.9 stayed the same pixels at
+                             * every zoom.
+                             */
+                            "stroke-width":
+                                scaledStrokeWidth(0.375),
                             "stroke-opacity": 0.55
                         });
 
@@ -709,7 +749,14 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                                         x2: at.x,
                                         y2: at.y + 3,
                                         stroke,
-                                        "stroke-width": 0.9,
+
+                                        /*
+                                         * A DRAWING LENGTH, NOT A PIXEL COUNT -
+                                         * the tick is a reference mark the
+                                         * source writes at `very-thin`.
+                                         */
+                                        "stroke-width":
+                                            scaledStrokeWidth(0.375),
                                         "stroke-opacity": 0.4
                                     });
 
@@ -930,7 +977,12 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                  */
                 const members = geometry.members;
 
-                if (
+                 const memberStroke =
+                     scaledStrokeWidth(
+                         Number(style.lineWidth) || 0.5
+                     );
+
+                 if (
                     Array.isArray(members) &&
                     members.length
                 ) {
@@ -945,11 +997,20 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                                     x2: b.x,
                                     y2: b.y,
                                     stroke,
-                                    "stroke-width": 1.4
+                                    "stroke-width": memberStroke
                                 })
                             );
                         });
 
+                        /*
+                         * EACH JOINT IS A SMALL FILLED DISC, drawn at the world
+                         * radius the source writer states (`TRUSS_JOINT_RADIUS`)
+                         * and in the truss's own colour. It used to be a fixed
+                         * 3-pixel white disc, so the canvas and the compiled
+                         * picture disagreed about both the joint's size and its
+                         * colour - and the white fill showed as a hole over the
+                         * members.
+                         */
                         memberJoints(members).forEach(joint => {
                             const point = toScreen(joint);
 
@@ -957,10 +1018,9 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                                 createSvgElement("circle", {
                                     cx: point.x,
                                     cy: point.y,
-                                    r: 3,
-                                    fill: "#ffffff",
-                                    stroke,
-                                    "stroke-width": 1.4
+                                    r: worldLength(TRUSS_JOINT_RADIUS),
+                                    fill: stroke,
+                                    stroke: "none"
                                 })
                             );
                         });
@@ -971,8 +1031,22 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                      * back to the two-chord form so it still reads
                      * as a single structure.
                      */
-                    const depth = 12;
+                    /*
+                     * THE SHARED TRUSS DEPTH, AT THE DRAWING'S SCALE.
+                     *
+                     * This was a literal 12 OVERLAY pixels, while the source
+                     * writer states `TRUSS_DEPTH` in model units - so a fallback
+                     * truss kept its depth on screen at every zoom and compiled to
+                     * a different one. It is a drawing length like every other
+                     * symbol size, so it goes through `worldLength`.
+                     */
+                    const depth = worldLength(TRUSS_DEPTH);
                     const panels = Math.max(2, Math.round(Number(geometry.panels) || 4));
+
+                    const trussStroke =
+                        scaledStrokeWidth(
+                            Number(style.lineWidth) || 0.5
+                        );
 
                     const topFrom = { x: from.x + nx * depth, y: from.y + ny * depth };
                     const topTo = { x: to.x + nx * depth, y: to.y + ny * depth };
@@ -987,7 +1061,7 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                             createSvgElement("line", {
                                 x1: a.x, y1: a.y, x2: b.x, y2: b.y,
                                 stroke,
-                                "stroke-width": 1.4
+                                "stroke-width": trussStroke
                             })
                         );
                     });
@@ -1012,7 +1086,7 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                             x1: chordA.x, y1: chordA.y,
                             x2: chordB.x, y2: chordB.y,
                             stroke,
-                            "stroke-width": 1
+                            "stroke-width": trussStroke
                         })
                     );
 
@@ -1022,7 +1096,7 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                                 x1: chordA.x, y1: chordA.y,
                                 x2: nextB.x, y2: nextB.y,
                                 stroke,
-                                "stroke-width": 1
+                                "stroke-width": trussStroke
                             })
                         );
                     }
@@ -1060,7 +1134,19 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                  * as the bar so it stays centred through a move,
                  * a resize or a rotation.
                  */
-                const diameter = 8;
+                const storedDiameter =
+                    Number(geometry.diameter);
+
+                const diameter = worldLength(
+                    Number.isFinite(storedDiameter) && storedDiameter > 0
+                        ? storedDiameter / 2
+                        : 4
+                );
+
+                const memberStroke =
+                    scaledStrokeWidth(
+                        Number(style.lineWidth) || 0.5
+                    );
 
                 svg.appendChild(
                     createSvgElement("polygon", {
@@ -1072,7 +1158,7 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                         ].join(" "),
                         fill: "none",
                         stroke,
-                        "stroke-width": 1.4
+                        "stroke-width": memberStroke
                     })
                 );
 
@@ -1084,7 +1170,7 @@ import { BEAM_HALF_DEPTH } from "../latex/symbol-sizes.js";
                             x2: point.x - nx * diameter,
                             y2: point.y - ny * diameter,
                             stroke,
-                            "stroke-width": 1.4
+                            "stroke-width": memberStroke
                         })
                     );
                 });

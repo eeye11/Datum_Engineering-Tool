@@ -402,11 +402,21 @@ check(
     .includes("[length="),
 );
 
+/*
+ * A RESULTANT carries a magnitude label, so it is what the label-scaling rule is
+ * checked against. This fixture used to be a Point Force, whose derived
+ * `F = ...` text was removed - the arrow IS the statement, and the value lives
+ * in the Features tab - so a force no longer produces a `\node` to measure.
+ *
+ * A support's reaction label still names something the student can read, so the
+ * second fixture below stays a support.
+ */
 const labelled = statics.serializeStaticsObject(
   {
-    id: "force",
-    type: "force",
-    name: "Point Force",
+    id: "resultant",
+    type: "resultant",
+    name: "Resultant",
+    engineering: { discipline: "statics", sourceFeatureIds: ["force"] },
     geometry: { start: { x: 0, y: 0 }, end: { x: 0, y: 40 }, magnitude: 40, angle: 90 },
     style: { lineWidth: "thin" },
   },
@@ -489,16 +499,22 @@ check(
 check(
   "an engineering value is unchanged by the scale",
   (() => {
-    const force = {
-      id: "f",
-      type: "force",
+    /*
+     * A RESULTANT states its value on the sheet, so its magnitude is what the
+     * scale must leave alone. A force no longer writes one - its arrow is the
+     * statement - so there is no `F = 40` text to preserve.
+     */
+    const resultant = {
+      id: "r",
+      type: "resultant",
+      engineering: { discipline: "statics", sourceFeatureIds: ["f"] },
       geometry: { start: { x: 0, y: 0 }, end: { x: 0, y: 40 }, magnitude: 40, angle: 90 },
       style: { lineWidth: "thin" },
     };
 
-    const written = statics.serializeStaticsObject(force, { transform: scaled });
+    const written = statics.serializeStaticsObject(resultant, { transform: scaled });
 
-    return written.includes("F = 40");
+    return written.includes("R = 40");
   })(),
 );
 

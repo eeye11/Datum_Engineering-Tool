@@ -45,6 +45,7 @@ import {
     textNode
 } from "../../../../tool-library/shared/primitives/tikz-primitives.js";
 import { definitionForName } from "../../../../tool-library/shared/primitives/tikz-style.js";
+import { POINT_MARKER_SIZES } from "../symbol-sizes.js";
 import enggFeatureGeometry from "../../../geometry/feature-geometry.js";
 import { gainTrianglePoints, isControlBlock, isGain, isPlant, isSum, plantNodeLabel, plantNodePosition, plantStyle, plantValue, sumInputSign, sumInputSignPosition, sumNodePortPosition } from "../../../model/plant.js";
 import { blockLabelLatex } from "../../../model/block-label.js";
@@ -221,14 +222,10 @@ function pointsOf(geometry) {
  *
  * The three names are the Features panel's Small / Medium / Large, and the
  * numbers are what each one is DRAWN at - a marker has no geometric extent,
- * so this is appearance only and never moves the point.
+ * so this is appearance only and never moves the point. The table itself lives
+ * in `symbol-sizes.js`, because the canvas draws the same marker and the two
+ * must not disagree about how big it is.
  */
-const POINT_MARKER_SIZES = {
-    small: 1.2,
-    medium: 2,
-    large: 3
-};
-
 function pointMarkerSize(style) {
     return POINT_MARKER_SIZES[style.markerSize] || POINT_MARKER_SIZES.medium;
 }

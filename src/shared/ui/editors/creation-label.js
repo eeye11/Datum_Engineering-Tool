@@ -30,11 +30,63 @@
 
 import enggNoteEditor from "./note-editor.js";
 import enggDrawingState from "../../model/drawing-state.js";
+import {
+  isIndependentTextTool,
+  categoryAllowsText,
+} from "../../../components/layout/toolbar/text-tools.js";
 
 export {
   LABEL_CAPABLE_TOOLS,
   toolTakesLabel as toolTakesCreationLabel,
 } from "../../../features/workspace/dynamics/dynamics-label.js";
+
+/*
+ * THE OBJECT THAT IS ITSELF TEXT IS THE FEATURE.
+ *
+ * A Heat notation, an annotate note, a label - editing one is editing THAT
+ * object's own words, not adding text beside an engineering feature.
+ */
+const TEXT_OBJECT_TYPES = new Set([
+  "annotate",
+  "annotation",
+  "heat-notation",
+  "thermal-notation",
+]);
+
+/*
+ * WHETHER TEXT MAY BE TYPED ONTO WHAT WAS JUST DRAWN.
+ *
+ * True when:
+ *
+ *   - the armed tool IS a text tool - it could only have been armed in Annotate
+ *     or Math / Analysis, because the activation layer refuses it everywhere else;
+ *   - the category allows text (Annotate, Math / Analysis);
+ *   - the object being edited is itself a piece of text.
+ *
+ * False for every engineering toolset: a load, a pipe, a beam or a block is
+ * finished when its geometry and its numbers are placed.
+ */
+function toolTextIsAllowed(asObject) {
+  const category =
+    globalThis.document?.querySelector(".drawing-category.active")?.dataset
+      ?.category || null;
+
+  const tool = enggDrawingState?.state?.activeTool || null;
+
+  if (categoryAllowsText(category)) {
+    return true;
+  }
+
+  if (isIndependentTextTool(tool)) {
+    return true;
+  }
+
+  if (asObject && TEXT_OBJECT_TYPES.has(String(asObject.type || ""))) {
+    return true;
+  }
+
+  return false;
+}
 
 /* Where a symbol's label is drawn: its own anchor, in drawing units. */
 function anchorOf(object) {
@@ -84,6 +136,27 @@ export function creationLabelPrompt(
   { state = null, cameraSignal = null, onDone = null, selectAllOnOpen = false, onApply = null } = {},
 ) {
   if (!object) {
+    return false;
+  }
+
+  /*
+   * A TOOL ASKING FOR A LABEL IS ASKING FOR TEXT.
+   *
+   * This field writes an independent label onto what was just drawn, so it obeys
+   * the same rule every other text path does (`text-tools.js`): it opens for a
+   * drawing made in Annotate or Math / Analysis, and for nothing else. The
+   * engineering values that ARE asked for as an object is made - a force's
+   * magnitude, a dimension's measurement - are NUMBERS with units, asked for by
+   * their own value fields, never by this one.
+   *
+   * The object itself is already committed and keeps whatever it has, so refusing
+   * the label leaves a complete feature rather than a half-made one.
+   */
+  if (!toolTextIsAllowed(object)) {
+    if (typeof onDone === "function") {
+      onDone();
+    }
+
     return false;
   }
 

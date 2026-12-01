@@ -4142,12 +4142,23 @@ function resolveConstructionPoint(
             : [];
 
     const snapCandidate =
-        findSnapCandidate(
-            rawPoint,
-            state,
-            bounds,
-            candidates
-        );
+        options.ignoreObjectSnap ===
+        true
+            ? null
+            : findSnapCandidate(
+                  rawPoint,
+                  state,
+                  bounds,
+                  candidates
+              );
+
+    /*
+     * AN IGNORED SNAP IS NOT REPORTED EITHER. A phase that places its point
+     * by the pointer alone must not draw an indicator for a candidate it did
+     * not use, or the marker on screen and the committed point disagree.
+     */
+    const ignoredSnap =
+        options.ignoreObjectSnap === true;
 
     let effectivePoint;
 
@@ -4182,6 +4193,27 @@ function resolveConstructionPoint(
      */
     const preferInference =
         options.preferInference ===
+        true;
+
+    /*
+     * ========================================================
+     * A FREE AXIS STAYS WHERE THE POINTER PUT IT
+     * ========================================================
+     *
+     * An alignment guide constrains ONE axis and leaves the other as the
+     * pointer said (see the branch below, which offers that free axis to the
+     * grid). For the ordinary constructions that is exactly right: a corner
+     * pulled level with a reference should still land on a ruled line.
+     *
+     * THE VARIING LOAD'S POINTS ARE NOT CORNERS. A profile point's distance
+     * FROM THE MEMBER is the load's height, and that distance is measured
+     * along one axis - so rounding the free axis to the grid moves the very
+     * height the student is drawing. `freeAxisRaw` keeps it exactly as the
+     * pointer reported it, so the height the click makes is the height that
+     * was aimed at.
+     */
+    const freeAxisRaw =
+        options.freeAxisRaw ===
         true;
 
     let inference =
@@ -4264,7 +4296,7 @@ function resolveConstructionPoint(
                 ...inference.point
             };
 
-            if (freeAxis) {
+            if (freeAxis && !freeAxisRaw) {
                 alignedPoint[freeAxis] =
                     enggDrawingState.gridSnapValue(
                         alignedPoint[freeAxis],
@@ -4338,8 +4370,10 @@ function resolveConstructionPoint(
         snapCandidate,
 
         hoveredEntity:
-            snapCandidate?.objectId ||
-            null,
+            ignoredSnap
+                ? null
+                : snapCandidate?.objectId ||
+                  null,
 
         inference,
 

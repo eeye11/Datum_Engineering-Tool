@@ -1,4 +1,4 @@
-import { dimensionEndpointAt, endpointPosition, endpointDimensionType } from "../annotate/dimension-endpoints.js";
+﻿import { dimensionEndpointAt, endpointPosition, endpointDimensionType } from "../annotate/dimension-endpoints.js";
 /*
  * The live preview while a tool is in use.
  */
@@ -33,7 +33,6 @@ import { ROUTE_PHASE, ELBOW_PHASE, routeInstruction, routeSegmentPreview, elbowG
 import { inlinePreviewAt } from "../interaction/fluids-schematic-tool.js";
 import { createDynamicsPreview } from "../dynamics/dynamics-model.js";
 import { DYNAMICS_BOX_TOOLS, DYNAMICS_SPAN_TOOLS, dynamicsInstruction } from "../dynamics/dynamics-tools.js";
-import { creationLabelPrompt } from "../../../shared/ui/editors/creation-label.js";
 import { RIGID_BODY_HEIGHT, RIGID_BODY_WIDTH } from "../constants.js";
 
 /*
@@ -470,7 +469,7 @@ export function updatePreview(
         reportConstructionStatus(
             resolution,
             drawingState.activeTool === "dimension"
-                ? "Pick the first dimension endpoint — nearby geometry snaps automatically"
+                ? "Pick the first dimension endpoint â€” nearby geometry snaps automatically"
                 : "Specify dimension reference"
         );
 
@@ -617,7 +616,7 @@ export function updatePreview(
             if (feedback.length) {
                 setToolMessage(
                     feedback.join(
-                        " · "
+                        " Â· "
                     )
                 );
             }
@@ -675,7 +674,7 @@ export function updatePreview(
         }
 
         if (feedback.length) {
-            setToolMessage(feedback.join(" · "));
+            setToolMessage(feedback.join(" Â· "));
             return;
         }
 
@@ -694,7 +693,7 @@ export function updatePreview(
 
             setToolMessage(
                 magnitude > 1e-9
-                    ? `Magnitude: ${magnitude.toFixed(1)} mm · Angle: ${normalizedAngle.toFixed(1)}°`
+                    ? `Magnitude: ${magnitude.toFixed(1)} mm Â· Angle: ${normalizedAngle.toFixed(1)}Â°`
                     : "Drag to set vector magnitude and angle"
             );
 
@@ -899,7 +898,7 @@ export function updatePreview(
                 ? "Click to add a vertex"
                 : closingFreeformPolygon(point)
                     ? "Click to close the polygon"
-                    : "Click to add a vertex · double-click or Enter to finish"
+                    : "Click to add a vertex Â· double-click or Enter to finish"
         );
     } else if (
         isArcTool() &&
@@ -1029,7 +1028,7 @@ export function updatePreview(
 
         setToolMessage(
             feedback.length
-                ? feedback.join(" · ")
+                ? feedback.join(" Â· ")
                 : "Specify third point"
         );
     } else if (
@@ -1070,7 +1069,7 @@ export function updatePreview(
 
         setToolMessage(
             feedback.length
-                ? feedback.join(" · ")
+                ? feedback.join(" Â· ")
                 : interaction.points.length < 2
                     ? "Specify second point"
                     : "Specify third point"
@@ -1123,7 +1122,7 @@ export function updatePreview(
 
                 setToolMessage(
                     feedback.length
-                        ? feedback.join(" · ")
+                        ? feedback.join(" Â· ")
                         : instruction
                 );
             } else if (
@@ -1461,18 +1460,17 @@ export function updatePreview(
                  * cursor is currently proposing.
                  */
                 /*
-                 * THE STATION COMES FROM THE RESOLVED POINT; THE DIRECTION
-                 * COMES FROM THE RAW CURSOR.
+                 * THE STATION AND THE LENGTH COME FROM THE POINTER.
                  *
-                 * `resolution.effectiveConstructionPoint` is snapped, which
-                 * is what a load's station wants - a point near the member
-                 * should sit ON it. The DIRECTION must not be snapped: read
-                 * from the snapped point it collapsed to the span endpoint
-                 * whenever the cursor neared an end, which is the strange
-                 * angle this fixes. `distributedLoadDirectionCursor` reads
-                 * the raw (or H/V-constrained) pointer instead, and it is the
-                 * same reading the commit uses - so the preview is the load
-                 * that gets created.
+                 * The span was fixed when the load was placed, so a profile
+                 * click no longer chooses it: it chooses a station along that
+                 * span and an arrow's length there. `distributedLoadDraft`
+                 * reads both from the STATION CURSOR - the point after any
+                 * alignment - while the DIRECTION is read from the raw cursor,
+                 * so aiming past an end still turns the load and the station
+                 * never jumps onto the member's endpoints. The commit reads
+                 * the same two cursors, so the preview is the load that gets
+                 * created.
                  */
                 const draft =
                     distributedLoadDraft(
@@ -1483,6 +1481,15 @@ export function updatePreview(
                         )
                     );
 
+                /*
+                 * THE PREVIEW IS THE LOAD THAT WILL BE CREATED.
+                 *
+                 * The draft carries the span, the one direction, the
+                 * profile points and the drawn height - the same numbers
+                 * `finishDistributedLoadConstruction` writes to the feature
+                 * - so the field of arrows on screen is the field that is
+                 * committed, including the point under the cursor.
+                 */
                 interaction.preview =
                     draft
                         ? {
@@ -1522,13 +1529,16 @@ export function updatePreview(
                         }
                         : null;
 
+                const instruction =
+                    "Click the next point's station and length, Enter to finish";
+
                 setToolMessage(
                     constructionFeedbackMessage(
                         resolution,
                         interaction
                             .distributedLoadHasProfile
-                            ? "Click to add another point, Enter to finish"
-                            : "Move to set the first force direction and magnitude, then click"
+                            ? instruction
+                            : "Move away from the member to set the first length, then click"
                     )
                 );
             }
@@ -1577,7 +1587,7 @@ export function updatePreview(
 
                 setToolMessage(
                     attachFeedback.length
-                        ? attachFeedback.join(" · ")
+                        ? attachFeedback.join(" Â· ")
                         : staticsBodyMessage(
                               drawingState.activeTool,
                               (interaction.attachmentPoints
@@ -1637,7 +1647,7 @@ export function updatePreview(
 
                                 setToolMessage(
                                     feedback.length
-                                        ? feedback.join(" · ")
+                                        ? feedback.join(" Â· ")
                                         : staticsSpanInstruction(
                                             drawingState.activeTool
                                         )
@@ -1937,31 +1947,18 @@ function staticsPreviewType(
 }
 
     /*
-     * THE MOMENT, IN TWO CLICKS.
+     * THE MOMENT, IN ONE CLICK.
      *
-     * The first click is the APPLICATION POINT and it is the whole of
-     * what that click decides. The cursor then sets how big the curved
-     * arrow is DRAWN while it is still a preview, and a second click
-     * commits it.
+     * The click IS the moment: the arc is drawn about that point at the shared
+     * default size, and the tool is ready for the next one. There is no sizing
+     * step and no field to answer.
      *
-     * Why two clicks rather than one: the moment is a rotation, and
-     * the only thing about it that is genuinely the student's to
-     * choose is where it sits and how legible it is. A single click
-     * commits both at a default size, and a moment on a small member
-     * is then unreadable with no way to have chosen otherwise.
-     *
-     * Why the application point is FIXED once chosen: it is the point
-     * the force acts, and it is the thing the whole symbol is
-     * describing. Letting the cursor drag it would mean a moment
-     * applied at a load quietly slid somewhere else while the radius
-     * was being adjusted, which is precisely the "tidier looking"
-     * relocation the specification forbids.
-     *
-     * The radius follows the cursor as a DISTANCE from that fixed
-     * point, so moving the pointer out grows the arc and moving it
-     * back in shrinks it - and the arc is drawn through the shared
-     * rotational renderer, so the preview is the same curve the
-     * committed moment will be.
+     * It used to take two clicks - the point, then a radius read from how far
+     * the cursor had been dragged - followed by a text box for the magnitude.
+     * The arc now sits at a size that reads clearly on a member at any zoom,
+     * and a student who wants a bigger or smaller symbol can drag its arc in
+     * the Features panel like any other property. The extra click and the box
+     * were both asking a question the drawing does not need answered.
      */
     export function beginMomentPlacement(
         point,
@@ -1982,9 +1979,11 @@ function staticsPreviewType(
                 parentId,
 
                 /*
-                 * The radius starts at the shared default so the first
-                 * frame is a sensible size, and the cursor adjusts it
-                 * from there.
+                 * THE RADIUS IS THE SHARED DEFAULT. There is no sizing step
+                 * any more, and the size is a presentation value the symbol can
+                 * be resized to afterwards - so the moment is drawn at the one
+                 * size the source writer, the fit bounds and the canvas all
+                 * agree on.
                  */
                 radiusPx:
                     enggDrawingRotationalArrow
@@ -1996,8 +1995,16 @@ function staticsPreviewType(
         );
 
         setToolMessage(
-            "Move the pointer to size the arrow, then click to place the moment"
+            "Click a body to apply to, or empty space for a free moment"
         );
+
+        /*
+         * THE PLACEMENT IS COMPLETE ON THIS CLICK. It is committed through the
+         * same function the preview's radius step reaches, so the arc on the
+         * sheet is the arc that was shown - there is no second step left to
+         * take.
+         */
+        commitMomentPlacement();
 
         renderCurrentDrawing();
     }
@@ -2092,180 +2099,30 @@ function staticsPreviewType(
          * a member often carries several; returning to Select after each one
          * made the tool one-shot. The new moment is selected and the tool waits
          * for the next placement until Escape, empty canvas or another tool.
+         *
+         * AND IT ASKS NOTHING. It used to open a magnitude field on the
+         * drawing here, which is why a moment felt like a form rather than a
+         * drawing tool. The arc is the feature: where it sits and which way it
+         * turns are the two things the click decided, and its value - if the
+         * student wants to state one - is a property in the Features tab.
          */
+        setToolMessage(
+            "Moment placed - click to place another, Esc to finish"
+        );
 
         renderProperties();
         renderCurrentDrawing();
 
-        /*
-         * ========================================================
-         * NOW ASK WHAT ITS MAGNITUDE IS, ON THE DRAWING
-         * ========================================================
-         *
-         * THE ORDER IS THE REQUIREMENT: place the moment, see it on the sheet,
-         * and only then answer for it. Asking first would be asking about
-         * something not yet drawn - the same mistake a creation popup avoids by
-         * keeping the geometry on screen while the number is typed.
-         *
-         * It is the SAME on-drawing field a Point Force and a load magnitude
-         * use - one line of text at the moment's own anchor, not a popup - so
-         * the student learns one place to answer rather than one per quantity.
-         */
-        openMomentValuePrompt(stored, previousObjects);
-
         return true;
     }
 
-    /*
-     * Ask for a placed moment's magnitude, and apply whatever is answered.
-     *
-     * `readStaticsValue` decides what the answer MEANT - a number, an unknown,
-     * or the student's own symbol - and `applyStaticsValue` writes it into the
-     * three places the model already keeps those states. So `M`, `250` and an
-     * empty box all work, and none of them is silently turned into zero.
-     *
-     * THE FIELD STARTS EMPTY, even though the moment was just placed: it was
-     * placed by ONE click, so there is no cursor distance and no suggestion to
-     * offer. An empty box is Unknown, which is exactly what a freshly placed
-     * moment is until the student says otherwise.
-     *
-     * EXPORTED because a moment has TWO creation paths - the two-stage one on a
-     * body, and the single-click one in free space - and both must ask the SAME
-     * question through the SAME field. A copy of this in the other path would
-     * be a second place for `M` to mean a number.
-     */
-    export function openMomentValuePrompt(object, previousObjects) {
-        setToolMessage(
-            "Enter the moment magnitude - leave it empty for Unknown"
-        );
-
-        openPlacementValueField({
-            object,
-            value: "",
-            state: drawingState,
-            cameraSignal,
-
-            onApply: (confirmed) => {
-                const answer = readStaticsValue(
-                    confirmed.text,
-                    momentUnit(object)
-                );
-
-                if (answer.kind === "number") {
-                    /*
-                     * THE STORED MAGNITUDE IS IN THE BASE UNIT, N·m. The
-                     * student writes the unit in the field (`2.5 kN·m`), and
-                     * the panel converts base -> display for reading - so a
-                     * number typed in kN·m is taken back to N·m before it is
-                     * stored. Without this, typing 2.5 against a kN·m
-                     * moment stored 2.5 N·m and the moment became a
-                     * thousandth of what the student entered.
-                     */
-                    answer.value =
-                        enggQuantities.convertValue(
-                            answer.value,
-                            "moment",
-                            answer.unit || "N·m",
-                            "N·m"
-                        );
-                }
-
-                applyStaticsValue(object, answer, {
-                    valueKey: "magnitude"
-                });
-
-                if (answer.kind === "number") {
-                    setMomentUnit(object, answer.unit);
-
-                    setToolMessage(
-                        `Moment placed - ${answer.value} ${
-                            answer.unit || ""
-                        }`
-                    );
-                } else if (answer.kind === "symbol") {
-                    setToolMessage(`Moment placed - ${answer.text}`);
-                } else {
-                    setToolMessage("Moment placed - magnitude Unknown");
-                }
-
-                enggDrawingState.commitDrawingChange(
-                    drawingState,
-                    previousObjects
-                );
-
-                renderProperties();
-                renderCurrentDrawing();
-
-                /* AND ITS NAME, TYPED ON THE DRAWING - see creation-label.js. */
-                creationLabelPrompt(object, {
-                    state: drawingState,
-                    onDone: () => {
-                        renderProperties();
-                        renderCurrentDrawing();
-                    }
-                });
-            },
-
-            /*
-             * CANCEL KEEPS THE MOMENT. It is already placed and visible, so
-             * cancelling the question must not take it away - the student is
-             * abandoning the NUMBER, not the feature they just placed.
-             */
-            onCancel: () => {
-                setToolMessage(
-                    "Moment placed - magnitude not set, use the Features panel"
-                );
-
-                renderCurrentDrawing();
-            }
-        });
-    }
-
-    /*
-     * The units a moment is stated in, FROM THE SHARED QUANTITY TABLE.
-     *
-     * A moment is a force times a length, so its units are the force-length
-     * pairs a student actually writes. This used to be its own literal list,
-     * which disagreed with the one on the load profile - the two code paths
-     * offered different units for the same quantity. `unitsFor("moment")` is
-     * the ONE list, so the field the student types into and the Features panel
-     * read the same unit, and a unit added to the table is accepted by both.
-     */
-    const MOMENT_UNITS =
-        enggQuantities?.unitsFor?.("moment") ||
-        ["N\u00b7m", "kN\u00b7m"];
-
-    /* The unit a moment is currently stated in, or the default. */
-    function momentUnit(object) {
-        const stored = object?.geometry?.momentUnit;
-
-        return MOMENT_UNITS.includes(stored) ? stored : MOMENT_UNITS[0];
-    }
-
-    /*
-     * Record the unit a moment is stated in.
-     *
-     * THE UNIT DOES NOT CHANGE THE NUMBER. N·m and kN·m name the same physical
-     * quantity at different scale, and the student typed the number they meant,
-     * so the unit travels BESIDE the value exactly as a load's does - see the
-     * note at the head of load-profile.js. This is a label, not a conversion.
-     */
-    function setMomentUnit(object, unit) {
-        if (!object?.geometry || !unit) {
-            return;
-        }
-
-        if (MOMENT_UNITS.includes(unit)) {
-            object.geometry.momentUnit = unit;
-        }
-    }
 
     /*
      * The preview geometry for a body-attached feature.
- *
- * A span-shaped feature is previewed between its two ends. A
- * point-shaped feature previews at its application point.
- */
+     *
+     * A span-shaped feature is previewed between its two ends. A
+     * point-shaped feature previews at its application point.
+     */
 function staticsAttachmentGeometry(
     type,
     spanPoints

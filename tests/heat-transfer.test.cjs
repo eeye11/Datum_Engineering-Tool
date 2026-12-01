@@ -88,7 +88,7 @@ const groupLabels = tools.heatToolGroups.map((group) => group.label);
 check(
   "exactly the four main groups, in order",
   JSON.stringify(groupLabels) ===
-    JSON.stringify(["Selection", "Create", "Analysis", "Reference"]),
+    JSON.stringify(["Select", "Create", "Analysis", "Reference"]),
   groupLabels.join(", "),
 );
 

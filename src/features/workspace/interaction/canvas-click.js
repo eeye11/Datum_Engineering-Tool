@@ -26,6 +26,7 @@ import { shouldExitToSelectOnClick } from "../../../components/layout/toolbar/to
 import { activateTool, canvasPointFromEvent } from "../../../components/layout/toolbar/tool-activation.js";
 import { setToolMessage } from "../../../components/layout/toolbar/toolbar-render.js";
 import { isLegacyResetTool } from "../../../components/layout/toolbar/phase-reset.js";
+import * as textTools from "../../../components/layout/toolbar/text-tools.js";
 import { placeBlock, placeGain, placePlant, placeSum } from "../controls/plant-tool.js";
 import { plantNodeAtPoint } from "../../../shared/model/plant.js";
 import { handleSignalLineClick } from "../controls/signal-line-tool.js";
@@ -937,6 +938,31 @@ function tableCellPoint(table, cellIndex) {
  */
 export function openNoteEditorFor(object, atPoint = null) {
     /*
+     * AN NOTE'S TEXT IS WRITTEN IN ANNOTATE (OR MATH / ANALYSIS).
+     *
+     * A note, a label, a leader and a callout are independent text, and WHERE it
+     * may be typed is stated once in `text-tools.js`. Editing one is therefore
+     * offered in those two categories only - pressing a note elsewhere falls
+     * through to selecting it, which is the honest outcome for an object whose
+     * words are not being changed.
+     *
+     * THE ARMED TOOL COUNTS, and that is not a loophole: a text tool can only be
+     * armed in Annotate or Math / Analysis (the activation layer refuses it
+     * everywhere else), and the tool's own creation path reaches THIS function
+     * to open the box for the note it has just placed. Refusing that would make
+     * the Note tool unable to write the notes it exists for.
+     */
+    if (
+        !textTools.categoryAllowsText(
+            globalThis.document?.querySelector(".drawing-category.active")?.dataset
+                ?.category
+        ) &&
+        !textTools.isIndependentTextTool(drawingState.activeTool)
+    ) {
+        return false;
+    }
+
+    /*
      * AN ANNOTATE FEATURE'S TEXT IS ALSO THE STUDENT'S OWN.
      *
      * A note, a label, a leader and a callout are written, so they open
@@ -1087,6 +1113,16 @@ export function openNoteEditorFor(object, atPoint = null) {
 
     enggNoteEditor?.open({
         text: object.text || "",
+
+        /*
+         * A PLACED NOTE IS A TEXT BOX IN THE DRAWING SPACE.
+         *
+         * The field is placed at the note's own position and set in the note's
+         * own type - font, size, weight, colour and alignment - so the words
+         * being typed are the words that are drawn. There is no popup, no title
+         * and no panel over the sheet.
+         */
+        noteField: true,
 
         object,
         point: atPoint,

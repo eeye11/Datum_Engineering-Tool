@@ -85,6 +85,8 @@ function renderToolGroup(group) {
     return `
         <section
             class="drawing-tool-group"
+            data-group-id="${group.id}"
+            data-help-target="group-${group.id}"
             aria-labelledby="drawing-group-${group.id}"
         >
             <h3
@@ -280,6 +282,18 @@ export function renderEngineeringTools(
     toolHeading.textContent =
         `${safeCategory} TOOLS`;
 
+    /*
+     * THE PANEL SAYS WHICH TESTSET IT IS SHOWING, on the element itself. Every
+     * toolset draws its own copy of the shared Select button, so a tutorial
+     * step about Select has to highlight the copy in the panel that is really
+     * on screen - the attribute is what lets it ask for that copy by name.
+     */
+    const toolPanelElement = document.getElementById("drawingToolPanel");
+
+    if (toolPanelElement) {
+        toolPanelElement.setAttribute("data-tool-category", safeCategory);
+    }
+
     if (
         safeCategory ===
             "GEOMETRY" ||
@@ -289,6 +303,10 @@ export function renderEngineeringTools(
         /*
          * GEOMETRY, STATICS and MATH / ANALYSIS are organised into labelled
          * sections; every other discipline stays a flat list of tools.
+         *
+         * GEOMETRY LEADS WITH ITS SELECT AND REFERENCE GROUPS, then the eight
+         * Create tools - so Select and the Coordinate System are one press away
+         * from the toolset the editor opens on.
          *
          * MATH / ANALYSIS IS THE SAME SHAPE AS STATICS: Select, then the
          * category headings with their tools listed directly underneath. It

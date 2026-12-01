@@ -30,6 +30,16 @@ function finitePoint(at) {
   return Boolean(at) && Number.isFinite(Number(at.x)) && Number.isFinite(Number(at.y));
 }
 
+/*
+ * THE GRID'S OWN PEN, shared by both profiles.
+ *
+ * A profile's grid is reference ink: lighter than the data and dashed, which is
+ * how the canvas draws it. Stating it once means the flow profile and the
+ * pressure profile cannot draw two different grids under two graphs that look
+ * the same.
+ */
+const MUTED_GRID_STYLE = { lineWidth: "ultra-thin", lineType: "dashed", opacity: 0.5 };
+
 function line(from, to, options) {
   return `\\draw[${options.join(", ")}] ${point(Number(from.x), Number(from.y))} -- ${point(Number(to.x), Number(to.y))};`;
 }
@@ -514,12 +524,20 @@ function serializeFlowProfile(object) {
     line(area.origin, area.yEnd, options)
   ];
 
+  /*
+   * THE GRID THE CANVAS DRAWS: LIGHTWEIGHT AND DASHED, so it reads as reference
+   * beneath the data rather than as another curve. It used to be written solid
+   * and in the object's ink, which made a grid a tangle of full-weight lines in
+   * the compiled picture while the sheet showed a faint dash.
+   */
+  const gridOptions = [...styleOptions({ ...MUTED_GRID_STYLE, stroke: object.style?.stroke }), "dashed"];
+
   if (enggFlowProfile.showGridOf(object)) {
     enggFlowProfile.ticksFor(axes.xMin, axes.xMax).forEach((value) => {
       const at = enggFlowProfile.dataToDrawing(object, { position: value, value: axes.yMin });
 
       if (at) {
-        commands.push(`\\draw[${options.join(", ")}, line width=0.25pt] ${point(at.x, at.y)} -- ${point(at.x, area.top)};`);
+        commands.push(`\\draw[${gridOptions.join(", ")}] ${point(at.x, at.y)} -- ${point(at.x, area.top)};`);
       }
     });
 
@@ -527,7 +545,7 @@ function serializeFlowProfile(object) {
       const at = enggFlowProfile.dataToDrawing(object, { position: axes.xMin, value });
 
       if (at) {
-        commands.push(`\\draw[${options.join(", ")}, line width=0.25pt] ${point(at.x, at.y)} -- ${point(area.right, at.y)};`);
+        commands.push(`\\draw[${gridOptions.join(", ")}] ${point(at.x, at.y)} -- ${point(area.right, at.y)};`);
       }
     });
   }
@@ -1024,13 +1042,15 @@ function serializePressureProfile(object) {
     line(area.origin, area.yEnd, options)
   ];
 
-  /* A GRID, when the student asked for one - faint, drawn under the data. */
+  /* A GRID, when the student asked for one - faint and dashed, as the canvas draws it. */
+  const gridOptions = [...styleOptions({ ...MUTED_GRID_STYLE, stroke: object.style?.stroke }), "dashed"];
+
   if (enggPressureProfile.showGridOf(object)) {
     enggPressureProfile.ticksFor(axes.xMin, axes.xMax).forEach((value) => {
       const at = enggPressureProfile.dataToDrawing(object, { position: value, pressure: axes.yMin });
 
       if (at) {
-        commands.push(`\\draw[${options.join(", ")}, line width=0.25pt] ${point(at.x, at.y)} -- ${point(at.x, area.top)};`);
+        commands.push(`\\draw[${gridOptions.join(", ")}] ${point(at.x, at.y)} -- ${point(at.x, area.top)};`);
       }
     });
 
@@ -1038,7 +1058,7 @@ function serializePressureProfile(object) {
       const at = enggPressureProfile.dataToDrawing(object, { position: axes.xMin, pressure: value });
 
       if (at) {
-        commands.push(`\\draw[${options.join(", ")}, line width=0.25pt] ${point(at.x, at.y)} -- ${point(area.right, at.y)};`);
+        commands.push(`\\draw[${gridOptions.join(", ")}] ${point(at.x, at.y)} -- ${point(area.right, at.y)};`);
       }
     });
   }

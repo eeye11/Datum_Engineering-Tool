@@ -545,6 +545,26 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
 
     /*
      * ========================================================
+     * THE PEN FOR INK THAT IS PART OF THE DRAWING, NOT OF THE STYLE
+     * ========================================================
+     *
+     * A few marks are drawn as PART OF a feature rather than as the feature
+     * itself: a load's loaded span, its profile envelope, a support's wall and
+     * hatching, a beam's outline. Their colour is the feature's, and their
+     * weight is the feature's too - a load drawn with a thicker pen must write
+     * its baseline with that same pen and compile to it.
+     *
+     * They used to be drawn at literal overlay-pixel widths while the source
+     * writer stated the object's own width, so the canvas and the compiled
+     * picture disagreed by whatever the two numbers happened to be. The drawing
+     * treats such ink as ONE NOMINAL LENGTH - in drawing units, the same units
+     * the source writer states - and this is the one place it becomes overlay
+     * pixels at the current zoom.
+     */
+    const STRUCTURAL_LINE_WIDTH = 0.6;
+
+    /*
+     * ========================================================
      * ONE CONVERSION FROM THE DRAWING TO THE SHEET
      * ========================================================
      *
@@ -624,6 +644,26 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
         const zoom = Number(activeZoom) > 0 ? Number(activeZoom) : 1;
 
         return Math.max(STROKE_MIN, width * STROKE_SCALE) / zoom;
+    }
+
+    /*
+     * The pen for a feature's own structural ink - a load's baseline and
+     * envelope, a support's wall and hatching - set in DRAWING units at the
+     * object's `STRUCTURAL_LINE_WIDTH` (or its own line weight when that is
+     * heavier), carried through the camera exactly like any other object size.
+     *
+     * `scaledStrokeWidth` is reused rather than reimplemented, so this ink is
+     * converted by the same rule as every styled line on the sheet: the same
+     * number becomes the same weight, and the source writer can state that
+     * same number in points.
+     */
+    function structuralStrokeWidth(lineWidth = STRUCTURAL_LINE_WIDTH) {
+        const nominal =
+            Number.isFinite(Number(lineWidth)) && Number(lineWidth) > 0
+                ? Number(lineWidth)
+                : STRUCTURAL_LINE_WIDTH;
+
+        return scaledStrokeWidth(nominal);
     }
 
     /*
@@ -833,6 +873,8 @@ export {
     styledLine,
     STROKE_SCALE,
     STROKE_MIN,
+    STRUCTURAL_LINE_WIDTH,
+    structuralStrokeWidth,
     scaledStrokeWidth,
     worldLength,
     cameraScale,

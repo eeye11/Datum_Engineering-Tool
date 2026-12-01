@@ -73,6 +73,8 @@ import { NOMINAL_ARROW_HEAD_PT } from "../../../../tool-library/shared/primitive
 import enggDiagramEquations from "../../../../features/workspace/model/analysis/diagram-equations.js";
 import bodyFrames from "../../../geometry/body-frames.js";
 import { COMPONENT_COLOURS } from "../../component-colours.js";
+import { MOMENT_DEFAULT_RADIUS } from "../symbol-sizes.js";
+import { BEAM_HALF_DEPTH, TRUSS_DEPTH } from "../symbol-sizes.js";
 
 
 /* ============================================================
@@ -549,9 +551,15 @@ function barOutline(start, end, halfDepth) {
   ];
 }
 
-const BEAM_HALF_DEPTH = 6;
+/*
+ * THE BODY DIMENSIONS COME FROM THE SHARED TABLE.
+ *
+ * `BEAM_HALF_DEPTH` and `TRUSS_DEPTH` used to be declared here as well as in
+ * `symbol-sizes.js`, which is exactly how the canvas and the source drift apart:
+ * two numbers with two owners, changing one and not the other. The table is the
+ * owner; this file reads it, and the canvas reads the same.
+ */
 const SHAFT_DEFAULT_RADIUS = 4;
-const TRUSS_DEPTH = 12;
 function serializeBeam(entity, object) {
   const ends = memberEnds(object.geometry);
 
@@ -761,6 +769,17 @@ export function trussJoints(members) {
   return joints;
 }
 
+/*
+ * A TRUSS JOINT'S DRAWN RADIUS, in MODEL units.
+ *
+ * The canvas draws each joint as a small FILLED disc in the truss's own colour
+ * at a world radius (`worldLength(TRUSS_JOINT_RADIUS)`); this is that radius,
+ * stated once so the compiled picture's disc is the same size as the one on the
+ * sheet. It used to be `symbolSize(0.75)` here against a 3-DRAWING-UNIT disc on
+ * the canvas, which made every joint a fraction of its size in the source.
+ */
+export const TRUSS_JOINT_RADIUS = 1.25;
+
 function serializeTruss(entity, object) {
   const members = trussMembers(object.geometry || {});
 
@@ -782,7 +801,7 @@ function serializeTruss(entity, object) {
   ];
 
   trussJoints(members).forEach((at) => {
-    commands.push(fills(jointOptions, `${point(at.x, at.y)} circle[radius=${num(symbolSize(0.75))}]`));
+    commands.push(fills(jointOptions, `${point(at.x, at.y)} circle[radius=${num(symbolSize(TRUSS_JOINT_RADIUS))}]`));
   });
 
   return commands.join("\n");
@@ -968,7 +987,7 @@ function serializeLoadArrows(entity, object) {
 }
 
 /*
- * A MOMENT: its curved arrow and its centre dot.
+ * A MOMENT: its curved arrow, and nothing else.
  *
  * THE RADIUS IS PRESENTATION. The drawn radius is a size the student chose (or
  * the shared default), never a function of the magnitude, so the symbol states
@@ -982,7 +1001,6 @@ function serializeLoadArrows(entity, object) {
  * be drawn at different attitudes.
  */
 const MOMENT_SWEEP_DEGREES = 300;
-const MOMENT_DEFAULT_RADIUS = 7;
 
 function serializeMoment(entity, object) {
   const geometry = object.geometry || {};
@@ -1040,17 +1058,15 @@ function serializeMoment(entity, object) {
     `${point(startAt.x, startAt.y)} arc[start angle=${num(openingStart)}, end angle=${num(openingEnd)}, radius=${num(symbolSize(radius))}]`,
   );
 
-  const centreMarkerOptions = [
-    ...splitOptions(styleOptions(object.style)).options.filter(
-      (option) => !option.startsWith("draw=") && !option.startsWith("fill="),
-    ),
-    "draw=none",
-    `fill=${colourOf(object.style, "stroke")}`,
-  ];
-
-  const dotted = fills(centreMarkerOptions, `${point(centre.x, centre.y)} circle[radius=${num(symbolSize(0.6))}]`);
-
-  return [arc, dotted].join("\n");
+  /*
+   * A MOMENT IS THE ARC AND ITS HEAD, AND NOTHING ELSE.
+   *
+   * A small filled dot used to be written at the centre as well, marking the
+   * application point. The canvas no longer draws one - the arc already
+   * encircles the point it turns about - so the source must not either, or the
+   * sheet would show a mark the picture does not.
+   */
+  return arc;
 }
 
 /* ============================================================
@@ -1212,24 +1228,86 @@ function connectionFrame(geometry) {
   };
 }
 
-function serializeConnection(entity, object) {
-  const frame = connectionFrame(object.geometry || {});
-  const options = styleOptions(object.style);
+/*
+ * A CONNECTION IS A SYMBOL AT ITS ANCHOR, DRAWN AS THE TYPE IT IS.
+ *
+ * The canvas draws each connection type as its own mark at the connection's
+ * anchor: a fixed connection is a block, a slider is a rail with its block, and
+ * a pin is a joint circle. The sizes below are the canvas's own (in MODEL units,
+ * carried through `worldLength` there and `symbolSize` here), so the compiled
+ * symbol is the one on the sheet.
+ *
+ * This used to draw only the pin's circle for every type - a slider or a fixed
+ * connection compiled to a single dot where the canvas showed a rail or a block.
+ */
+const CONNECTION_SIZES = {
+  block: 8,
+  sliderRail: 14,
+  sliderRailOffset: 7,
+  sliderHalf: 7,
+  sliderHalfHeight: 5,
+  pinRadius: 4,
+};
 
+function serializeConnection(entity, object) {
+  const geometry = object.geometry || {};
+  const style = object.style || {};
+
+  /*
+   * THE SYMBOL SITS ON THE OBJECT'S OWN FRAME, so a slider on a sloping member
+   * runs along that member - which is what the canvas draws, and what this frame
+   * was written for. Its `at(forward, sideways)` measures along the member and
+   * across it; at zero offset it is the anchor.
+   */
+  const frame = connectionFrame(geometry);
+
+  const pen = (value) => styleOptions({ ...style, lineWidth: value });
+
+  /* A fixed connection: the block the member is built into. */
   if (entity.type === "fixed-connection") {
-    return drawPath([frame.at(-4, -4), frame.at(4, -4), frame.at(4, 4), frame.at(-4, 4)], options, { cycle: true });
+    const block = symbolSize(CONNECTION_SIZES.block);
+
+    return drawPath(
+      [
+        frame.at(-block, -block),
+        frame.at(block, -block),
+        frame.at(block, block),
+        frame.at(-block, block),
+      ],
+      pen(0.75),
+      { cycle: true },
+    );
   }
 
+  /* A slider: its rail, then the sliding block inside it. */
   if (entity.type === "slider-connection") {
+    const rail = symbolSize(CONNECTION_SIZES.sliderRail);
+    const offset = symbolSize(CONNECTION_SIZES.sliderRailOffset);
+    const half = symbolSize(CONNECTION_SIZES.sliderHalf);
+    const halfHeight = symbolSize(CONNECTION_SIZES.sliderHalfHeight);
+
     return [
-      seg(frame.at(-8), frame.at(8), options),
-      seg(frame.at(0, -5), frame.at(0, 5), options),
-      drawPath([frame.at(-3, -2.5), frame.at(3, -2.5), frame.at(3, 2.5), frame.at(-3, 2.5)], options, { cycle: true }),
+      seg(frame.at(-rail, -offset), frame.at(rail, -offset), pen(0.6)),
+      drawPath(
+        [
+          frame.at(-half, -halfHeight),
+          frame.at(half, -halfHeight),
+          frame.at(half, halfHeight),
+          frame.at(-half, halfHeight),
+        ],
+        pen(0.7),
+        { cycle: true },
+      ),
     ].join("\n");
   }
 
-  /* A PIN, and the generic legacy connection, are a joint circle. */
-  return draws(options, `${point(frame.anchor.x, frame.anchor.y)} circle[radius=${num(symbolSize(2))}]`);
+  /* A pin, and the generic legacy connection, are a joint circle. */
+  const anchor = frame.anchor;
+
+  return draws(
+    pen(0.7),
+    `${point(anchor.x, anchor.y)} circle[radius=${num(symbolSize(CONNECTION_SIZES.pinRadius))}]`,
+  );
 }
 
 /* ============================================================

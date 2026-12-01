@@ -218,6 +218,44 @@ export async function toolsForCategory(category) {
   return flatEntries(reg, category);
 }
 
+/*
+ * A DISCIPLINE'S ENTRIES, WITH THE SHARED TOOLS RE-KEYED TO THE REAL BUTTONS.
+ *
+ * Every discipline's toolset lists the shared Select tool, and it is a TOOL
+ * button in one of those lists - `data-tool-id="select"` - which a plain target
+ * cannot resolve on its own, because the same id exists once per toolset and
+ * all but one are hidden. Re-keying the entry to the visible button's own
+ * `data-help-target` makes a Tool Reference's "Open tutorial" lead to a step
+ * whose highlight is on a control that is really there.
+ */
+export async function rekeySharedTools(entries, category) {
+  return (entries || []).map((entry) => {
+    const id = String(entry?.id || "");
+
+    const shared = id === "select" || entry?.label === "Select";
+
+    const move = /^(move|rotate|mirror|trim|extend)$/i.test(id);
+
+    if (shared) {
+      return {
+        ...entry,
+        helpTarget: "tool-select",
+        id: "select",
+        category,
+      };
+    }
+
+    if (move) {
+      return {
+        ...entry,
+        helpTarget: `menu-${id}`,
+      };
+    }
+
+    return entry;
+  });
+}
+
 /* A tool's registered name, and the key that arms it, if one is bound. */
 export async function definitionOf(toolId) {
   const reg = await loadRegistry();

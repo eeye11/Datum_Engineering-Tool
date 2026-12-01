@@ -7,7 +7,7 @@
  */
 import { appendDerivedMagnitude } from "../annotation-render.js";
 import { appendRotationalArrow, arrowheadDirection, arrowheadTip, distributedLoadArrowHead, distributedLoadArrowLength, forceEndpoints, forceStrokeWidth, momentIsClockwise } from "../vector-render.js";
-import { createSvgElement, paintColour, styledLine } from "../svg-primitives.js";
+import { createSvgElement, paintColour, structuralStrokeWidth, styledLine } from "../svg-primitives.js";
 import enggDrawingState from "../../model/drawing-state.js";
 import enggLoadProfile from "../../../features/workspace/model/analysis/load-profile.js";
 import enggTheme from "../../../components/layout/workspace/theme.js";
@@ -15,15 +15,20 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
         /*
          * A MOMENT.
          *
-         * A curved rotational arrow, drawn by the shared renderer, so
-         * there is one place that knows how a moment looks.
+         * A curved arrow about the point the student clicked, and nothing
+         * else: the arc turns about that point, and a head at its end says
+         * which way it turns. There is no magnitude, no label and no centre
+         * dot beside it - a moment's value is an engineering quantity the
+         * student states in the Features panel, and printing it on the sheet
+         * put a number nobody asked for on the drawing, in place of the
+         * symbol itself.
          *
          * The direction arrives as the word "CCW" or "CW" and is
          * converted in exactly one function, so the renderer, the hit
          * test and the Features panel cannot each arrive at a
          * different sense for the same feature.
          */
-    export function drawMoment({ svg, parentSvg, entity, state, geometry, style, toScreen }) {
+    export function drawMoment({ svg, parentSvg, entity, geometry, style, toScreen }) {
             const position = geometry.position;
 
             if (
@@ -42,7 +47,6 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                 geometry.arcRadius
             );
 
-            appendDerivedMagnitude(svg, entity, state, toScreen, style);
             parentSvg.appendChild(svg);
             return true;
         }
@@ -88,7 +92,19 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                     x2: to.x,
                     y2: to.y,
                     stroke,
-                    "stroke-width": 1.4
+
+                    /*
+                     * THE SAME PEN THE SOURCE WRITER STATES. The loaded span is
+                     * part of the load, drawn in the load's colour at its own
+                     * nominal weight - not at a literal pixel width that the
+                     * compiled figure would never match.
+                     */
+                    "stroke-width": structuralStrokeWidth(
+                        Math.max(
+                            Number(style.lineWidth) || 0,
+                            0.6
+                        )
+                    )
                 })
             );
 
@@ -156,6 +172,20 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                 );
 
             /*
+             * DOES THIS LOAD STATE A MAGNITUDE AT ALL?
+             *
+             * Not the same question as "is a sample zero". A varying load's
+             * sample is zero at the end it tapers to, and that end must draw
+             * nothing; a load given no value yet has nothing but zeroes, and its
+             * arrows are still the shape the student drew - length from the
+             * placement click, direction from it too.
+             */
+            const noStatedMagnitude =
+                !samples.some(
+                    sample => Number(sample.magnitude) > 0
+                );
+
+            /*
              * Arrows are drawn at their true magnitude, so the
              * load's own scale is what decides the length. A
              * load drawn far from the origin must not produce
@@ -177,11 +207,15 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
 
             samples.forEach(sample => {
                 /*
-                 * A zero magnitude draws nothing rather than a
-                 * stub, so the ends of a triangular load genuinely
-                 * taper to nothing.
+                 * A ZERO MAGNITUDE DRAWS NOTHING IN A VARYING LOAD, so the ends
+                 * of a triangular load genuinely taper to nothing - but a load
+                 * whose values are ALL zero is not a taper, it is a load with
+                 * no magnitude stated yet, and it still draws its row of arrows
+                 * at the height the student pulled out.
+                 *
+                 * That distinction is made once, here, for both cases.
                  */
-                if (sample.magnitude <= 0) {
+                if (sample.magnitude <= 0 && !noStatedMagnitude) {
                     return;
                 }
 
@@ -374,7 +408,14 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                          */
                         "fill-opacity": isVaryingProfile ? 0.12 : 0.04,
                         stroke,
-                        "stroke-width": 1,
+
+                        /* The envelope is structural ink: the load's own pen. */
+                        "stroke-width": structuralStrokeWidth(
+                            Math.max(
+                                Number(style.lineWidth) || 0,
+                                0.6
+                            )
+                        ),
                         "stroke-opacity": isVaryingProfile ? 0.55 : 0.4,
 
                         /*
@@ -428,7 +469,19 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                     x2: to.x,
                     y2: to.y,
                     stroke,
-                    "stroke-width": 1.4
+
+                    /*
+                     * THE SAME PEN THE SOURCE WRITER STATES. The loaded span is
+                     * part of the load, drawn in the load's colour at its own
+                     * nominal weight - not at a literal pixel width that the
+                     * compiled figure would never match.
+                     */
+                    "stroke-width": structuralStrokeWidth(
+                        Math.max(
+                            Number(style.lineWidth) || 0,
+                            0.6
+                        )
+                    )
                 })
             );
 
@@ -513,6 +566,12 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                     profile
                 );
 
+            /* As above: zero samples taper, but a load with no value still draws. */
+            const noStatedMagnitude =
+                !samples.some(
+                    sample => Number(sample.magnitude) > 0
+                );
+
             const outline = [];
             const back = [];
 
@@ -523,7 +582,11 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                 );
 
             samples.forEach(sample => {
-                if (sample.magnitude <= 0) {
+                /*
+                 * A ZERO SAMPLE TAPERS TO NOTHING unless the whole load has no
+                 * stated magnitude - see `noStatedMagnitude` above.
+                 */
+                if (sample.magnitude <= 0 && !noStatedMagnitude) {
                     return;
                 }
 
@@ -608,7 +671,14 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                         fill: stroke,
                         "fill-opacity": 0.12,
                         stroke,
-                        "stroke-width": 1,
+
+                        /* The envelope is structural ink: the load's own pen. */
+                        "stroke-width": structuralStrokeWidth(
+                            Math.max(
+                                Number(style.lineWidth) || 0,
+                                0.6
+                            )
+                        ),
                         "stroke-opacity": 0.55,
 
                         /*

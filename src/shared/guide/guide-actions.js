@@ -61,15 +61,40 @@ async function state() {
     editorStateRef = candidate;
 
     /*
-     * THE LIVE DRAWING IS ITS OWN EXPORT. It sits beside `editorState` in that
-     * module rather than inside it - the UI state and the document are two
-     * neighbours, not one container - so it is read from the module and kept
-     * alongside the editor state.
+     * THE LIVE DRAWING IS ITS OWN EXPORT, AND IT IS THE ONE TO TRUST.
+     *
+     * `drawingState` is published by `editor-state.js` as a named export; the
+     * UI-state object beside it sometimes carries a `drawingState` field too,
+     * and that field is not always the live document (the tutorial workspace and
+     * the sheet controller each hold their own view of it). Reading the NAMED
+     * export first is what makes every check ask the same object the canvas and
+     * the toolbar are editing - otherwise a step can be looking at a copy that is
+     * still on Select while the real tool is armed, and the tutorial never
+     * advances.
      */
-    drawingStateRef = module.drawingState || candidate.drawingState || null;
+    drawingStateRef =
+      module.drawingState ||
+      candidate.drawingState ||
+      globalThis.window?.enggDrawingState?.state ||
+      null;
   }
 
-  return drawingStateRef || editorStateRef.drawingState;
+  /*
+   * THE DRAWING, AND NOTHING ELSE.
+   *
+   * This used to fall back to `editorStateRef.drawingState`, which is the UI
+   * state object and has NO such field - so a failure to find the live document
+   * returned `undefined` and every later read (`drawing.activeTool`) threw, which
+   * a poll treats as "not yet". The step then never completed while the tool was
+   * plainly armed. The fallback is now absent: a missing drawing state is an
+   * error, and the caller's `try/catch` reports it as "not yet" ONCE rather than
+   * silently for the rest of the tutorial.
+   */
+  if (!drawingStateRef) {
+    throw new Error("the drawing state is not available");
+  }
+
+  return drawingStateRef;
 }
 
 /* A deep copy, so a "before" snapshot cannot be changed by the edit itself. */
@@ -109,6 +134,19 @@ export async function baseline() {
     historyDepth: drawing.history?.past?.length ?? 0,
 
     phase: drawing.interaction?.phase || "idle",
+
+    /*
+     * HOW MANY CANVAS POINTS THE TOOL HAS TAKEN so far, on the tutorial sheet.
+     *
+     * A creation that needs several clicks is taught in several steps, and the
+     * only honest way to know a step's one click landed is to count the points
+     * the tool is holding. It is the tool's own list, not a click counter of the
+     * guide's own, so a click that the tool ignored (a press outside its area, a
+     * duplicate vertex) is not mistaken for progress.
+     */
+    pointCount: Array.isArray(drawing.interaction?.points)
+      ? drawing.interaction.points.length
+      : 0,
 
     objectIds: (drawing.objects || []).map((object) => object.id),
 
@@ -225,17 +263,50 @@ async function checkTool(expect) {
   };
 }
 
+/* --- the tools of a toolset are the ones on screen ---------------------- */
+
+/*
+ * THE TOOLSET IS THE ONE SHOWING.
+ *
+ * Read from the application's own state, not from a click count: the strip
+ * marks its button `active`, and the Tools panel re-renders with that toolset's
+ * tools. A toolset is "showing" when its button is active AND one of its own
+ * tool buttons is drawn - so a missing render cannot be mistaken for a chosen
+ * toolset.
+ */
+async function checkCategoryShowing(expect) {
+  if (!expect.category || typeof document === "undefined") {
+    return null;
+  }
+
+  const button = document.querySelector(
+    `.drawing-category[data-category="${String(expect.category).replace(/"/g, '\\"')}"]`,
+  );
+
+  if (!button || !button.classList.contains("active")) {
+    return null;
+  }
+
+  const panel = document.getElementById("drawingToolPanel");
+
+  if (panel?.getAttribute("data-tool-category") !== expect.category) {
+    return null;
+  }
+
+  return { done: true };
+}
+
 /* --- a toolset was chosen --------------------------------------------- */
 
 /*
- * THE TOOLSET IS READ FROM THE STRIP, AND THE PRESS IS REQUIRED.
+ * A TESTSET WAS PRESSED, AND IT IS THE ONE NOW SHOWING.
  *
  * Choosing a toolset is not a model change - the category is owned by the
  * toolbar's own row of buttons, not by `drawingState` - so the element that the
- * student pressed is what says which toolset is showing. The press COUNT is
- * what says they pressed it: a step naming the toolset that happens to be open
- * already must still wait for the student, or it would complete itself the
- * instant the tutorial appeared.
+ * student pressed is what says which toolset is showing, and the press COUNT is
+ * what says they pressed it at all. `checkCategoryShowing` handles the state
+ * that already satisfies the step; this handles a press of the WRONG one, so the
+ * student is told rather than left pressing it again.
  */
 async function checkCategory(expect, base) {
   if (!expect.category) {
@@ -281,8 +352,81 @@ async function checkOpenGroup(expect) {
   return { done: false };
 }
 
+/* --- one click of a multi-click creation ----------------------------- */
+
+/*
+ * A CREATION STEP IS SATISFIED BY THE ONE CLICK IT ASKS FOR.
+ *
+ * A tool that needs three clicks is taught in three steps, and the second step
+ * must complete when the SECOND point is down - not when the triangle exists, or
+ * the step would never complete and the student would be told to keep clicking a
+ * corner they had already clicked.
+ *
+ * `expect.through` is the number of points the tool should be holding after the
+ * click: 1 after the first corner, 2 after the second, and so on. When the last
+ * point also commits the object, the object is required as well - a final click
+ * that left no object has not finished the shape.
+ */
+async function checkCreationPoint(expect, base) {
+  void base;
+
+  if (!isTutorialWorkspaceActive()) {
+    return { done: false };
+  }
+
+  const drawing = await state();
+
+  const through = Number(expect.through) || 0;
+
+  const interaction = drawing.interaction || {};
+
+  const placed = Array.isArray(interaction.points) ? interaction.points.length : 0;
+
+  /*
+   * THE TOOL MUST BE THE ONE THE STEP IS ABOUT. A tool left armed from an
+   * earlier step can still be holding points; counting those would complete the
+   * step before the student has clicked anything.
+   */
+  if (expect.tool && drawing.activeTool !== expect.tool) {
+    return {
+      done: false,
+      wrong: `Press the ${labelOf(expect.type)} tool in the Tools panel to continue.`,
+    };
+  }
+
+  if (expect.commits) {
+    const beforeIds = new Set(base?.objectIds || []);
+
+    const created = tutorialObjects().filter(
+      (object) =>
+        !beforeIds.has(object.id) &&
+        (!expect.type || object.type === expect.type),
+    );
+
+    return created.length
+      ? { done: true, object: created[0] }
+      : { done: false };
+  }
+
+  const count = placed;
+
+  if (count >= through) {
+    return { done: true };
+  }
+
+  return { done: false };
+}
+
 /* --- an object of a given type was created on the tutorial sheet ---- */
 
+/*
+ * THE WHOLE-OBJECT FORM OF "create", KEPT FOR COMPLETENESS.
+ *
+ * Every creation step is now taught one click at a time (`checkCreationPoint`),
+ * but a caller that states only "an object of this type exists" still gets an
+ * answer from `checkCreationPoint` - the branch below is the older, coarser
+ * question and is reached only when no click goal is given.
+ */
 async function checkCreateObject(expect, base) {
   if (!isTutorialWorkspaceActive()) {
     return { done: false };
@@ -628,14 +772,44 @@ export async function check(expect, base) {
     case "tool":
       return checkTool(expect);
 
+    /*
+     * A TESTSET WAS CHOSEN.
+     *
+     * A step that names the toolset ALREADY SHOWING cannot be satisfied by
+     * pressing it: the application keeps the strip as it is, and "the right
+     * toolset is open" would be true before the student did anything. The step
+     * teaches a WORKFLOW that begins by opening that toolset, so what it is
+     * really asking for is that the tools of that toolset are on screen and the
+     * strip points at it - which is the state the first step of a tutorial
+     * arrives in.
+     */
     case "category":
-      return checkCategory(expect, base);
+      return checkCategoryShowing(expect) || checkCategory(expect, base);
 
     case "openGroup":
       return checkOpenGroup(expect);
 
     case "create":
-      return checkCreateObject(expect, base);
+      /*
+       * A CREATION IS TAUGHT ONE CLICK PER STEP, SO "create" MEANS "that click".
+       *
+       * A step may state its own goal under `click` - which point the tool
+       * should be holding after this step, and whether this click commits the
+       * object. That is what lets a three-click triangle become three steps, each
+       * completing on its own click instead of all of them waiting for the
+       * finished shape.
+       *
+       * A step with no `click` keeps the older, coarser meaning: the object
+       * exists. Both go through `checkCreationPoint`, which already enforces the
+       * "the right tool must be armed" rule, so a step can never be satisfied by
+       * points left over from a different tool.
+       */
+      return expect.click
+        ? checkCreationPoint({ ...expect.click, type: expect.type }, base)
+        : checkCreateObject(expect, base);
+
+    case "point":
+      return checkCreationPoint(expect, base);
 
     case "select":
       return checkSelect(expect);

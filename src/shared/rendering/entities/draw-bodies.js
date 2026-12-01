@@ -43,9 +43,20 @@ import enggTheme from "../../../components/layout/workspace/theme.js";
                 createSvgElement("circle", {
                     cx: node.x,
                     cy: node.y,
-                    r: worldLength(Number.isFinite(Number(geometry.markerRadius)) && Number(geometry.markerRadius) > 0
-                        ? Number(geometry.markerRadius)
-                        : 1.7),
+
+                    /*
+                     * THE SAME RADIUS THE SOURCE WRITER STATES. A particle's
+                     * marker is a world length, so it goes through the camera
+                     * like every other symbol size and compiles to the size it
+                     * is drawn at. The 1.7 was a second default - the model
+                     * carries its own (`DYNAMICS_SIZES.particleRadius`) - so the
+                     * feature's size and the feature's PICTURE could disagree.
+                     */
+                    r: worldLength(
+                        Number.isFinite(Number(geometry.markerRadius)) && Number(geometry.markerRadius) > 0
+                            ? Number(geometry.markerRadius)
+                            : 5
+                    ),
                     fill: stroke,
                     stroke: "none"
                 })

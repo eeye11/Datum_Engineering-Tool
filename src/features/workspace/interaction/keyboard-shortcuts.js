@@ -29,6 +29,7 @@ import { ROUTE_PHASE, ELBOW_PHASE, cancelRouteConstruction, cancelElbowConstruct
 import { removeLastFreeformVertex } from "../geometry/geometry-creation.js";
 import { formatDrawingSource } from "../commands/source-commands.js";
 import { beginTextNodeAt } from "../annotate/annotate-creation.js";
+import { categoryAllowsText } from "../../../components/layout/toolbar/text-tools.js";
 import { openNoteEditorFor } from "./canvas-click.js";
 
 /*
@@ -630,7 +631,7 @@ export function installKeyboardShortcuts() {
                 }
 
                 /*
-                 * ENTER ON AN IDLE CANVAS PLACES A TEXT NODE.
+                 * ENTER ON AN IDLE CANVAS PLACES A TEXT NODE - IN ANNOTATE.
                  *
                  * A student writing beside a drawing should not have to change
                  * tool to add a line of text. The node is created empty at the
@@ -638,11 +639,22 @@ export function installKeyboardShortcuts() {
                  * canvas - the SAME node and the SAME editor the Note tool
                  * creates and opens (see `beginTextNodeAt`).
                  *
+                 * INDEPENDENT TEXT IS ANNOTATE'S (and Math's; see
+                 * `text-tools.js`). A Geometry, Statics or Fluids constructor
+                 * has no text tool to reach, so this key does not conjure one
+                 * there: the student opens Annotate to write. The refusal is
+                 * silent rather than a message, because the key is also the
+                 * one that deselects just below.
+                 *
                  * ONLY WHEN NOTHING ELSE WANTS THE KEY: a running construction
                  * is completed first, and a selected note is written into (or
                  * deselected) before a new one is made.
                  */
-                if (!editorState.modifySession && !editorState.pendingPlacement) {
+                if (
+                    !editorState.modifySession &&
+                    !editorState.pendingPlacement &&
+                    categoryAllowsText(activeCategory())
+                ) {
                     const selectedNote = activeTextNode();
 
                     if (selectedNote) {

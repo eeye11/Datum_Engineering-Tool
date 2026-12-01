@@ -78,14 +78,20 @@ const check = (name, ok, detail) => {
 };
 
 /*
- * A force with a magnitude label. `magnitude` shapes the text, so two labels
- * of different widths can be compared.
+ * A RESULTANT with a magnitude label (`R = ...`).
+ *
+ * This used to be a force, whose derived `F = ...` box was later removed - a
+ * point force states its value in the Features tab and its arrow is the whole
+ * statement. A resultant still carries its value on the sheet, so it is the
+ * feature this box is measured against; the rule being tested - the box hugs
+ * the text - is the same one either way.
  */
 function forceScene(magnitude) {
   const object = {
-    id: "force-1",
-    type: "force",
-    name: "Point Force 1",
+    id: "resultant-1",
+    type: "resultant",
+    name: "Resultant 1",
+    parentId: "force-1",
     geometry: {
       start: { x: 0, y: 0 },
       position: { x: 0, y: 0 },
@@ -96,7 +102,10 @@ function forceScene(magnitude) {
       forceY: 0,
     },
     style: { stroke: "#000", lineWidth: 1 },
-    engineering: { discipline: "statics" },
+    engineering: {
+      discipline: "statics",
+      sourceFeatureIds: ["force-1"],
+    },
   };
 
   const state = {
@@ -111,7 +120,7 @@ function forceScene(magnitude) {
        * THE DERIVED ANNOTATION IS SELECTED. Its pseudo-id is what the
        * renderer keys the box off - the same id a click stores.
        */
-      selectedObjectIds: [`derived-force-1-force-value`],
+      selectedObjectIds: [`derived-resultant-1-resultant-value`],
       boxSelectionIds: [],
       hoveredObjectId: null,
     },
@@ -274,6 +283,36 @@ console.log("\n  the box follows the label's own position\n");
        */
       Math.abs(Math.abs(scaleX) - Math.abs(scaleY)) < 1e-6,
     `A ${boxA?.x},${boxA?.y} -> B ${boxB?.x},${boxB?.y}, scaleX ${scaleX}, scaleY ${scaleY}`,
+  );
+}
+
+console.log("\n  a moment carries no value text with it\n");
+
+{
+  /*
+   * A MOMENT IS A CURVED ARC ABOUT ITS POINT, WITH AN ARROW AT ITS END.
+   *
+   * It used to carry a derived `M = ...` box on the sheet, which put a number
+   * beside the symbol that the arc itself neither states nor needs. Its value
+   * is a property stated in the Features tab, so nothing is derived for it and
+   * nothing is drawn with it.
+   */
+  const source = require("fs").readFileSync(
+    require("./helpers/source-path.cjs").locate("draw-loads.js"),
+    "utf8",
+  );
+
+  const momentPainter = source.slice(
+    source.indexOf("export function drawMoment"),
+    source.indexOf("export function drawUniformLoad"),
+  );
+
+  check(
+    "the moment painter draws the arc and nothing else",
+    momentPainter.includes("appendRotationalArrow") &&
+      !momentPainter.includes("appendDerivedMagnitude") &&
+      !momentPainter.includes("createSvgElement"),
+    "the moment still draws extra ink or text of its own",
   );
 }
 

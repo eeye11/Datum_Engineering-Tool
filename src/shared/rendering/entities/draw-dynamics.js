@@ -22,7 +22,7 @@
  * reads as part of the same drawing at every zoom and in both themes.
  */
 
-import { createSvgElement, paintColour, scaledStrokeWidth, textNode } from "../svg-primitives.js";
+import { createSvgElement, paintColour, scaledStrokeWidth, textNode, worldLength } from "../svg-primitives.js";
 import { AUXILIARY_FONT_PX, CANVAS_FONT_STACK } from "../../typography/canvas-typography.js";
 import enggFeatureGeometry from "../../geometry/feature-geometry.js";
 import { drawRigidBody as drawRigidBodyGeometry } from "./draw-bodies.js";
@@ -282,7 +282,7 @@ function pointAt(geometry, toScreen) {
 }
 
 function drawParticle(context) {
-    const { svg, parentSvg, geometry, style, toScreen, scale } = context;
+    const { svg, parentSvg, geometry, style, toScreen } = context;
     const centre = pointAt(geometry, toScreen);
 
     if (!centre) {
@@ -298,12 +298,17 @@ function drawParticle(context) {
      * job (annotation-render.js), so it is text with no leader of its own, and
      * an empty label draws nothing at all.
      *
-     * THE RADIUS IS A SCREEN SIZE. `markerRadius` is the marker's display size
-     * in pixels - the same number the Features row and the size grip write - so
-     * the disc stays clearly visible at every zoom, which is what the symbol is
-     * required to be.
+     * THE RADIUS IS A DRAWING LENGTH.
+     *
+     * `markerRadius` is the marker's size in DRAWING units - the same number
+     * the Features row and the size grip write, and the same number the source
+     * writer states - so the disc grows with the drawing and compiles to the
+     * size it is shown at. Treating it as a bare screen number (with a 2.5 px
+     * floor) kept a particle one fixed size at every zoom while the generated
+     * code carried the authored radius, so a particle and its own source
+     * disagreed whenever the sheet was not at 100%.
      */
-    const radius = Math.max(2.5, num(geometry.markerRadius, 5) * units(scale));
+    const radius = worldLength(Math.max(0.5, num(geometry.markerRadius, 5)));
     const ink = paintColour(
         style?.fill && style.fill !== "none" ? style.fill : style?.stroke || "#193335"
     );

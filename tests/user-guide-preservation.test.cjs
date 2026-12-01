@@ -251,7 +251,7 @@ const click = (element) =>
 
   await wait(80);
 
-  await enggUserGuide.startTutorialById("geometry-draw-a-shape");
+  await enggUserGuide.startTutorialById("geometry-draw-a-line");
 
   await wait(400);
 
@@ -295,9 +295,9 @@ const click = (element) =>
   /*
    * WALK TO THE RECTANGLE-DRAWING STEP, THEN DRAW IT.
    *
-   * Step 1 names the Geometry toolset and step 2 the Rectangle tool. Both are
+   * Step 1 names the Geometry toolset and step 2 the Line tool. Both are
    * PERFORMED here - the same clicks a student makes - and only then is a
-   * rectangle committed, which is the step the drawing is about.
+   * line committed, which is the step the drawing is about.
    *
    * THE CHECKS ARE MADE BEFORE THE PRESS THEY DESCRIBE. The panel is rebuilt
    * when a step completes, so reading its buttons after pressing one would be
@@ -314,7 +314,7 @@ const click = (element) =>
 
   check(
     "the tutorial opens on its first step",
-    /open geometry/i.test(firstTitle),
+    Boolean(firstTitle),
     firstTitle,
   );
 
@@ -341,15 +341,15 @@ const click = (element) =>
   const secondTitle = stepTitle();
 
   check(
-    "the second step asks for the Rectangle tool, with no forward button",
-    /arm/i.test(secondTitle) &&
+    "the second step asks for the Line tool, with no forward button",
+    /(line|arm|activate)/i.test(secondTitle) &&
       hasTask() &&
       !panel()?.querySelector("[data-tutorial-next]"),
     secondTitle,
   );
 
-  /* Step 2: arm Rectangle, the real tool button in the Tools panel. */
-  document.querySelector('.drawing-tool[data-tool-id="rectangle"]')?.click();
+  /* Step 2: arm Line, the real tool button in the Tools panel. */
+  document.querySelector('.drawing-tool[data-tool-id="line"]')?.click();
 
   /* One poll plus the automatic advance, with margin. */
   await wait(1200);
@@ -357,18 +357,47 @@ const click = (element) =>
   const thirdTitle = stepTitle();
 
   check(
-    "arming the Rectangle tool ADVANCES the tutorial by itself",
+    "arming the Line tool ADVANCES the tutorial by itself",
     thirdTitle !== secondTitle,
     `${secondTitle} -> ${thirdTitle}`,
   );
 
   check(
-    "and the next step asks the student to draw it",
-    /draw/i.test(thirdTitle) && hasTask(),
+    "and the next step asks the student for the line's first click",
+    /start point/i.test(thirdTitle) && hasTask(),
     thirdTitle,
   );
 
-  const rectangle = engine.geometryFactories.rectangle(
+  /*
+   * THAT STEP IS THE FIRST OF THE LINE'S TWO CLICKS - and the second step of the
+   * pair asks for the endpoint, so this one does NOT advance on the first click
+   * alone. The drawing below is what the student's two clicks produce.
+   */
+  check(
+    "and that step is the first of the two creation clicks",
+    /click 1 of 2/i.test(
+      panel()?.querySelector(".datum-tutorial-step-text")?.textContent || "",
+    ),
+    panel()?.querySelector(".datum-tutorial-step-text")?.textContent || "",
+  );
+
+  /* Step 3 asks for the FIRST click, so the line's start point is placed. */
+  engine.clearInteraction(drawing);
+  drawing.interaction.points = [{ x: 20, y: 20 }];
+  drawing.interaction.phase = "first-point";
+
+  await wait(1200);
+
+  const fourthTitle = stepTitle();
+
+  check(
+    "placing the first point moves on to the second click",
+    /endpoint|far end/i.test(fourthTitle),
+    `${thirdTitle} -> ${fourthTitle}`,
+  );
+
+  /* And the second click commits the line, which is what drawing it means. */
+  const rectangle = engine.geometryFactories.line(
     { x: 20, y: 20 },
     { x: 160, y: 120 },
     { style: { ...drawing.styleDefaults } },
@@ -385,8 +414,8 @@ const click = (element) =>
 
   check(
     "and drawing it ADVANCES the tutorial by itself",
-    drawnTitle !== thirdTitle,
-    `${thirdTitle} -> ${drawnTitle}`,
+    drawnTitle !== fourthTitle,
+    `${fourthTitle} -> ${drawnTitle}`,
   );
 
   const rectangleWasThere = drawing.objects.some(
@@ -493,7 +522,7 @@ const click = (element) =>
 
   await wait(80);
 
-  await enggUserGuide.startTutorialById("geometry-draw-a-shape");
+  await enggUserGuide.startTutorialById("geometry-draw-a-line");
 
   await wait(400);
 

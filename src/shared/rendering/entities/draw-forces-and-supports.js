@@ -8,7 +8,7 @@
 import { appendConnectionSymbol, appendSupportSymbol } from "../symbol-render.js";
 import { appendDerivedMagnitude } from "../annotation-render.js";
 import { appendForceArrow, appendVectorArrow, forceDirectionOnScreen } from "../vector-render.js";
-import { createSvgElement, paintColour } from "../svg-primitives.js";
+import { createSvgElement, paintColour, scaledStrokeWidth, worldLength } from "../svg-primitives.js";
 import enggBodyFrames from "../../geometry/body-frames.js";
 import enggLoadProfile from "../../../features/workspace/model/analysis/load-profile.js";
 import enggTheme from "../../../components/layout/workspace/theme.js";
@@ -479,6 +479,21 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
             const to = toScreen(end);
             const stroke = paintColour(style.stroke || enggTheme.defaultLineColour());
 
+            /*
+             * THE CONNECTION'S OWN PEN AND ITS SYMBOL SIZE.
+             *
+             * The link and its end markers are drawn at literal overlay sizes
+             * (1.6 px, r = 3.5) while the source writer states the object's
+             * style for the link and a MODEL radius for the markers - so the
+             * canvas stayed the same size at every zoom and the picture did not.
+             * Both are drawing lengths, so both go through the same conversion
+             * every other symbol uses.
+             */
+            const connectionStroke =
+                scaledStrokeWidth(
+                    Number(style.lineWidth) || 0.5
+                );
+
             svg.appendChild(
                 createSvgElement("line", {
                     x1: from.x,
@@ -486,7 +501,7 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
                     x2: to.x,
                     y2: to.y,
                     stroke,
-                    "stroke-width": 1.6
+                    "stroke-width": connectionStroke
                 })
             );
 
@@ -495,10 +510,10 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
                     createSvgElement("circle", {
                         cx: point.x,
                         cy: point.y,
-                        r: 3.5,
+                        r: worldLength(2),
                         fill: "#ffffff",
                         stroke,
-                        "stroke-width": 1.6
+                        "stroke-width": connectionStroke
                     })
                 );
             });

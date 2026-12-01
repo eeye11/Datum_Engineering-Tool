@@ -143,8 +143,8 @@ export const heatToolGroups = [
    * Annotate arm - so this section is a second DOOR to it, not a second copy.
    */
   {
-    id: "heat-selection",
-    label: "Selection",
+    id: "heat-select",
+    label: "Select",
     tools: [
       {
         id: "select",

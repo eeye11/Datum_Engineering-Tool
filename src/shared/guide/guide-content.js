@@ -74,9 +74,10 @@ export const SECTIONS = [
     title: "Geometry",
     icon: "shapes",
     category: "GEOMETRY",
-    blurb: "Points, lines, shapes and the coordinate system.",
+    blurb:
+      "Points, lines, triangles, rectangles, circles, arcs and polygons - with Select and the Coordinate System beside them.",
     description:
-      "The drawing primitives: points, lines, triangles, rectangles, circles, arcs and polygons, plus the coordinate system used to orient them.",
+      "The eight shapes a drawing is built from: points, lines, triangles, rectangles, circles, arcs, regular polygons and polygons whose corners you place yourself - plus the Select tool and the Coordinate System, which every discipline shares.",
   },
   {
     id: "annotate",
@@ -172,12 +173,65 @@ export function sectionById(id) {
  *
  * One helper per kind, so a tutorial reads as English rather than as object
  * literals, and so the overlay has one place to look for what a kind means.
+ *
+ * THE HELPERS THAT NAME A CONTROL DO SO BY `data-help-target`, not by a class
+ * or an id guessed from the markup: the real Features tab, a property row, a
+ * panel fold and the quick-access style controls all carry that attribute, and
+ * `guide-targets.js` resolves it to the element the student actually presses.
  */
 const menu = (id, label) => ({ kind: "menu", id, label });
 const category = (id, label) => ({ kind: "category", id, label });
-const tool = (id, label) => ({ kind: "tool", id, label });
-const control = (id, label) => ({ kind: "control", id, label });
+const tool = (id, label) =>
+  id === "select"
+    ? /*
+       * SELECT IS THE SHARED TOOL, LISTED IN EVERY TESTSET - so a target by tool
+       * id would find the first copy on the page, which may be in a toolset that
+       * is hidden. It is resolved inside GEOMETRY's own Tools panel, which is the
+       * toolset the editor opens on, so a step about "put the tool away"
+       * highlights a control that is really on screen.
+       */
+      control("select", label, { helpTarget: "tool-select", category: "GEOMETRY" })
+    : { kind: "tool", id, label };
+const control = (id, label, extra = {}) => ({
+  kind: "control",
+  id,
+  label,
+  ...extra,
+});
+
+/*
+ * A CONTROL FROM `CONTROLS`, with its stable help target attached. The entry
+ * carries both the element's id (for a reader) and the `data-help-target` the
+ * element really has (for the resolver) - so the highlight follows the control
+ * through any change to its id or its markup.
+ */
+const ctl = (entry) => ({
+  kind: "control",
+  id: entry.id,
+  label: entry.label,
+  ...(entry.helpTarget ? { helpTarget: entry.helpTarget } : {}),
+  ...(entry.inPanel ? { inPanel: entry.inPanel } : {}),
+});
+/* A tool inside a named toolset - for the controls every toolset repeats. */
+const toolIn = (category, id, label) => ({ kind: "tool", id, label, category });
+
 const canvas = (label) => ({ kind: "canvas", label });
+
+/* The real Features tab button, by its stable help target. */
+const featuresTab = (label) =>
+  control("tab-features", label, { helpTarget: "tab-features" });
+
+/*
+ * A FEATURES PROPERTY ROW, by the schema key the panel draws it under. The row
+ * carries `data-help-target="row-<key>"`, so the highlight is on the control
+ * the student must change rather than on the panel around it.
+ */
+const field = (key, label, extra = {}) => ({
+  kind: "featureField",
+  field: key,
+  label,
+  ...extra,
+});
 
 /*
  * The guide's own screens, as targets. Used by a step that explains the guide
@@ -197,27 +251,39 @@ export const GUIDE_TARGETS = {
  * either of them repeating a CSS selector.
  */
 export const CONTROLS = {
-  commandSearch: { id: "drawingCommandSearch", label: "Command Search" },
-  undo: { id: "drawingUndo", label: "Undo" },
-  redo: { id: "drawingRedo", label: "Redo" },
-  thickness: { id: "drawingThickness", label: "Line thickness" },
-  colour: { id: "drawingColor", label: "Drawing colour" },
-  lineType: { id: "drawingLineType", label: "Line type" },
-  grid: { id: "drawingGridToggle", label: "Grid" },
-  snap: { id: "drawingSnapToggle", label: "Snap" },
-  dimensions: { id: "drawingDimensionsToggle", label: "Dimensions" },
-  magnitudes: { id: "drawingMagnitudesToggle", label: "Magnitudes" },
-  fit: { id: "drawingFitView", label: "Fit drawing to view" },
-  zoomOut: { id: "drawingZoomOut", label: "Zoom out" },
-  zoomIn: { id: "drawingZoomIn", label: "Zoom in" },
-  zoomValue: { id: "drawingZoomValue", label: "Zoom percentage" },
-  toolsPanel: { id: "drawingToolPanel", label: "Tools panel" },
-  toolList: { id: "drawingToolList", label: "the tool list" },
-  inspector: { id: "drawingFeaturesPanel", label: "Drawing inspector" },
-  objectsTab: { id: "drawingPanelTabObjects", label: "Objects tab" },
-  featuresTab: { id: "drawingPanelTabFeatures", label: "Features tab" },
-  sourceTab: { id: "drawingPanelTabSource", label: "Source tab" },
-  statusBar: { id: "drawingToolMessage", label: "Status line" },
+  commandSearch: { id: "drawingCommandSearch", helpTarget: "command-search", label: "Command Search" },
+  undo: { id: "drawingUndo", helpTarget: "undo", label: "Undo" },
+  redo: { id: "drawingRedo", helpTarget: "redo", label: "Redo" },
+  thickness: { id: "drawingThickness", helpTarget: "thickness", label: "Line thickness" },
+  colour: { id: "drawingColor", helpTarget: "colour", label: "Drawing colour" },
+  lineType: { id: "drawingLineType", helpTarget: "line-type", label: "Line type" },
+  grid: { id: "drawingGridToggle", helpTarget: "grid-toggle", label: "Grid" },
+  snap: { id: "drawingSnapToggle", helpTarget: "snap-toggle", label: "Snap" },
+  dimensions: { id: "drawingDimensionsToggle", helpTarget: "dimensions-toggle", label: "Dimensions" },
+  magnitudes: { id: "drawingMagnitudesToggle", helpTarget: "magnitudes-toggle", label: "Magnitudes" },
+  fit: { id: "drawingFitView", helpTarget: "fit-view", label: "Fit drawing to view" },
+  zoomOut: { id: "drawingZoomOut", helpTarget: "zoom-out", label: "Zoom out" },
+  zoomIn: { id: "drawingZoomIn", helpTarget: "zoom-in", label: "Zoom in" },
+  zoomValue: { id: "drawingZoomValue", helpTarget: "zoom-value", label: "Zoom percentage" },
+  toolsPanel: { id: "drawingToolPanel", helpTarget: "tools-panel", label: "Tools panel" },
+  toolList: { id: "drawingToolList", helpTarget: "tool-list", label: "the tool list" },
+  inspector: { id: "drawingFeaturesPanel", helpTarget: "inspector", label: "Drawing inspector" },
+  objectsTab: { id: "drawingPanelTabObjects", helpTarget: "tab-objects", label: "Objects tab" },
+  featuresTab: { id: "drawingPanelTabFeatures", helpTarget: "tab-features", label: "Features tab" },
+  sourceTab: { id: "drawingPanelTabSource", helpTarget: "tab-source", label: "Source tab" },
+  statusBar: { id: "drawingToolMessage", helpTarget: "status-message", label: "Status line" },
+
+  /*
+   * THE FOLD CONTROLS. A target inside a folded inspector or a folded Tools
+   * panel has no box at all, so `guide-targets.js` opens the panel from these
+   * buttons - the same control the student would press.
+   */
+  inspectorFold: { id: "drawingFeaturesPanelToggle", helpTarget: "inspector-fold", label: "the inspector's HIDE / SHOW button" },
+  toolsFold: { id: "drawingToolPanelToggle", helpTarget: "tools-fold", label: "the Tools panel's fold button" },
+
+  /* The polygon's side-count box, which is what finishes a polygon. */
+  polygonPrompt: { id: "polygonSidesInput", helpTarget: "polygon-sides-input", label: "the Number of Sides box" },
+  polygonConfirm: { id: "polygonSidesConfirm", helpTarget: "polygon-sides-confirm", label: "the Number of Sides OK button" },
 };
 
 /*
@@ -266,6 +332,18 @@ export const CONTROLS = {
  * These tutorials run in the TEMPORARY TUTORIAL WORKSPACE (see
  * `guide-workspace.js`), so the student draws for real without touching their
  * own sheet.
+ */
+/*
+ * A CREATION THAT TAKES SEVERAL CLICKS IS TAUGHT IN SEVERAL STEPS.
+ *
+ * Each step of a multi-click creation is completed by exactly one more click of
+ * the tool, so the student can never sit on a step that only a whole gesture
+ * can finish. The number of clicks is read from the tool's own interaction in
+ * `guide-demo.js`; there are as many steps here as that sequence has clicks.
+ *
+ * A step's `demoClicks` is the click it is about - the step whose text says
+ * "Click 2 of 3" carries `demoClicks: 2` - so the picture on the sheet and the
+ * words in the panel always describe the same click.
  */
 export const TUTORIALS = {
   workspace: [
@@ -316,7 +394,7 @@ export const TUTORIALS = {
         "Zoom about the pointer, zoom in steps, and fit the whole drawing - without touching the drawing itself.",
       steps: [
         {
-          target: control(CONTROLS.zoomIn.id, CONTROLS.zoomIn.label),
+          target: ctl(CONTROLS.zoomIn),
           title: "Zoom in one step",
           text: "The + button steps the zoom in about the centre of the view. The percentage between the buttons shows the result.",
           perform: "Click the + zoom button.",
@@ -332,7 +410,7 @@ export const TUTORIALS = {
           action: { kind: "zoom", direction: "wheel" },
         },
         {
-          target: control(CONTROLS.fit.id, CONTROLS.fit.label),
+          target: ctl(CONTROLS.fit),
           title: "Fit the whole drawing",
           text: "Fit sets the zoom and pan so the whole drawing is visible. It changes nothing about the drawing itself.",
           perform: "Click the Fit button.",
@@ -340,7 +418,7 @@ export const TUTORIALS = {
           action: { kind: "zoom", direction: "fit" },
         },
         {
-          target: control(CONTROLS.statusBar.id, CONTROLS.statusBar.label),
+          target: ctl(CONTROLS.statusBar),
           title: "Escape returns to Select",
           text: "Escape cancels the tool in progress and hands the canvas back to Select, leaving the view as it is.",
           perform: "Press Escape.",
@@ -368,23 +446,24 @@ export const TUTORIALS = {
           action: { kind: "tool", tool: "select" },
         },
         {
-          target: control(CONTROLS.inspector.id, CONTROLS.inspector.label),
+          target: canvas("the drawing area"),
           title: "Select the line",
-          text: "Clicking a feature selects it, and its properties appear in this inspector.",
+          text: "Clicking a feature selects it, and its properties appear in this inspector - one row per property.",
           perform: "Click the line in the drawing area.",
           gesture: "click",
           action: { kind: "select", type: "line" },
         },
         {
-          target: control(CONTROLS.featuresTab.id, CONTROLS.featuresTab.label),
+          target: featuresTab("Features tab"),
           title: "Look at its properties",
           text: "The Features tab edits whatever is selected - its endpoints, length, angle and appearance.",
           perform: "Open the Features tab.",
           gesture: "click",
+          edits: "line",
           action: { kind: "panel", panel: "features" },
         },
         {
-          target: control(CONTROLS.featuresTab.id, CONTROLS.featuresTab.label),
+          target: menu("edit", "Edit"),
           title: "Delete it",
           text: "Delete removes the selected features. It is one history entry, so it can be undone - from Edit, the quick-access Undo button, or Ctrl+Z.",
           perform: "Press Delete, or use Edit \u2192 Delete, to remove the selected line.",
@@ -392,7 +471,7 @@ export const TUTORIALS = {
           action: { kind: "delete", type: "line" },
         },
         {
-          target: control(CONTROLS.undo.id, CONTROLS.undo.label),
+          target: ctl(CONTROLS.undo),
           title: "Bring it back",
           text: "Each command is one history entry. Undo steps it back; Redo steps it forward again.",
           perform: "Click Undo.",
@@ -403,49 +482,342 @@ export const TUTORIALS = {
     },
   ],
 
+  /*
+   * THE GEOMETRY WORKFLOWS.
+   *
+   * Five learning groups, each teaching the same three stages for the tools it
+   * covers: create the object (Stage A), edit it directly on the canvas
+   * (Stage B), then edit it through the Features tab (Stage C). The handle and
+   * property steps are written from the actual implementation - see
+   * `feature-handles.js` for the grips each type offers and `feature-schema.js`
+   * for what the Features tab shows - so no step names a control that is not
+   * there.
+   *
+   * These run on the temporary tutorial sheet (`guide-workspace.js`), so the
+   * student's own drawing is never touched.
+   */
   geometry: [
     {
-      id: "geometry-draw-a-shape",
-      title: "Draw a rectangle",
+      id: "geometry-create-a-point",
+      title: "Create and edit a point",
       summary:
-        "Arm the Rectangle tool, draw one on the sheet, then change its line style - the whole loop of tool, work, property.",
+        "Place a point, drag it to a new position on the canvas, then change its marker style and colour in the Features tab.",
       steps: [
         {
           target: category("GEOMETRY", "GEOMETRY"),
-          title: "Open Geometry",
-          text: "Geometry holds the primitives. Its tools are listed directly in the Tools panel.",
+          title: "Open the Geometry tools",
+          text: "Geometry holds the eight Create primitives, listed under its Create heading in the order Point, Line, Triangle, Rectangle, Circle, Arc, Polygon, Freeform Polygon.",
           perform: "Click GEOMETRY in the toolset row.",
           gesture: "click",
           action: { kind: "category", category: "GEOMETRY" },
         },
         {
+          target: tool("point", "Point"),
+          title: "Activate the Point tool",
+          text: "Pressing Point in the Geometry Tools panel arms it. The status line then asks you to specify a point.",
+          perform: "Click the Point tool in the Tools panel.",
+          gesture: "click",
+          action: { kind: "tool", tool: "point" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Place the point",
+          text: "Click once on the sheet. A point is defined by a single click, so it is created straight away and stays selected.",
+          perform: "Click on the drawing area to place the point.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "point",
+            click: { kind: "point", tool: "point", type: "point", through: 1, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "Only the Select tool moves or edits work already drawn. Select is the shared tool, listed under its own heading at the top of the Geometry Tools panel. Press Escape, which always returns to Select, or press Select there.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag the point on the canvas",
+          text: "The selected point shows one grip, exactly on the point itself. Press on that grip and drag: the point follows the pointer, and the status line names any snap it finds. A selected point also shows the rotation handle above it - a point has no outline to turn, so moving it is the only drag that changes it.",
+          perform: "Press on the point's grip and drag it to a new place.",
+          gesture: "drag",
+          action: { kind: "change", type: "point", handle: { kind: "position", x: 0, y: 0 }, drag: { x: 0.22, y: -0.12 } },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Open the Features tab",
+          text: "Features lists the properties of the selected point: its Style (Dot or Cross), its Size (Small, Medium or Large) and its Colour.",
+          perform: "Open the Features tab in the inspector.",
+          gesture: "click",
+          edits: "point",
+          action: { kind: "panel", panel: "features" },
+        },
+        {
+          target: field("markerStyle", "the point's Style row"),
+          edits: "point",
+          title: "Change the marker style",
+          text: "Set Style to Cross in the Features tab. The mark on the sheet changes from a dot to a cross.",
+          perform: "Choose Cross for the point's Style.",
+          gesture: "click",
+          action: { kind: "property", type: "point", path: ["style", "markerStyle"], to: "cross" },
+        },
+        {
+          target: field("stroke", "the point's Colour row"),
+          edits: "point",
+          title: "Change its colour",
+          text: "Choose a different Colour. Like the canvas drag, a property change is one undoable edit. Dragging sets the position by eye; the Features tab sets the exact facts on its rows.",
+          perform: "Set the point's Colour to something else.",
+          gesture: "click",
+          action: { kind: "property", type: "point", property: "stroke" },
+        },
+      ],
+    },
+    {
+      id: "geometry-draw-a-line",
+      title: "Draw and edit a line",
+      summary:
+        "Draw a line, shorten it by dragging an end grip on the canvas, then give it a dashed style and an arrowhead in the Features tab.",
+      steps: [
+        {
+          target: category("GEOMETRY", "GEOMETRY"),
+          title: "Open the Geometry tools",
+          text: "The Line tool lives in Geometry's Create list, below Point.",
+          perform: "Click GEOMETRY in the toolset row.",
+          gesture: "click",
+          action: { kind: "category", category: "GEOMETRY" },
+        },
+        {
+          target: tool("line", "Line"),
+          title: "Activate the Line tool",
+          text: "Click the Line tool in the Geometry Tools panel. The status line asks for the line's start point once it is armed.",
+          perform: "Click the Line tool in the Tools panel.",
+          gesture: "click",
+          action: { kind: "tool", tool: "line" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Click the line's start point",
+          text: "Click 1 of 2: click once where the line should begin. Nothing is drawn yet - the click only anchors the start - and the status line then asks for the line's endpoint.",
+          perform: "Click the line's start point on the drawing area.",
+          gesture: "click",
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "line",
+            minLength: 20,
+            click: { kind: "point", tool: "line", type: "line", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Click the line's endpoint",
+          text: "Click 2 of 2: click the far end. This second click completes the line, which is created and stays selected. (You can also press at the start and drag to the end in one gesture.)",
+          perform: "Click the line's endpoint on the drawing area.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "line",
+            minLength: 20,
+            click: { kind: "point", tool: "line", type: "line", through: 2, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "To edit the line rather than draw another, press Escape (which always returns to Select) or press Select at the top of the Geometry Tools panel - Select is the shared tool, not one of Geometry's shapes.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag one end grip along the line",
+          text: "The selected line shows a square grip at each end, plus a rotation handle above it. Press on the grip at one END and drag it: only that end moves, so the line grows, shrinks or swings about the other end, which stays exactly where it is. The middle of the line carries no grip - press there and drag to move the whole line.",
+          perform: "Press on one endpoint's grip and drag it to a new place.",
+          gesture: "drag",
+          action: { kind: "change", type: "line", handle: { kind: "start", x: -0.26, y: 0.16 }, drag: { x: -0.12, y: 0.1 } },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Open the Features tab",
+          text: "Features lists the line's Appearance - Colour, Style, Thickness, Begin Arrow and End Arrow - and its Transform.",
+          perform: "Open the Features tab in the inspector.",
+          gesture: "click",
+          edits: "line",
+          action: { kind: "panel", panel: "features" },
+        },
+        {
+          target: field("lineType", "the line's Style row"),
+          edits: "line",
+          title: "Set a dashed style",
+          text: "Set Style to Dashed. The quick-access Line type control does the same thing to the selection, and either way it is undoable.",
+          perform: "Choose Dashed for the line's Style.",
+          gesture: "click",
+          action: { kind: "property", type: "line", path: ["style", "lineType"], to: "dashed" },
+        },
+        {
+          target: field("arrowEnd", "the line's End Arrow row"),
+          edits: "line",
+          title: "Add an end arrow",
+          text: "Set End Arrow to Open Arrow. The drawing shows an open arrowhead at that end of the line.",
+          perform: "Choose Open Arrow for End Arrow.",
+          gesture: "click",
+          action: { kind: "property", type: "line", path: ["style", "arrowEnd"], to: "open" },
+        },
+      ],
+    },
+    {
+      id: "geometry-draw-a-shape",
+      title: "Draw and customise a shape",
+      summary:
+        "Draw a triangle, reshape it by moving a vertex, fill it in Features - then draw a rectangle and resize it from a corner grip.",
+      steps: [
+        {
+          target: category("GEOMETRY", "GEOMETRY"),
+          title: "Open the Geometry tools",
+          text: "Triangle and Rectangle sit together in Geometry's Create list.",
+          perform: "Click GEOMETRY in the toolset row.",
+          gesture: "click",
+          action: { kind: "category", category: "GEOMETRY" },
+        },
+        {
+          target: tool("triangle", "Triangle"),
+          title: "Activate the Triangle tool",
+          text: "Click the Triangle tool in the Geometry Tools panel. The status line asks for the first point of the triangle.",
+          perform: "Click the Triangle tool in the Tools panel.",
+          gesture: "click",
+          action: { kind: "tool", tool: "triangle" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Click the first corner",
+          text: "Click 1 of 3: click the triangle's first corner. It only anchors the corner - nothing is closed yet - and the status line asks for the second point.",
+          perform: "Click the triangle's first corner.",
+          gesture: "click",
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "triangle",
+            click: { kind: "point", tool: "triangle", type: "triangle", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Click the second corner",
+          text: "Click 2 of 3: click the next corner. The first edge is drawn between the two, and the status line asks for the third point.",
+          perform: "Click the triangle's second corner.",
+          gesture: "click",
+          demoClicks: 2,
+          action: {
+            kind: "create",
+            type: "triangle",
+            click: { kind: "point", tool: "triangle", type: "triangle", through: 2, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Click the third corner",
+          text: "Click 3 of 3: this click completes the triangle - it closes the shape back to the first corner, and the triangle is created and stays selected.",
+          perform: "Click the triangle's third corner.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "triangle",
+            click: { kind: "point", tool: "triangle", type: "triangle", through: 3, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "Reshaping is an edit, so switch to the Select tool. Select is the shared tool at the top of the Geometry Tools panel, and the quickest way to it is Escape, which always returns to it.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag one corner grip",
+          text: "The selected triangle shows a square grip on each of its three corners, plus a rotation handle above it. Press on ONE corner's grip and drag it: that vertex follows the pointer and the other two corners stay exactly where they are, so the triangle reshapes. There is no edge grip - an edge is a consequence of its two corners.",
+          perform: "Press on one corner grip and drag it to a new place.",
+          gesture: "drag",
+          action: { kind: "change", type: "triangle", handle: { kind: "vertex0", x: 0, y: -0.2 }, drag: { x: 0.08, y: -0.06 } },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Open the Features tab",
+          text: "Features lists the triangle's Outline Colour, Fill, Fill Colour and Thickness, plus its Transform.",
+          perform: "Open the Features tab in the inspector.",
+          gesture: "click",
+          edits: "triangle",
+          action: { kind: "panel", panel: "features" },
+        },
+        {
+          target: field("fillMode", "the triangle's Fill row"),
+          edits: "triangle",
+          title: "Fill the triangle",
+          text: "Set Fill to Solid. The triangle on the sheet is now filled, and the Fill Colour row appears beneath it.",
+          perform: "Set the triangle's Fill to Solid.",
+          gesture: "click",
+          action: { kind: "property", type: "triangle", path: ["style", "fillMode"], to: "solid" },
+        },
+        {
           target: tool("rectangle", "Rectangle"),
-          title: "Arm Rectangle",
-          text: "The status line asks for the first corner once the tool is armed.",
+          title: "Switch to the Rectangle tool",
+          text: "The next shape is a rectangle. Click the Rectangle tool in the Geometry Tools panel - arming it takes the canvas away from Select, so nothing is edited by accident.",
           perform: "Click the Rectangle tool in the Tools panel.",
           gesture: "click",
           action: { kind: "tool", tool: "rectangle" },
         },
         {
           target: canvas("the drawing area"),
-          title: "Draw the rectangle",
-          text: "Click one corner, then the opposite corner - or drag from one corner to the other. Shift on the second click makes a square.",
-          perform: "Draw a rectangle on the drawing area.",
-          gesture: "drag",
-          action: { kind: "create", type: "rectangle" },
-        },
-        {
-          target: control(CONTROLS.featuresTab.id, CONTROLS.featuresTab.label),
-          title: "Edit it in the inspector",
-          text: "The new rectangle is selected. The Features tab lists its size, position and appearance.",
-          perform: "Open the Features tab.",
+          title: "Click the first corner",
+          text: "Click 1 of 2: click one corner of the rectangle. This is only the anchor, and the status line asks for the opposite corner.",
+          perform: "Click the rectangle's first corner.",
           gesture: "click",
-          action: { kind: "panel", panel: "features" },
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "rectangle",
+            click: { kind: "point", tool: "rectangle", type: "rectangle", through: 1, commits: false },
+          },
         },
         {
-          target: control(CONTROLS.lineType.id, CONTROLS.lineType.label),
+          target: canvas("the drawing area"),
+          title: "Click the opposite corner",
+          text: "Click 2 of 2: click the opposite corner. This completes the rectangle, which is created and selected. Holding Shift on this click makes it a square. (Pressing at one corner and dragging to the other is the same two points in one gesture.)",
+          perform: "Click the rectangle's opposite corner.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "rectangle",
+            click: { kind: "point", tool: "rectangle", type: "rectangle", through: 2, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "Resizing is an edit, so switch to the Select tool: press Escape, which always returns to it, or press Select at the top of the Geometry Tools panel.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag a corner grip outward",
+          text: "The selected rectangle shows a square grip on each of its four corners, plus a rotation handle above it. Press on the grip at the LOWER-RIGHT corner and drag it outwards and down: the corner follows the pointer and the opposite corner stays exactly where it is, so the rectangle grows in both directions. There are no edge grips - a side follows from its two corners.",
+          perform: "Press on the lower-right corner grip and drag it outward.",
+          gesture: "drag",
+          action: { kind: "change", type: "rectangle", handle: { kind: "corner1", x: 0.2, y: -0.15 }, drag: { x: 0.1, y: -0.08 } },
+        },
+        {
+          target: ctl(CONTROLS.lineType),
+          edits: "rectangle",
           title: "Give it a dashed outline",
-          text: "Line type in the quick-access strip applies to the selection, and is undoable. Its button opens the list of line styles.",
+          text: "With the rectangle selected, choose Dashed from the Line type control, or set Style to Dashed in Features. The shape's outline changes and the edit can be undone.",
           perform: "Choose Dashed from the Line type list.",
           gesture: "click",
           action: { kind: "property", type: "rectangle", path: ["style", "lineType"], to: "dashed" },
@@ -453,47 +825,381 @@ export const TUTORIALS = {
       ],
     },
     {
-      id: "geometry-load-an-arc",
-      title: "Draw an arc",
+      id: "geometry-circle-and-arc",
+      title: "Draw a circle and an arc",
       summary:
-        "An Arc has two construction methods. Choose one, then build the arc from the points it asks for.",
+        "Draw a circle and scale it with its radius grip, then build an arc - both construction methods - and edit its angles in Features.",
       steps: [
         {
           target: category("GEOMETRY", "GEOMETRY"),
-          title: "Open Geometry",
-          text: "The Arc tool lives in Geometry's tools, beside Line and Rectangle.",
+          title: "Open the Geometry tools",
+          text: "Circle and Arc sit together in Geometry's Create list. Arc carries a caret because it offers two construction methods.",
           perform: "Click GEOMETRY in the toolset row.",
           gesture: "click",
           action: { kind: "category", category: "GEOMETRY" },
         },
         {
-          target: tool("arc", "Arc"),
-          title: "Arc has a menu",
-          text: "The caret beside Arc means it offers two construction methods rather than arming immediately. Press it to see them.",
-          perform: "Open the Arc tool's menu.",
+          target: tool("circle", "Circle"),
+          title: "Activate the Circle tool",
+          text: "Click the Circle tool in the Geometry Tools panel. The status line asks for the centre of the circle.",
+          perform: "Click the Circle tool in the Tools panel.",
           gesture: "click",
-          action: { kind: "tool", tool: "arc" },
-        },
-        {
-          target: tool("arc", "Arc"),
-          title: "Centrepoint or three-point",
-          text: "Centrepoint Arc asks for the centre, then the start and the end. 3-Point Arc asks for three points on the curve.",
-          perform: "Choose Centrepoint Arc from the Arc menu.",
-          gesture: "click",
-          action: { kind: "tool", tool: "arc" },
+          action: { kind: "tool", tool: "circle" },
         },
         {
           target: canvas("the drawing area"),
-          title: "Place its points",
-          text: "Click each point the method asks for. Snapping aligns them to existing geometry.",
-          perform: "Draw an arc on the drawing area.",
+          title: "Click the circle's centre",
+          text: "Click 1 of 2: click where the centre should be. Nothing is drawn yet - it anchors the centre - and the status line then asks for the radius.",
+          perform: "Click the circle's centre.",
           gesture: "click",
-          action: { kind: "create", type: "arc", minLength: 20 },
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "circle",
+            minLength: 20,
+            click: { kind: "point", tool: "circle", type: "circle", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Click a point on the circumference",
+          text: "Click 2 of 2: click a point on the rim. The distance between the two clicks is the radius, and this click completes the circle, which is created and selected. (Pressing at the centre and dragging out is the same two points in one gesture.)",
+          perform: "Click a point on the circle's circumference.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "circle",
+            minLength: 20,
+            click: { kind: "point", tool: "circle", type: "circle", through: 2, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "Editing the circle needs the Select tool, the only tool that acts on work already drawn. Press Escape to return to it.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag the radius grip outward",
+          text: "The selected circle shows a grip at its centre and a second grip on the rim, due right of the centre; a rotation handle sits above it. Press on the RIM grip and drag it away from the centre: the radius grows to meet the pointer and the centre stays exactly where it is. Press on the centre grip instead and the whole circle moves, keeping its radius.",
+          perform: "Press on the rim grip and drag it outward to enlarge the circle.",
+          gesture: "drag",
+          action: { kind: "change", type: "circle", handle: { kind: "radius", x: 0.14, y: 0 }, drag: { x: 0.08, y: -0.02 } },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Edit the circle in Features",
+          text: "Features shows the circle's Outline Colour, Fill, Fill Colour and Thickness. Fill set to Solid fills the circle; an outline colour change is the same edit as choosing a colour on the canvas.",
+          perform: "Open the Features tab.",
+          gesture: "click",
+          edits: "circle",
+          action: { kind: "panel", panel: "features" },
+        },
+        {
+          target: tool("arc", "Arc"),
+          title: "Switch to the Arc tool",
+          text: "The next object is an arc. Click the Arc tool in the Tools panel - its caret opens the two methods: Centrepoint Arc and 3-Point Arc.",
+          perform: "Click the Arc tool in the Tools panel to open its method menu.",
+          gesture: "click",
+          action: { kind: "openGroup", group: "arc", tool: "arc" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Centrepoint Arc - click the centre",
+          text: "Choose Centrepoint Arc first. Click 1 of 3: click the centre the arc should turn about. Nothing is drawn yet; the status line asks for the arc's start point.",
+          perform: "Click the Centrepoint Arc's centre.",
+          gesture: "click",
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "arc",
+            method: "centrepoint",
+            click: { kind: "point", tool: "arc", type: "arc", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Centrepoint Arc - click the start point",
+          text: "Click 2 of 3: click where the arc begins. That fixes the radius (the distance from the centre) and the start angle; the status line then asks for the endpoint.",
+          perform: "Click the arc's start point.",
+          gesture: "click",
+          demoClicks: 2,
+          action: {
+            kind: "create",
+            type: "arc",
+            method: "centrepoint",
+            click: { kind: "point", tool: "arc", type: "arc", through: 2, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Centrepoint Arc - click the end point",
+          text: "Click 3 of 3: click where the arc ends. This click completes the arc - it sweeps from the start angle to this angle at the radius already set - and the arc is created and selected.",
+          perform: "Click the arc's end point.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "arc",
+            method: "centrepoint",
+            click: { kind: "point", tool: "arc", type: "arc", through: 3, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "To edit the arc you have just drawn, press Escape to return to Select. Re-arming Arc would start a new arc instead.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag an arc end grip",
+          text: "The selected arc shows a grip at its centre and a grip at EACH END; a rotation handle sits above it. Press on the grip at one end and drag it around the centre: that end re-aims, and the radius and the angle the arc sweeps both change so the arc stays a true arc. The grip at the other end does not move.",
+          perform: "Press on one end grip and drag it round the centre.",
+          gesture: "drag",
+          action: { kind: "change", type: "arc", handle: { kind: "endAngle", x: 0.2, y: 0 }, drag: { x: 0.04, y: 0.1 } },
+        },
+        {
+          target: tool("arc", "Arc"),
+          title: "Switch the Arc tool to 3-Point Arc",
+          text: "Click the Arc tool again to reopen its menu, then choose 3-Point Arc: it builds the arc through three points on the curve instead of from a centre.",
+          perform: "Choose 3-Point Arc from the Arc menu.",
+          gesture: "click",
+          action: { kind: "openGroup", group: "arc", tool: "arc" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "3-Point Arc - click the first point",
+          text: "Choose 3-Point Arc. Click 1 of 3: click a point the arc passes through at one end. Nothing is drawn yet; the status line asks for a point on the arc.",
+          perform: "Click the 3-Point Arc's first point.",
+          gesture: "click",
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "arc",
+            method: "three-point",
+            click: { kind: "point", tool: "arc", type: "arc", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "3-Point Arc - click the middle point",
+          text: "Click 2 of 3: click a second point ON the curve. The arc is now aimed through both points; the status line asks for the last point.",
+          perform: "Click the arc's middle point.",
+          gesture: "click",
+          demoClicks: 2,
+          action: {
+            kind: "create",
+            type: "arc",
+            method: "three-point",
+            click: { kind: "point", tool: "arc", type: "arc", through: 2, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "3-Point Arc - click the last point",
+          text: "Click 3 of 3: click the far end. This completes the arc through all three points. The three must not be in a straight line - if they are, the status line says they are collinear and nothing is created.",
+          perform: "Click the arc's last point.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "arc",
+            method: "three-point",
+            click: { kind: "point", tool: "arc", type: "arc", through: 3, commits: true },
+          },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Check the second arc in the Features tab",
+          text: "The 3-Point Arc is created and selected, so the Features tab already shows it - no tool switch is needed. Both arcs are edited the same way once drawn: Colour, Style and Thickness in Features. On the canvas the grips set the shape by eye; the Features rows hold the facts.",
+          perform: "Open the Features tab for the selected arc.",
+          gesture: "click",
+          edits: "arc",
+          action: { kind: "panel", panel: "features" },
+        },
+      ],
+    },
+    {
+      id: "geometry-create-a-polygon",
+      title: "Create a polygon",
+      summary:
+        "Make a regular Polygon by centre or by side, change its side count in Features, then draw a Freeform Polygon vertex by vertex and close it.",
+      steps: [
+        {
+          target: category("GEOMETRY", "GEOMETRY"),
+          title: "Open the Geometry tools",
+          text: "Polygon and Freeform Polygon sit together in Geometry's Create list. Polygon carries a caret because it offers two methods.",
+          perform: "Click GEOMETRY in the toolset row.",
+          gesture: "click",
+          action: { kind: "category", category: "GEOMETRY" },
+        },
+        {
+          target: tool("polygon", "Polygon"),
+          title: "Switch to the Polygon tool",
+          text: "The next shape is a regular polygon. Click the Polygon tool in the Tools panel - its caret opens the two methods: By Centre and By Sides.",
+          perform: "Click the Polygon tool in the Tools panel to open its method menu.",
+          gesture: "click",
+          action: { kind: "openGroup", group: "polygon", tool: "polygon" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Polygon - click the centre",
+          text: "Choose By Centre. Click 1 of 2: click the middle of the polygon. Nothing is drawn yet - it anchors the centre - and the status line asks for the polygon's radius.",
+          perform: "Choose By Centre, then click the polygon's centre.",
+          gesture: "click",
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "polygon",
+            click: { kind: "point", tool: "polygon", type: "polygon", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Polygon - click the radius point",
+          text: "Click 2 of 2: click to set the radius and the rotation, and the polygon's preview turns around it. That is the LAST canvas click. (By Sides is the same two clicks, measuring the first side between them instead of a radius.)",
+          perform: "Click the polygon's radius point.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "polygon",
+            click: { kind: "point", tool: "polygon", type: "polygon", through: 2, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Polygon - confirm the number of sides",
+          text: "The polygon is not committed by a canvas click: a Number of Sides box appears. Type the count and press OK (or Enter), and the polygon is created. Three or more sides are required - a smaller number is refused and the box resets.",
+          perform: "Confirm the Number of Sides prompt to create the polygon.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "polygon",
+            click: { kind: "point", tool: "polygon", type: "polygon", through: 2, commits: true },
+          },
+        },
+        {
+          target: tool("select", "Select"),
+          title: "Switch to the Select tool",
+          text: "To edit the polygon you have just made, press Escape to return to Select - the shared tool at the top of the Geometry Tools panel.",
+          perform: "Press Escape to return to Select.",
+          gesture: "click",
+          action: { kind: "tool", tool: "select" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Drag a vertex grip",
+          text: "The selected polygon shows a square grip on every vertex, plus a rotation handle above it. The grip on the first vertex sits at the radius point you clicked; the others are the corners the side count produced. Press on ONE vertex's grip and drag it: the polygon re-derives its centre, radius and rotation from the corner you moved, so the whole regular shape follows and its other corners move with it.",
+          perform: "Press on one vertex grip and drag it to a new place.",
+          gesture: "drag",
+          action: { kind: "change", type: "polygon", handle: { kind: "vertex0", x: 0, y: -0.14 }, drag: { x: 0.06, y: -0.06 } },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Open the Features tab",
+          text: "Features shows the polygon's Number of Sides, Outline Colour, Fill, Fill Colour and Thickness.",
+          perform: "Open the Features tab.",
+          gesture: "click",
+          edits: "polygon",
+          action: { kind: "panel", panel: "features" },
+        },
+        {
+          target: field("sides", "the polygon's Number of Sides row"),
+          edits: "polygon",
+          title: "Change the side count",
+          text: "Set Number of Sides to another value - 5 turns the hexagon into a pentagon, with no need to draw it again.",
+          perform: "Change Number of Sides.",
+          gesture: "click",
+          action: { kind: "property", type: "polygon", path: ["geometry", "sides"] },
+        },
+        {
+          target: tool("freeform-polygon", "Freeform Polygon"),
+          title: "Switch to the Freeform Polygon tool",
+          text: "The Freeform Polygon is not regular: you place each corner yourself. Click the Freeform Polygon tool in the Tools panel - it has no method menu and arms straight away.",
+          perform: "Click the Freeform Polygon tool in the Tools panel.",
+          gesture: "click",
+          action: { kind: "tool", tool: "freeform-polygon" },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Freeform Polygon - click the first corner",
+          text: "Click 1: click the first corner. Nothing is drawn yet; each following click adds the next corner.",
+          perform: "Click the freeform polygon's first corner.",
+          gesture: "click",
+          demoClicks: 1,
+          action: {
+            kind: "create",
+            type: "freeform-polygon",
+            click: { kind: "point", tool: "freeform-polygon", type: "freeform-polygon", through: 1, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Freeform Polygon - click the second corner",
+          text: "Click 2: click the next corner. The first edge is drawn between the two, and each further click will add another corner and edge.",
+          perform: "Click the freeform polygon's second corner.",
+          gesture: "click",
+          demoClicks: 2,
+          action: {
+            kind: "create",
+            type: "freeform-polygon",
+            click: { kind: "point", tool: "freeform-polygon", type: "freeform-polygon", through: 2, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Freeform Polygon - click the third corner",
+          text: "Click 3: click the next corner. The outline now has two edges. Three distinct, non-collinear corners are needed before the shape can be closed.",
+          perform: "Click the freeform polygon's third corner.",
+          gesture: "click",
+          demoClicks: 3,
+          action: {
+            kind: "create",
+            type: "freeform-polygon",
+            click: { kind: "point", tool: "freeform-polygon", type: "freeform-polygon", through: 3, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Freeform Polygon - click the fourth corner",
+          text: "Click 4: click one more corner to finish the outline. A freeform polygon is not a fixed count - this is the last corner this example places, and the next click closes it.",
+          perform: "Click the freeform polygon's fourth corner.",
+          gesture: "click",
+          demoClicks: 4,
+          action: {
+            kind: "create",
+            type: "freeform-polygon",
+            click: { kind: "point", tool: "freeform-polygon", type: "freeform-polygon", through: 4, commits: false },
+          },
+        },
+        {
+          target: canvas("the drawing area"),
+          title: "Freeform Polygon - close on the first corner",
+          text: "Click 5: return to the FIRST corner. The ring round it lights up when the pointer is close enough, and that click closes the outline and creates the polygon. (Double-click or Enter also finish it; Backspace takes back the last corner; Escape abandons it.)",
+          perform: "Click the first corner again to close the freeform polygon.",
+          gesture: "click",
+          action: {
+            kind: "create",
+            type: "freeform-polygon",
+            click: { kind: "point", tool: "freeform-polygon", type: "freeform-polygon", through: 5, commits: true },
+          },
+        },
+        {
+          target: featuresTab("Features tab"),
+          title: "Set it apart with Fill",
+          text: "The Freeform Polygon stays selected after it closes, so the Features tab already shows it - no switch to Select is needed. It has Outline Colour, Fill, Fill Colour and Thickness, but no side count, because its corners are where you put them. Set Fill to Solid to fill it.",
+          perform: "Set the Freeform Polygon's Fill to Solid.",
+          gesture: "click",
+          edits: "freeform-polygon",
+          action: { kind: "panel", panel: "features" },
         },
       ],
     },
   ],
-
   annotate: [
     {
       id: "annotate-a-dimension",
@@ -530,7 +1236,7 @@ export const TUTORIALS = {
           action: { kind: "create", type: "dimension" },
         },
         {
-          target: control(CONTROLS.dimensions.id, CONTROLS.dimensions.label),
+          target: ctl(CONTROLS.dimensions),
           title: "Hide the dimensions",
           text: "This switch draws dimensions or hides them - it never deletes one, so turning it back on restores every dimension.",
           perform: "Click the Dimensions switch.",
@@ -634,7 +1340,7 @@ export const TUTORIALS = {
           action: { kind: "create", type: "pipe-duct" },
         },
         {
-          target: control(CONTROLS.statusBar.id, CONTROLS.statusBar.label),
+          target: ctl(CONTROLS.statusBar),
           title: "Finish the path",
           text: "Double-click or press Enter to end the run. Escape discards the leg in progress without writing anything.",
           perform: "Press Enter to finish the run.",
@@ -678,7 +1384,7 @@ export const WORKSPACE_REFERENCE = [
       "The inspector on the right holds Objects (everything drawn), Features (the selection's properties) and Source (the drawing's LaTeX).",
       "The status bar along the bottom states what the armed tool wants next.",
     ],
-    target: control(CONTROLS.toolsPanel.id, CONTROLS.toolsPanel.label),
+    target: ctl(CONTROLS.toolsPanel),
   },
   {
     id: "workspace-grid",
@@ -690,7 +1396,7 @@ export const WORKSPACE_REFERENCE = [
       "The Grid toggle shows or hides the grid lines.",
       "Showing the grid and snapping to it are separate settings: one does not turn the other on.",
     ],
-    target: control(CONTROLS.grid.id, CONTROLS.grid.label),
+    target: ctl(CONTROLS.grid),
   },
   {
     id: "workspace-snap",
@@ -703,7 +1409,7 @@ export const WORKSPACE_REFERENCE = [
       "The Snap toggle turns snapping on or off.",
       "Precision & Snapping sets the snap distance and which kinds of point are considered.",
     ],
-    target: control(CONTROLS.snap.id, CONTROLS.snap.label),
+    target: ctl(CONTROLS.snap),
   },
   {
     id: "workspace-zoom",
@@ -717,7 +1423,7 @@ export const WORKSPACE_REFERENCE = [
       "The − and + buttons step the zoom, and the percentage field can be typed into.",
       "View → Zoom In and Zoom Out step the zoom about the centre of the view.",
     ],
-    target: control(CONTROLS.zoomValue.id, CONTROLS.zoomValue.label),
+    target: ctl(CONTROLS.zoomValue),
   },
   {
     id: "workspace-pan",
@@ -729,7 +1435,7 @@ export const WORKSPACE_REFERENCE = [
       "Arm Pan from the View menu or the tool list, then drag the sheet.",
       "Escape returns to Select without changing the drawing or the view.",
     ],
-    target: control(CONTROLS.statusBar.id, CONTROLS.statusBar.label),
+    target: ctl(CONTROLS.statusBar),
   },
   {
     id: "workspace-fit",
@@ -742,7 +1448,7 @@ export const WORKSPACE_REFERENCE = [
       "Fit does not change the drawing, the selection or the history.",
       "On a blank sheet it simply centres the view.",
     ],
-    target: control(CONTROLS.fit.id, CONTROLS.fit.label),
+    target: ctl(CONTROLS.fit),
   },
   {
     id: "workspace-select",
@@ -754,7 +1460,7 @@ export const WORKSPACE_REFERENCE = [
       "Click a feature to select it; its properties appear in the Features tab.",
       "Escape from any tool returns to Select.",
     ],
-    target: control(CONTROLS.inspector.id, CONTROLS.inspector.label),
+    target: ctl(CONTROLS.inspector),
   },
   {
     id: "workspace-multi-select",
@@ -767,7 +1473,7 @@ export const WORKSPACE_REFERENCE = [
       "Edit → Select All (Ctrl+A) selects every feature on the active sheet.",
       "The Features tab states when several features are selected together.",
     ],
-    target: control(CONTROLS.inspector.id, CONTROLS.inspector.label),
+    target: ctl(CONTROLS.inspector),
   },
   {
     id: "workspace-copy",
@@ -840,7 +1546,7 @@ export const WORKSPACE_REFERENCE = [
       "Undo is greyed out when there is nothing to undo, and Redo when there is nothing to redo.",
       "A drag records one entry on release, not one per frame.",
     ],
-    target: control(CONTROLS.undo.id, CONTROLS.undo.label),
+    target: ctl(CONTROLS.undo),
   },
   {
     id: "workspace-shortcuts",
@@ -854,7 +1560,7 @@ export const WORKSPACE_REFERENCE = [
       "Escape cancels what is in progress; Enter finishes a construction; Delete or Backspace removes the selection; the arrow keys nudge it.",
       "A tool with a letter beside it in the Tools panel is armed by pressing that letter.",
     ],
-    target: control(CONTROLS.commandSearch.id, CONTROLS.commandSearch.label),
+    target: ctl(CONTROLS.commandSearch),
   },
   {
     id: "workspace-command-search",
@@ -866,7 +1572,7 @@ export const WORKSPACE_REFERENCE = [
       "Results are the application's own commands, so choosing one does exactly what the menu item does.",
       "A result that cannot run right now says why.",
     ],
-    target: control(CONTROLS.commandSearch.id, CONTROLS.commandSearch.label),
+    target: ctl(CONTROLS.commandSearch),
   },
   {
     id: "workspace-properties",
@@ -878,7 +1584,7 @@ export const WORKSPACE_REFERENCE = [
       "Each control shows the current value and is also reachable with the keyboard.",
       "With a selection, a change applies to what is selected and is undoable.",
     ],
-    target: control(CONTROLS.thickness.id, CONTROLS.thickness.label),
+    target: ctl(CONTROLS.thickness),
   },
   {
     id: "workspace-display",
@@ -890,7 +1596,7 @@ export const WORKSPACE_REFERENCE = [
       "Hiding is by not drawing, so nothing is deleted - turning the switch back on restores everything exactly as it was.",
       "They are independent, so magnitudes can be hidden while dimensions stay on.",
     ],
-    target: control(CONTROLS.magnitudes.id, CONTROLS.magnitudes.label),
+    target: ctl(CONTROLS.magnitudes),
   },
   {
     id: "workspace-sheets",
@@ -902,7 +1608,7 @@ export const WORKSPACE_REFERENCE = [
       "Switching sheets changes which objects are on screen; the drawing itself is unchanged.",
       "Select All and other selection commands act only on the active sheet.",
     ],
-    target: control(CONTROLS.objectsTab.id, CONTROLS.objectsTab.label),
+    target: ctl(CONTROLS.objectsTab),
   },
   {
     id: "workspace-objects",
@@ -914,7 +1620,7 @@ export const WORKSPACE_REFERENCE = [
       "Clicking a row in Objects selects that feature.",
       "Features is empty until something is selected - that is the honest state, not an error.",
     ],
-    target: control(CONTROLS.objectsTab.id, CONTROLS.objectsTab.label),
+    target: ctl(CONTROLS.objectsTab),
   },
   {
     id: "workspace-source",
@@ -926,7 +1632,7 @@ export const WORKSPACE_REFERENCE = [
       "The footer states whether the source is up to date and reports any diagnostics.",
       "Ctrl+Shift+F formats the source.",
     ],
-    target: control(CONTROLS.sourceTab.id, CONTROLS.sourceTab.label),
+    target: ctl(CONTROLS.sourceTab),
   },
   {
     id: "workspace-help",
@@ -965,74 +1671,145 @@ export const WORKSPACE_REFERENCE = [
  */
 export const TOOL_NOTES = {
   /* ------------------------------------------------------- Geometry */
+
+  /*
+   * EACH GEOMETRY ENTRY ANSWERS THE FOUR QUESTIONS THE REFERENCE ASKS, in order:
+   * what it makes (purpose), how it is created (usage + construction), the
+   * grips it offers on the canvas (handles) and what the Features tab holds
+   * (properties). Every line is written from `feature-handles.js` and
+   * `feature-schema.js`, so a grip or a row is never named that the selected
+   * object does not actually have.
+   */
   point: {
+    purpose:
+      "Marks a single location - a joint, a datum or a corner - as a feature in its own right. It can be selected, moved and dimensioned to.",
     usage:
       "Click anywhere on the sheet to place a point. The tool stays armed, so several can be placed in a row.",
+    handles:
+      "One grip, exactly on the point itself; dragging it moves the point. A selected point also shows the rotation handle above it, but a point has no outline for a turn to change, so moving is the only drag that alters it.",
+    properties:
+      "Style (Dot or Cross), Size (Small, Medium or Large), Colour, and the Transform rows.",
+    tutorial: "geometry-create-a-point",
     tips: [
       "A point is a feature in its own right: it can be selected, moved and dimensioned to.",
     ],
   },
   line: {
+    purpose:
+      "Draws a straight segment between two points, as an edge, a leader or a reference line.",
     usage:
       "Click the start, then the end - or press at the start and drag. The line stays selected so its properties open.",
-    properties:
-      "Endpoints, length, angle, the line weight, colour and line type.",
     handles:
-      "Grips at each end move that end independently; the body of the line moves the whole line.",
+      "A grip at each end. Dragging one moves only that end, so the line grows, shrinks or swings about the other end, which stays put; dragging the body moves the whole line. The rotation handle above it turns the line as a whole.",
+    properties:
+      "Appearance: Colour, Style (Solid, Dashed or Dotted), Thickness, Begin Arrow and End Arrow (None, Open Arrow, Filled Arrow or Bar). Transform rows too.",
+    tutorial: "geometry-draw-a-line",
     tips: [
       "While a tool is armed the pointer snaps to endpoints and midpoints; the status line names the snap.",
     ],
   },
   triangle: {
+    purpose:
+      "Draws a three-sided closed shape from three corners.",
     usage:
-      "Click the first corner, then the next, then the last. The third click closes the triangle.",
-    properties: "The three vertices, its line style and its name.",
-    handles: "One grip per vertex.",
+      "Click the first corner, then the second, then the third. The second click draws the first edge; the third closes the triangle back to the first corner and commits it.",
+    handles:
+      "One grip per corner. Dragging a corner grip moves that vertex and leaves the other two where they are. There is no edge grip - an edge follows its two corners. A rotation handle above turns the whole triangle.",
+    properties:
+      "Outline Colour, Fill (None or Solid), Fill Colour (shown when the fill is solid), Thickness and Transform rows.",
+    tutorial: "geometry-draw-a-shape",
+    tips: [
+      "The triangle is not created until the third corner is placed.",
+    ],
   },
   rectangle: {
+    purpose:
+      "Draws a four-sided closed shape between two opposite corners.",
     usage:
-      "Click one corner, then the opposite corner - or drag from one corner to the other.",
+      "Click one corner, then the opposite corner - or drag from one corner to the other. The rectangle is created and selected.",
+    handles:
+      "A grip at each of the four corners. Dragging one resizes the rectangle about the opposite corner, which stays exactly where it is. There are no edge grips - a side follows its two corners. A rotation handle above turns the whole rectangle.",
     properties:
-      "Width, height, position and corner radius where it is offered; plus its line style.",
-    handles: "Corner grips resize it; the edge grips resize one side.",
-    tips: ["Holding Shift on the second click makes it a square."],
+      "Outline Colour, Fill (None or Solid), Fill Colour (shown when the fill is solid), Thickness and Transform rows.",
+    tutorial: "geometry-draw-a-shape",
+    tips: [
+      "Holding Shift while you place the second corner makes it a square.",
+    ],
   },
   circle: {
+    purpose:
+      "Draws a circle from a centre and a radius.",
     usage:
       "Click the centre, then a point on the circumference - or drag out from the centre.",
-    properties: "Centre, radius and the line style.",
     handles:
-      "The centre grip moves the circle; the radius grip changes its size.",
+      "A grip at the centre moves the circle; a grip on the radius, due right of the centre, changes its size. A rotation handle above turns it.",
+    properties:
+      "Outline Colour, Fill (None or Solid), Fill Colour (shown when the fill is solid), Thickness and Transform rows.",
+    tutorial: "geometry-circle-and-arc",
   },
   arc: {
+    purpose:
+      "Draws a curved segment of a circle, either from a centre or through three points.",
     usage:
-      "Pick a construction method (Centrepoint or 3-Point), then click the points it asks for. The status line names each one.",
-    properties: "Centre, radius, start and end angles, and the line style.",
-    handles: "Grips at the centre and at each end of the arc.",
+      "Open the caret beside Arc and choose a method, then click the points it asks for. Centrepoint Arc takes the centre, the start point and the end point. 3-Point Arc takes three points on the curve; if they are in a straight line the status line says they are collinear and nothing is drawn.",
+    construction: [
+      "Centrepoint Arc - centre, then start angle, then end angle.",
+      "3-Point Arc - a first point, a point it passes through, and the last point.",
+    ],
+    handles:
+      "A grip at the centre and a grip at each end. Dragging an end grip re-aims that end, which changes the radius and the angle the arc sweeps, while the other end stays put. A rotation handle above turns the whole arc.",
+    properties:
+      "Colour, Style (Solid, Dashed or Dotted), Thickness and Transform rows.",
+    tutorial: "geometry-circle-and-arc",
+    tips: [
+      "The two methods make the same kind of arc and are edited the same way once drawn.",
+    ],
   },
   polygon: {
+    purpose:
+      "Draws a regular polygon - a shape with equal sides and equal angles - with a side count you set.",
     usage:
-      "Choose By Sides or By Centre, then click where the polygon should sit. A prompt asks for the number of sides.",
+      "Open the caret beside Polygon and choose By Centre or By Sides. By Centre: click the centre, then a point to set the radius (and rotation). By Sides: click the two ends of the first side. Either way a Number of Sides prompt then appears - confirming it completes the polygon. There is no third canvas click.",
+    construction: [
+      "By Centre - the middle is fixed and the second click sets the radius and rotation.",
+      "By Sides - the first edge is fixed and the shape is built from it.",
+    ],
+    handles:
+      "One grip per vertex. Dragging one re-derives the centre, radius and rotation, so the whole regular polygon follows that corner and its other corners move with it. A rotation handle above turns the whole polygon.",
     properties:
-      "Centre, radius, side count, rotation and the line style.",
-    handles: "The centre grip moves it; the radius grip resizes it.",
-    tips: ["The number of sides must be 3 or more."],
+      "Number of Sides - changing it re-draws the same polygon with a different count - plus Outline Colour, Fill, Fill Colour, Thickness and Transform rows.",
+    tutorial: "geometry-create-a-polygon",
+    tips: [
+      "The number of sides must be 3 or more; a smaller value is refused and the prompt is reset.",
+    ],
   },
   "freeform-polygon": {
+    purpose:
+      "Draws a closed shape with corners placed by hand, which is needed when the outline is not regular.",
     usage:
-      "Click each vertex in turn. Double-click or press Enter to close the outline; Backspace takes back the last vertex.",
-    properties: "Its vertices and the line style.",
-    handles: "One grip per vertex.",
+      "Click each corner in turn. To close it, return to the first corner - the ring lights up when the pointer is close enough - or double-click, or press Enter. Escape abandons the whole shape.",
+    handles:
+      "One grip per corner. Dragging a corner grip moves that single corner; the edges on either side follow it. A rotation handle above turns the whole shape.",
+    properties:
+      "Outline Colour, Fill (None or Solid), Fill Colour, Thickness and Transform rows - there is no side count, because the corners are where you put them.",
+    tutorial: "geometry-create-a-polygon",
     tips: [
-      "While placing vertices, Backspace removes the last one rather than deleting a selected feature.",
+      "At least three distinct, non-collinear corners are needed; a smaller shape is refused with a message rather than committed.",
+      "While placing corners, Backspace takes back the last one rather than deleting a selected feature.",
     ],
   },
   "coordinate-system": {
+    purpose:
+      "Places an X-Y axis frame that orients the sheet: an origin, a positive X arm and a positive Y arm, each with an editable label. It is a reference object, not part of the shape it sits beside, and drawing tools snap to its origin and arm ends.",
     usage:
-      "Drag out the area for the axes: the width sets the X direction and the height sets Y.",
-    properties: "The origin, the two axis directions and the axis labels.",
+      "Drag from where the origin should sit to set the axes' size. The width of the drag sets the X arm and its height sets the Y arm; the axes stay square (rotation is 0). A drag with no length is refused with a message.",
     handles:
-      "The centre grip moves the axes; the corner grips resize them.",
+      "A grip at the origin moves the whole frame. A grip at the end of each arm changes that arm's length only, so one axis can be shortened without moving the other.",
+    properties:
+      "Object holds Name and Fix. Appearance holds Line Style, Outline Colour, Thickness and the three axis labels (X, Y and the optional origin label). Transform holds X Shift, Y Shift and Rotate - Rotate turns both axes about the origin.",
+    tips: [
+      "The axes' length is set by the drag and by the arm grips; there is no numeric length field, because that would be a second way to say what the canvas already says.",
+    ],
   },
 
   /* ------------------------------------------------------- Annotate */

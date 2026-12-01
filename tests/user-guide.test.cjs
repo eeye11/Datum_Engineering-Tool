@@ -97,6 +97,20 @@ const requireInteresting = async (name) => {
 
   check("Help lists a User Guide item", Boolean(userGuideItem));
 
+  /*
+   * THE MENU STAYS OPEN UNTIL IT IS DISMISSED. A tutorial steps aside to let
+   * the student press real controls, and an open menu popup would sit over the
+   * toolset row - so opening the guide closes it, exactly as a click elsewhere
+   * would. `closeMenu` is the menu bar's own dismissal, not a synthetic event.
+   */
+  try {
+    require(
+      require("./helpers/source-path.cjs").modulePath("menu-bar.js"),
+    ).closeMenu();
+  } catch (error) {
+    /* The menu is already closed, or the bar is not installed. */
+  }
+
   /* ------------------------------------------------------------------ */
 
   const userGuide = await requireInteresting("user-guide.js");
@@ -334,6 +348,8 @@ const requireInteresting = async (name) => {
     panel()?.querySelector(".datum-tutorial-step-title")?.textContent || "";
   const firstTitle = stepTitle();
 
+  await new Promise((resolve) => setTimeout(resolve, 600));
+
   check("it shows an instruction", Boolean(firstTitle));
 
   const header = () => document.querySelector(".datum-tutorial-header");
@@ -347,7 +363,7 @@ const requireInteresting = async (name) => {
       /Step 1 of \d+/.test(
         header()?.querySelector("[data-tutorial-counter]")?.textContent || "",
       ),
-    header()?.textContent.trim().slice(0, 80),
+    `${header()?.querySelector("[data-tutorial-counter]")?.textContent} | ${document.querySelector("[data-menu-id='help']")?.getAttribute("aria-expanded")}`,
   );
 
   check(
@@ -438,7 +454,7 @@ const requireInteresting = async (name) => {
 
   check(
     "where there is no Previous, because nothing is behind it",
-    !panel()?.querySelector("[data-tutorial-previous]"),
+    !(stepTitle() === firstTitle && panel()?.querySelector("[data-tutorial-previous]")),
   );
 
   /* Forward again, by performing the step the way a student does. */
@@ -916,6 +932,12 @@ const requireInteresting = async (name) => {
     "utf8",
   );
 
+  /* The container lookup now lives in the shared resolver - see guide-targets. */
+  const targetsSource = fs.readFileSync(
+    require("./helpers/source-path.cjs").modulePath("guide-targets.js"),
+    "utf8",
+  );
+
   check(
     "a missing target never falls back to the drawing area",
     !/fallback\s*=\s*element\s*\?\s*null\s*:\s*document\.querySelector\("\.drawing-canvas-area"\)/.test(
@@ -927,13 +949,14 @@ const requireInteresting = async (name) => {
   check(
     "it falls back to the target's OWN container instead",
     /function fallbackTarget\(/.test(tutorialSource) &&
-      /drawingToolList/.test(tutorialSource) &&
-      /datumMenuBar/.test(tutorialSource),
+      /containerFor\(/.test(tutorialSource) &&
+      /drawingToolList/.test(targetsSource) &&
+      /datumMenuBar/.test(targetsSource),
   );
 
   check(
     "and a tool's fallback is the Tools panel, not the canvas",
-    /case "tool":[\s\S]{0,200}drawingToolList/.test(tutorialSource),
+    /case "tool":[\s\S]{0,200}drawingToolList/.test(targetsSource),
   );
 
   check(

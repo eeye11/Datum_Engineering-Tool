@@ -26,6 +26,7 @@ import { activateTool } from "../toolbar/tool-activation.js";
 import { activateGlobalTool as activateGlobalToolImpl } from "../../../features/workspace/commands/modify-tools.js";
 import { applyDrawOrder } from "../../../features/workspace/commands/draw-order.js";
 import { isLegacyResetTool, legacyPlaceholderMessage } from "../toolbar/phase-reset.js";
+import { textToolRefusal } from "../toolbar/text-tools.js";
 import enggSettingsDialog from "../../../shared/ui/settings-dialog.js";
 import { zoomAtCanvasPoint } from "../workspace/viewport.js";
 import enggHelpDialog from "../../../shared/ui/help-dialog.js";
@@ -50,6 +51,21 @@ import { applyTheme, readThemePreference, setThemePreference, resolvedTheme, THE
  * that sequence, and the two would drift.
  */
 export function openCategoryAndArmTool(category, toolId) {
+  /*
+   * INDEPENDENT TEXT IS ANNOTATE'S (AND MATH'S) - see `text-tools.js`.
+   *
+   * A menu is a second door onto the same tools, so it obeys the same rule as
+   * the toolbar: it cannot arm a text tool in a toolset that does not draw
+   * text. It says where the tool lives rather than silently arming it.
+   */
+  const refusal = textToolRefusal(toolId, category);
+
+  if (refusal) {
+    setToolMessage(refusal);
+
+    return false;
+  }
+
   /*
    * PHASE 1 RESET: arming a tool from the menu is a placeholder,
    * exactly as clicking the toolbar button is. The category is

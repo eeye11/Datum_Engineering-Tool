@@ -1,4 +1,4 @@
-﻿/*
+/*
  * ========================================================
  * THE HEAT TRANSFER TOOLS' SESSIONS
  * ========================================================
@@ -64,8 +64,6 @@ import { renderProperties } from "../../../components/layout/panels/feature-pane
 import { renderFeatures } from "../../../components/layout/panels/features-editor.js";
 import { setToolMessage } from "../../../components/layout/toolbar/toolbar-render.js";
 import { heatInstruction } from "../model/heat-transfer/heat-tools.js";
-import enggHeatLabels from "../model/heat-transfer/heat-labels.js";
-import { creationLabelPrompt } from "../../../shared/ui/editors/creation-label.js";
 
 /* The interaction phases these tools use. */
 export const HEAT_DRAG_PHASE = "heat-drag-construct";
@@ -398,61 +396,34 @@ function buildHeatClickObject(toolId, point) {
  * THE ATTACHED LABEL - CREATED AND EDITED ON THE DRAWING
  * ============================================================
  *
- * After an object is committed, its notation is created as a CHILD annotation
- * (see heat-labels.js) and the inline text field opens ON the label, with the
- * whole default selected - so the student can type to replace "T₁" or press
- * Enter to keep it.
+ * THE OBJECT IS COMPLETE WHEN ITS GEOMETRY IS PLACED.
  *
- * THE LABEL IS PART OF THE OBJECT, INCLUDING IN UNDO.
+ * A Heat Transfer feature used to be followed by an attached NOTATION - a
+ * separate text object created next to it, with the inline field opened ON its
+ * generated name. That is independent text added to an engineering feature,
+ * which belongs to Annotate and Math / Analysis only (see `text-tools.js`); the
+ * feature's own engineering information - its temperature, its material, its
+ * identifiers - is on the feature itself and in its Features tab.
  *
- * It is ADDED to the sheet here but NOT committed here: the caller commits once,
- * after both, so one Undo takes the object and its notation away together. A
- * commit of its own would make the label a separate history entry, and the first
- * Undo would leave a readable object with no notation - and the second would
- * take the object after it.
+ * So nothing is attached here, and the undo entry the caller commits covers the
+ * geometry alone.
  */
-function attachHeatLabel(parent, { openEditor = true } = {}) {
-  if (!parent) {
-    return null;
-  }
+function attachHeatLabel(parent) {
+  void parent;
 
-  const label = enggHeatLabels.createHeatLabel(parent, {
-    objects: drawingState.objects,
-  });
-
-  if (!label) {
-    /*
-     * A TOOL WITH NO NOTATION (a Wall / Slab, a Path, a Region) creates no
-     * label at all - the requirement's explicit list. Its geometry carries the
-     * meaning, and the student may still add text with the Text tool.
-     */
-    return null;
-  }
-
-  enggDrawingState.addObject(drawingState, label);
-
-  /*
-   * THE PARENT IS SELECTED, NOT THE LABEL - the student is drawing the object,
-   * and its geometry handles are what they need. The label field is what they
-   * type into, and the label is selectable afterwards by clicking it.
-   */
-  enggDrawingState.selectObject(drawingState, parent.id);
-
-  if (openEditor) {
-    openHeatLabelEditor(label);
-  }
-
-  return label;
+  return null;
 }
 
 /*
- * COMMIT AN OBJECT TOGETHER WITH ITS NEW LABEL, AS ONE CHANGE.
+ * COMMIT AN OBJECT AS ONE CHANGE.
  *
  * The snapshot is taken before anything is written, so the single history entry
- * holds the object, its notation and any decoration derived from them. Every
- * creation path goes through here rather than calling `addObject` itself.
+ * holds exactly the object this tool made. Every creation path goes through
+ * here rather than calling `addObject` itself.
  */
-function commitHeatObject(toolId, object, { openEditor = true } = {}) {
+function commitHeatObject(toolId, object) {
+  void toolId;
+
   if (!object) {
     return null;
   }
@@ -464,65 +435,12 @@ function commitHeatObject(toolId, object, { openEditor = true } = {}) {
   const stored =
     drawingState.objects.find((candidate) => candidate.id === object.id) || object;
 
-  /* The notation is added to the sheet, then the ONE change is committed. */
-  attachHeatLabel(stored, { openEditor });
-
+  /* The ONE change is committed - the geometry, which is all this tool makes. */
   enggDrawingState.commitDrawingChange(drawingState, previous);
 
   refresh();
 
   return stored;
-}
-
-/*
- * OPEN THE INLINE FIELD ON A HEAT LABEL.
- *
- * Through `creationLabelPrompt` - the application's ONE on-drawing label field
- * - so the keys, the commit, the cancel, and the undo entry are every other
- * label's. `selectAllOnOpen` is what makes the WHOLE generated notation
- * selected, so typing replaces it rather than appending.
- */
-function openHeatLabelEditor(label) {
-  if (!label) {
-    return false;
-  }
-
-  return creationLabelPrompt(
-    { ...label, name: label.text ?? label.name },
-    {
-      state: drawingState,
-      selectAllOnOpen: true,
-      onApply: (text) => {
-        const live = drawingState.objects.find((o) => o.id === label.id);
-
-        if (!live) {
-          return;
-        }
-
-        const next = String(text ?? "").trim();
-
-        if (!next || next === String(live.text ?? "")) {
-          return;
-        }
-
-        const previous = enggDrawingState.snapshotDrawing(drawingState);
-
-        /*
-         * THE TEXT AND THE NAME MOVE TOGETHER. A label's `name` is what the
-         * Features Name field and the source header read, and its `text` is what
-         * is drawn - one answer, written in both places, so the panel and the
-         * sheet never disagree about what the notation says.
-         */
-        live.text = next;
-        live.name = next;
-        live.metadata = { ...(live.metadata || {}), heatGenerated: false };
-
-        enggDrawingState.commitDrawingChange(drawingState, previous);
-
-        refresh();
-      },
-    }
-  );
 }
 
 /* ============================================================

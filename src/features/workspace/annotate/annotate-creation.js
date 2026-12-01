@@ -1,4 +1,6 @@
 import { calloutReferenceAt } from "../model/annotations/callout-reference.js";
+import { isIndependentTextTool, categoryAllowsText } from "../../../components/layout/toolbar/text-tools.js";
+import { activeCategory } from "../../../components/layout/toolbar/tool-menus.js";
 /*
  * ========================================================
  * CREATING AN ANNOTATE FEATURE
@@ -221,6 +223,33 @@ export function commitAnnotate(options) {
   const kind = options.kind;
 
   if (!kind) {
+    return null;
+  }
+
+  /*
+   * INDEPENDENT TEXT IS WRITTEN IN ANNOTATE (OR MATH / ANALYSIS) - see
+   * `text-tools.js`. This is the same rule the toolbar, the activation layer,
+   * the Insert menu and the Enter key obey, enforced at the ONE place every
+   * annotation is actually committed, so a saved shortcut, an automation call
+   * or a leftover handler cannot create an unregistered text object in a
+   * toolset that does not draw text.
+   *
+   * THE ARMED TOOL COUNTS. A text tool can only be armed in Annotate or
+   * Math / Analysis (the activation layer refuses it elsewhere), so an armed
+   * `note` is proof the student is in a category that writes - and the tool's
+   * own click path must keep working. What is refused is a text object being
+   * committed while some OTHER toolset's tool is running.
+   *
+   * Engineering text - a dimension's value, a force's magnitude, a beam's name -
+   * is not this path and is untouched.
+   */
+  if (
+    isIndependentTextTool(kind) &&
+    !categoryAllowsText(activeCategory()) &&
+    !isIndependentTextTool(drawingState.activeTool)
+  ) {
+    setToolMessage("Text is written with the Annotate tools");
+
     return null;
   }
 

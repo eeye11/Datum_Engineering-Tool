@@ -1,4 +1,4 @@
-/*
+﻿/*
  * The value popup (a load's or force's number and unit) and the note editor's dialog shell.
  *
  * Part of editor.css, which imports these files in order. The order is the
@@ -154,7 +154,7 @@
  * IT SIZES TO ITS WIDEST UNIT, NOT TO A FIXED FLOOR.
  *
  * This had `min-width: 38px`, chosen for the widest unit the popup was first
- * used for - `mm`, `kN/m`. A MOMENT is stated in `kN·m` or `lb·ft`, which are
+ * used for - `mm`, `kN/m`. A MOMENT is stated in `kNÂ·m` or `lbÂ·ft`, which are
  * wider, and a select does not grow past a width that was decided for it: the
  * selected unit was cut off at the field's edge, with the tail of it hidden
  * behind the caret. The number pad and the caret padding are kept, and the
@@ -205,7 +205,7 @@
 
     /*
      * NO TEXT ELLIPSIS, and the text is never wrapped. A unit is a symbol; a
-     * truncated `kN…` is worse than a wider field, so the control is allowed
+     * truncated `kNâ€¦` is worse than a wider field, so the control is allowed
      * to take the room it needs.
      */
     white-space: nowrap;
@@ -490,7 +490,7 @@
  * style. The glyph grid is the only layout it has of its own.
  */
 .datum-menu-panel .datum-menu-item[data-menu-item="special-symbols"]::after {
-    content: "Ω";
+    content: "Î©";
     margin-left: auto;
     padding-left: 12px;
     color: var(--datum-ink);
@@ -588,6 +588,101 @@
     min-width: var(--entry-box-min-width, 120px);
     height: var(--entry-box-height, 36px);
     padding: var(--entry-padding-y, 4px) var(--entry-padding-x, 8px);
+}
+
+/* ==========================================================================
+   A NOTE IS A TEXT BOX IN THE DRAWING SPACE
+
+   A note is written IN THE DRAWING - at its own position, in its own font,
+   size, weight and colour, aligned the way the finished note will be. It is
+   not a popup: there is no card, no title, no hint and no background, so what
+   the student sees while typing is what lands on the sheet.
+
+   The box is sized by the editor from the note's own type (`--note-width` /
+   `--note-height`), and the typography comes from the feature through the
+   `--note-*` values it writes.
+   ========================================================================== */
+
+.drawing-note-entry {
+    position: fixed;
+    z-index: 1000;
+    display: block;
+    box-sizing: border-box;
+    width: var(--note-width, 120px);
+    min-width: 32px;
+    max-width: none;
+    height: var(--note-height, 20px);
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-family: var(--note-font-family), Arial, sans-serif;
+    font-size: var(--note-font-size, 16px);
+    font-weight: var(--note-font-weight, 400);
+    font-style: var(--note-font-style, normal);
+    color: inherit;
+}
+
+/*
+ * THE FIELD IS A CHILD OF THE SHEET, so its offsets are the drawing's own and
+ * it is clipped by the canvas rather than floating over the panels.
+ */
+.drawing-note-entry.drawing-note-entry-on-canvas {
+    position: absolute;
+    z-index: 5;
+}
+
+/*
+ * THE FIELD IS THE WORDS. It fills the box exactly, wraps at the box's edge the
+ * way the drawn note does, and keeps the note's alignment - so a line that wraps
+ * on screen wraps in the same place once it is committed.
+ */
+.drawing-note-entry textarea.drawing-note-entry-input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    caret-color: currentColor;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    font-style: inherit;
+    line-height: var(--note-line-height, 20px);
+    letter-spacing: 0;
+    text-align: var(--note-align, left);
+    text-indent: var(--note-indent, 0);
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    field-sizing: fixed;
+}
+
+/*
+ * THE ONLY MARK WHILE EDITED IS A FAINT OUTLINE, and only until something is
+ * typed - the drawing itself carries no box around a note.
+ */
+.drawing-note-entry[data-empty="true"] textarea.drawing-note-entry-input {
+    outline: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
+    outline-offset: 2px;
+}
+
+.drawing-note-entry textarea.drawing-note-entry-input:focus,
+.drawing-note-entry textarea.drawing-note-entry-input:focus-visible {
+    outline: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+    outline-offset: 2px;
 }
 
 /*

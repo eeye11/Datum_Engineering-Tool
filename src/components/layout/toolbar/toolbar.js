@@ -19,9 +19,24 @@
  */
 import { renderEngineeringTools } from "./toolbar-render.js";
 import { resetActiveToolForCategory } from "../../../features/workspace/interaction/selection.js";
+import { drawingState } from "../../../features/workspace/editor-state.js";
 
 const dom = globalThis.document;
 const categoryButtons = dom?.querySelectorAll(".drawing-category") ?? [];
+
+/*
+ * STAMP EVERY TOOLSET BUTTON WITH ITS STABLE HANDLE - at start-up, whether or
+ * not this module also wires its press below, so `category-GEOMETRY` addresses
+ * the real button on every code path that renders the strip.
+ */
+categoryButtons.forEach(categoryButton => {
+	if (categoryButton.dataset.category) {
+		categoryButton.setAttribute(
+			"data-help-target",
+			`category-${categoryButton.dataset.category}`
+		);
+	}
+});
 
 categoryButtons.forEach(categoryButton => {
 	categoryButton.addEventListener("click", () => {
@@ -42,7 +57,9 @@ categoryButtons.forEach(categoryButton => {
 		 * operation are reset. A switch that had no tool running is therefore the
 		 * same clean re-render it always was.
 		 */
-		resetActiveToolForCategory();
+		resetActiveToolForCategory(
+			drawingState.activeTool
+		);
 
 		renderEngineeringTools(categoryButton.dataset.category);
 	});

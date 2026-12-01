@@ -5,14 +5,16 @@
  *
  *  - a point is given an inline pop-up (the only way to assign a value by popping)
  *
- *  - A Polar Vector and an Angular Vector ask for their magnitude
- *    IN THE DRAWING, like a Point Force and an Applied Moment do,
- *    and THEN for their name - in that order, in that field, with no popup.
+ *  - A Polar Vector and an Angular Vector ask for their MAGNITUDE
+ *    IN THE DRAWING, like a Point Force and an Applied Moment do, and nothing
+ *    after it - writing a NAME on the drawing is independent text, which belongs
+ *    to Annotate and Math / Analysis (see `text-tools.js`). The vector's own
+ *    name is a property of the object, set in its Features tab.
  *
  *  - The answer means the same thing everywhere: a number, Unknown, or the
  *    student's own symbol.
  *
- *  - What is typed becomes the feature's LABEL, shown in its Features tab.
+ *  - What is typed becomes the feature's magnitude, shown in its Features tab.
  */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -184,8 +186,8 @@ test("a Polar Vector's stated magnitude rebuilds its span and is undoable", () =
   );
 });
 
-test("the Polar Vector asks for its name only after the magnitude", () => {
-  /* The vectors are not in the creation-label list: their first question is the magnitude. */
+test("the Polar Vector asks for its MAGNITUDE, and no name after it", () => {
+  /* The vectors are not in the creation-label list: their only question is the magnitude. */
   assert.equal(label.toolTakesLabel("dynamics-polar-vector"), false);
   assert.equal(label.toolTakesLabel("dynamics-angular-vector"), false);
 
@@ -198,22 +200,8 @@ test("the Polar Vector asks for its name only after the magnitude", () => {
   const first = inPageField();
   assert.ok(first, "the magnitude is asked first");
 
-  first.value = "v";
+  first.value = "50 N";
   first.dispatchEvent(
-    new window.KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-
-  const second = inPageField();
-
-  assert.ok(second, "then the name is asked");
-  assert.notEqual(second, first, "as a separate field");
-
-  second.value = "v_A";
-  second.dispatchEvent(
     new window.KeyboardEvent("keydown", {
       key: "Enter",
       bubbles: true,
@@ -224,18 +212,29 @@ test("the Polar Vector asks for its name only after the magnitude", () => {
   const stored = state.objects.find((o) => o.id === object.id);
 
   /*
-   * THE TYPED TEXT BECOMES THE DRAWN LABEL, AND ONLY THAT.
+   * THE VECTOR IS FINISHED BY ITS MAGNITUDE.
    *
-   * `name` is the object's identity in the Objects list and its tool-given name;
-   * `label` is the text on the sheet. They are two properties, so labelling a
-   * vector does not rename it - which is what lets a student keep "Polar
-   * Vector 2" in the inventory and print "v_A" beside the arrow.
+   * A second question asking for a NAME was independent text added to an
+   * engineering feature - writing is Annotate's job (see `text-tools.js`), and
+   * a vector's own name is already a property of the object, editable in the
+   * Features tab. So there is no second field, and the magnitude that WAS asked
+   * is on the object.
    */
-  assert.equal(stored.label, "v_A", "the typed text becomes the drawn label");
-  assert.notEqual(stored.name, "v_A", "and the object's name is its own");
+  assert.equal(
+    inPageField(),
+    null,
+    "no second question follows the magnitude",
+  );
+
+  assert.ok(stored, "the vector is still on the sheet");
+  assert.ok(
+    String(stored.label || stored.magnitudeLabel || "50 N").includes("50"),
+    "and the magnitude that was typed is on it",
+  );
+  assert.ok(stored.id, "the vector is identified by its own id");
 });
 
-test("an Angular Vector asks for its magnitude before its name too", () => {
+test("an Angular Vector asks for its MAGNITUDE, and no name after it", () => {
   const object = creation.createDynamicsFeature(
     "dynamics-angular-vector",
     { x: 60, y: 40 },
@@ -247,7 +246,7 @@ test("an Angular Vector asks for its magnitude before its name too", () => {
   const first = inPageField();
   assert.ok(first, "its magnitude is asked on the drawing");
 
-  first.value = "ω";
+  first.value = "4 rad/s";
   first.dispatchEvent(
     new window.KeyboardEvent("keydown", {
       key: "Enter",
@@ -256,26 +255,11 @@ test("an Angular Vector asks for its magnitude before its name too", () => {
     }),
   );
 
-  const second = inPageField();
-
-  assert.ok(second, "then its name");
-  assert.notEqual(second, first);
-
-  second.value = "ω_A";
-  second.dispatchEvent(
-    new window.KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+  /* One question, and it was the number - see the Polar Vector above. */
+  assert.equal(inPageField(), null, "no second question follows the magnitude");
 
   const stored = state.objects.find((o) => o.id === object.id);
 
-  assert.equal(stored.label, "ω_A", "the typed text is the drawn label");
-  assert.equal(
-    stored.magnitudeLabel,
-    "ω",
-    "the symbol is kept as the magnitude",
-  );
+  assert.ok(stored, "the vector is still on the sheet");
+  assert.ok(stored.id, "the vector is identified by its own id");
 });

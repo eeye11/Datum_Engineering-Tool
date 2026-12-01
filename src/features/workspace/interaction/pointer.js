@@ -728,6 +728,40 @@ function resolvePointerPoint(
                 isLoadSpanPhase(interaction),
 
             /*
+             * ========================================================
+             * A PROFILE POINT STAYS WHERE THE POINTER IS
+             * ========================================================
+             *
+             * Two things used to move a varying load's point off the
+             * position the student aimed at, and both are answered here.
+             *
+             *   THE STATION. The varying load's clicks are along the member
+             *   it was given when it was chosen, so the body's own geometry
+             *   is never what a click is choosing - the click says WHICH
+             *   STATION and HOW TALL, and both are the pointer's. A snap onto
+             *   the member's endpoints or midpoint (or another object the
+             *   pointer happened to pass over) silently moved the station, so
+             *   the arrow appeared somewhere other than where it was clicked.
+             *
+             *   THE HEIGHT. A horizontal or vertical guide fixes one axis and
+             *   leaves the other as the pointer said; offering that free axis
+             *   to the grid rounded the height the click was making.
+             *
+             * So the object snap stands down for this one phase, and the free
+             * axis of an alignment stays raw. The alignment itself still
+             * works - a point can be put level with a span end or with an
+             * earlier arrow's tip - and the uniform load's own steps are
+             * untouched, because they place points ON their region.
+             */
+            ignoreObjectSnap:
+                interaction.phase ===
+                "distributed-load-build",
+
+            freeAxisRaw:
+                interaction.phase ===
+                "distributed-load-build",
+
+            /*
              * Treat arc endpoint placement
              * like a line so horizontal and
              * vertical inference works.

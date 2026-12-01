@@ -798,23 +798,40 @@ import { arrowHeadSize } from "./dimension-render.js";
         );
 
         /*
-         * The head, sized from that same line weight so the two stay
-         * in proportion, and placed at the arc's end along its
-         * TANGENT - so it lies along the curve instead of pointing
-         * inward at the centre, which is the difference between a
-         * moment and a force arrow.
+         * THE HEAD, SIZED FROM THE ARC IT TERMINATES.
          *
-         * `arrowHeadSize` answers in OVERLAY pixels already - it has the
-         * camera's scale in it - so the factor below is the moment's own
-         * proportion and not a second conversion.
+         * It is placed at the arc's end along its TANGENT - so it lies along
+         * the curve instead of pointing inward at the centre, which is the
+         * difference between a moment and a force arrow.
+         *
+         * ITS SIZE USED TO COME FROM THE LINE WEIGHT ALONE, through a
+         * screen-space helper sized for a straight force arrow. That made the
+         * head a fixed number of pixels whatever the arc did: a 16-unit arc
+         * ended in a head too small to read against its own curvature, and
+         * the head did not grow when the symbol was made bigger.
+         *
+         * So it now scales with the RADIUS the arc is drawn at - clamped to a
+         * range that always fits inside the arc's opening (the gap is a
+         * quarter of the circle, so the head can grow generously) and never
+         * collapses to a speck - and a heavier line still thickens it, because
+         * the floor follows the stroke width.
          */
         const lineWidth =
             Number(style.lineWidth) || 0.5;
 
+        const strokeFloor =
+            6 + scaledStrokeWidth(lineWidth) * 2;
+
+        const headSize =
+            Math.max(
+                strokeFloor,
+                Math.min(26, arc.radius * 0.5)
+            );
+
         const head =
             rotational.headPoints(
                 arc,
-                arrowHeadSize(lineWidth) * 1.12
+                headSize
             );
 
         svg.appendChild(
@@ -831,46 +848,18 @@ import { arrowHeadSize } from "./dimension-render.js";
         );
 
         /*
-         * THE CENTRE DOT: THE POINT THE MOMENT IS APPLIED AT.
+         * A MOMENT IS THE CURVE, ITS HEAD, AND NOTHING ELSE.
          *
-         * A moment's centre is its APPLICATION POINT - the exact spot the
-         * couple acts on - and the curved arrow alone does not say where that
-         * is: a reader can see which way something turns without being able to
-         * tell the joint it turns about. The dot marks it.
+         * This used to end with a small filled dot at the arc's centre,
+         * marking the point the moment is applied at. It has been removed: a
+         * moment is asked for as a curved arc around the clicked point with an
+         * arrow at its end, and the arc already encircles its centre - so the
+         * dot added a second mark on a symbol that was meant to be one curve.
          *
-         * IT SITS AT THE ARC'S OWN CENTRE, which is the moment's attachment
-         * coordinate passed in by the caller (`toScreen(position)`). There is
-         * no offset of any kind, so the moment's attachment point, the centre of
-         * the symbol and the centre of the dot are the same point by
-         * construction - and they stay together when the moment moves.
-         *
-         * IT IS DRAWN IN SCREEN SPACE, at a FIXED pixel radius, so it is a
-         * constant small marker at every zoom: clearly visible when zoomed out,
-         * and never swelling into a blob when zoomed in. That is why it is not
-         * derived from the arc radius, which is a presentation size the student
-         * may change - the attachment marker must not grow with the symbol.
-         *
-         * IT IS VISUALLY SUBORDINATE. A dot smaller than the arc's stroke
-         * weight times a little would vanish; one as large as the arrowhead
-         * would compete with it. The radius below is deliberately between the
-         * two, in the panel's own dark stroke, so it reads as an engineering
-         * reference mark rather than as a second arrowhead.
-         *
-         * IT IS NOT A FEATURE. It is drawn as part of the moment and is owned
-         * by it - not selectable, not movable and not deletable on its own, so
-         * it cannot be separated from the point it marks.
+         * Nothing is lost geometrically. The centre of the arc IS the
+         * attachment point (the caller passes `toScreen(position)`), which is
+         * what the hit test, the selection frame and the Features panel read.
          */
-        const centreDotRadius = 2.2;
-
-        svg.appendChild(
-            createSvgElement("circle", {
-                cx: arc.center.x,
-                cy: arc.center.y,
-                r: centreDotRadius,
-                fill: stroke,
-                stroke: "none"
-            })
-        );
     }
 
     /*

@@ -212,9 +212,16 @@ function fieldState(objects, key) {
  * ROW MARKUP
  * ============================================================ */
 
-function rowMarkup(label, control, { mixed = false, className = "" } = {}) {
+function rowMarkup(label, control, { mixed = false, className = "", key = "" } = {}) {
+    /*
+     * A ROW'S KEY IS THE FEATURE FIELD IT EDITS, and `data-help-target` names
+     * that field so the User Guide can highlight THIS row - the one the student
+     * has to touch - rather than the whole inspector around it.
+     */
     return (
-        `<div class="dfp-row${className ? ` ${className}` : ""}">` +
+        `<div class="dfp-row${className ? ` ${className}` : ""}"${
+            key ? ` data-help-target="row-${escapeHtml(key)}"` : ""
+        }>` +
         `<span class="dfp-row-label">${escapeHtml(label)}</span>` +
         `<span class="dfp-row-control${mixed ? " is-mixed" : ""}">${control}</span>` +
         `</div>`
@@ -463,7 +470,7 @@ function fieldMarkup(key, definition, objects) {
     }
 
     const label = fieldLabel(definition, key);
-    const options = { mixed: state.mixed };
+    const options = { mixed: state.mixed, key };
 
     if (definition.kind === "readonly") {
         return rowMarkup(label, `<span class="dfp-readonly">${escapeHtml(state.mixed ? "Mixed" : state.value ?? "")}</span>`, options);
@@ -501,7 +508,7 @@ function fieldMarkup(key, definition, objects) {
 
     if (definition.kind === "quantity") {
         return (
-            `<div class="dfp-row">` +
+            `<div class="dfp-row" data-help-target="row-${escapeHtml(key)}">` +
             `<span class="dfp-row-label">${escapeHtml(label)}</span>` +
             quantityMarkup(key, definition, label, state, objects) +
             `</div>`
@@ -519,7 +526,7 @@ function fieldMarkup(key, definition, objects) {
         return rowMarkup(
             label,
             textMarkup(key, label, state, definition, multiline),
-            { mixed: state.mixed, className: multiline ? "dfp-row-note" : "" }
+            { mixed: state.mixed, className: multiline ? "dfp-row-note" : "", key }
         );
     }
 
@@ -655,6 +662,7 @@ function textFormattingMarkup(objects) {
         `<div class="dfp-section dfp-section-collapsible dfp-text-formatting${open ? " is-open" : ""}" data-feature-group="text-formatting">` +
             `<button type="button" class="dfp-section-heading dfp-section-toggle" ` +
             `data-feature-section-toggle="${id}" ` +
+            `data-help-target="section-toggle-text-formatting" ` +
             `aria-expanded="${open}" aria-controls="${id}">` +
             `<span class="dfp-section-toggle-label">Text Formatting</span>` +
             `<span class="dfp-section-caret" aria-hidden="true">` +
@@ -1027,6 +1035,7 @@ export function featuresMarkupForSelection(objects = selectedObjects()) {
                 `<div class="dfp-section dfp-section-collapsible${open ? " is-open" : ""}" data-feature-group="${escapeHtml(id)}">` +
                     `<button type="button" class="dfp-section-heading dfp-section-toggle" ` +
                     `data-feature-section-toggle="${escapeHtml(id)}" ` +
+                    `data-help-target="section-toggle-${escapeHtml(id)}" ` +
                     `aria-expanded="${open}" aria-controls="dfp-section-${escapeHtml(id)}">` +
                     `<span class="dfp-section-toggle-label">${escapeHtml(group.heading)}</span>` +
                     `<span class="dfp-section-caret" aria-hidden="true">` +

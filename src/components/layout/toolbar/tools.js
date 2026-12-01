@@ -618,10 +618,31 @@ export const featureIcons = {
 	    "control-volume": toolIcons["Control Volume Boundary"]
 	};
 
+/*
+ * ========================================================
+ * GEOMETRY: THE SHARED TOOLS, THEN THE EIGHT CREATE TOOLS
+ * ========================================================
+ *
+ * Geometry is the one section that is ALL creative work, so its create tools
+ * sit in a single group, `Create`. Beside it are the two tools that belong
+ * beside every drawing:
+ *
+ *   Select        the shared selection tool. GEOMETRY IS THE TESTSET THE
+ *                 editor opens on, so Select is always reachable from here - 
+ *                 and every other discipline still lists its own copy first,
+ *                 exactly as it always has.
+ *
+ *   Reference     objects that orient the drawing rather than draw part of it.
+ *                 The Coordinate System is the one this section offers.
+ *
+ * THERE IS NO SEPARATE "GENERAL FUNCTIONS" TESTSET: a whole category for two
+ * shared tools pushed the eight shapes a drawing is actually built from into a
+ * second tab, and split one workspace into two for no gain.
+ */
 export const drawingToolGroups = [
 	{
 		id: "selection",
-		label: "Selection",
+		label: "Select",
 		tools: [{ id: "select", label: "Select", shortcut: "Esc" }]
 	},
 	{
@@ -645,7 +666,7 @@ export const drawingToolGroups = [
 	},
 	{
 		id: "construction",
-		label: "Construction",
+		label: "Reference",
 		tools: [{ id: "coordinate-system", label: "Coordinate System" }]
 	}
 ];
@@ -694,8 +715,8 @@ toolIcons.Angle = drawingIcon(`<path ${iconStroke} d="M3 4v13h14M3 11h6v6"/>`);
 
 export const annotateToolGroups = [
 	{
-		id: "annotate-selection",
-		label: "Selection",
+		id: "annotate-select",
+		label: "Select",
 		tools: [{ id: "select", label: "Select", shortcut: "Esc" }]
 	},
 
@@ -778,19 +799,22 @@ export const annotateToolGroups = [
 ];
 
 /*
- * Disciplines that are organised into labelled sections,
- * mirroring how the Geometry tools are grouped.
+ * Disciplines that are organised into labelled sections.
  *
- * Each entry lists section groups in display order. The
- * section labels match the wording used in the tool
- * panel headings.
+ * The section labels are the SAME FOUR everywhere they apply - `Select`,
+ * `Create`, `Analysis`, `Reference` - because they are the same four steps a
+ * student takes in any discipline: pick something, make something, document
+ * it, or orient it. `Select` is the name of the group as well as of the tool it
+ * holds, matching the Geometry toolset's own Select section; the older
+ * wording `Selection` is gone from every table so the sidebar reads the same
+ * whichever category is open.
  */
 export const disciplineToolGroups = {
 	ANNOTATE: annotateToolGroups,
 	"SOLID MECHANICS": [
 		{
-			id: "solid-mechanics-selection",
-			label: "Selection",
+			id: "solid-mechanics-select",
+			label: "Select",
 			tools: [{ id: "select", label: "Select", shortcut: "Esc" }]
 		},
 		{
@@ -868,8 +892,8 @@ export const disciplineToolGroups = {
 
 	THERMODYNAMICS: [
 		{
-			id: "thermodynamics-selection",
-			label: "Selection",
+			id: "thermodynamics-select",
+			label: "Select",
 			tools: [{ id: "select", label: "Select", shortcut: "Esc" }]
 		},
 		{
@@ -903,8 +927,8 @@ export const disciplineToolGroups = {
 
 	STATICS: [
 		{
-			id: "statics-selection",
-			label: "Selection",
+			id: "statics-select",
+			label: "Select",
 			tools: [{ id: "select", label: "Select", shortcut: "Esc" }]
 		},
 		{
@@ -1003,7 +1027,7 @@ export const disciplineToolGroups = {
 	]
 };
 
-const globalToolGroups = [
+const modifyAndViewToolGroups = [
 	{
 		id: "modify",
 		label: "Modify",
@@ -1026,8 +1050,8 @@ const globalToolGroups = [
 	}
 ];
 
-const sidebarToolDefinitions = drawingToolGroups.flatMap(group => group.tools);
-const globalToolDefinitions = globalToolGroups.flatMap(group => group.tools);
+const sidebarToolDefinitions = [...drawingToolGroups].flatMap(group => group.tools);
+const globalToolDefinitions = modifyAndViewToolGroups.flatMap(group => group.tools);
 
 /*
  * THE MATH / ANALYSIS TOOLS ARE SIDEBAR TOOLS TOO.

@@ -50,7 +50,6 @@ import {
   readStaticsValue,
 } from "../../../shared/ui/editors/load-value-popup.js";
 import { openPlacementValueField } from "../../../shared/ui/editors/placement-value-field.js";
-import { creationLabelPrompt } from "../../../shared/ui/editors/creation-label.js";
 import { renderProperties } from "../../../components/layout/panels/feature-panel.js";
 import { renderCurrentDrawing } from "../../../components/layout/workspace/canvas-render.js";
 import { setToolMessage } from "../../../components/layout/toolbar/toolbar-render.js";
@@ -151,10 +150,14 @@ function rebuildPolarVector(object, magnitude) {
  *   previous   the snapshot before the vector existed (its own undo entry)
  *   cameraSignal  the editor's camera subscription
  *
- * Committing the number commits the vector's undo entry and then asks for its
- * name - in the same order a Moment or a Point Load asks. Escape on the
- * magnitude abandons only the value (the vector keeps the length its drag
+ * Committing the number commits the vector's undo entry and finishes it. Escape
+ * on the magnitude abandons only the value (the vector keeps the length its drag
  * chose, not a number the student never gave).
+ *
+ * THERE IS NO NAME QUESTION AFTER IT. Writing a name on the drawing is
+ * independent text, which belongs to Annotate and Math / Analysis (see
+ * `text-tools.js`); the vector's own name is a property of the object and is
+ * set in the Features tab.
  */
 export function promptForVectorMagnitude(
   object,
@@ -226,22 +229,16 @@ export function promptForVectorMagnitude(
       renderCurrentDrawing();
 
       /*
-       * AND THEN ITS NAME - the same creation-label field as every other label,
-       * so the symbol the student names the vector is written where the words
-       * sit, in its own colour, with no second question.
+       * THE VECTOR IS FINISHED BY ITS MAGNITUDE.
+       *
+       * It used to ask for a NAME on the drawing straight after, which is
+       * independent text added to an engineering feature - Annotate's work, not
+       * Dynamics' (see `text-tools.js`). Its magnitude and direction are the
+       * value just typed; a name can be set in the Features tab.
        */
-      creationLabelPrompt(object, {
-        state,
-        cameraSignal,
-        onDone: () => {
-          renderProperties();
-          renderCurrentDrawing();
-
-          if (typeof onDone === "function") {
-            onDone();
-          }
-        },
-      });
+      if (typeof onDone === "function") {
+        onDone();
+      }
     },
 
     onCancel: () => {

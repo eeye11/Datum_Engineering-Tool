@@ -827,7 +827,24 @@ function unitVector(degrees) {
         const peak = peakMagnitude(geometry);
         const value = Math.abs(finite(magnitude));
 
-        if (!(peak > 0) || !(value > 0)) {
+        /*
+         * THE ARROWS ARE DRAWN AT THE HEIGHT THE STUDENT PULLED OUT.
+         *
+         * The intensity scales a varying load's SHAPE, but it cannot decide
+         * whether the arrows exist: a load whose magnitude is not a number yet
+         * (Unknown, or a magnitude the student has not given) has a peak of
+         * zero, and dividing by it drew every arrow at nothing - the load
+         * "went to zero" the moment it was committed.
+         *
+         * So with no usable peak the FULL drawn height is used: that is the
+         * height the placement click established, and it is the only length the
+         * gesture actually stated.
+         */
+        if (!(peak > 0)) {
+            return loadArrowHeight(geometry);
+        }
+
+        if (!(value > 0)) {
             return 0;
         }
 
@@ -2042,6 +2059,7 @@ function unitVector(degrees) {
         readLoadValue,
         reverseForceDirection,
         reverseLoadDirection,
+        drawnLength: drawnLengthOf,
         setForceVector,
         setLoadDirection,
         setLoadInterval,

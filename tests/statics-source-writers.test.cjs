@@ -169,7 +169,13 @@ const force = write(
 
 check("a force is an arrow from its application point", has(force, "(20,20) -- (20,80)"), force);
 check("with an arrow head at the far end", has(force, "-{Latex}"), force);
-check("and its magnitude, as its value annotation", has(force, "F = 60"), force);
+
+/*
+ * A FORCE WRITES NO VALUE TEXT. Its arrow is the statement and its magnitude is
+ * stated in the Features tab, so the source carries the geometry and nothing
+ * that claims a number.
+ */
+check("and no magnitude text", !has(force, "F = 60"), force);
 
 /*
  * THE TOOL'S NAME IS NOT A LABEL. `Point Force 1` is the feature's name in the
@@ -190,7 +196,7 @@ const labelledForce = write(
 );
 
 check("the drawn arrow is written at its drawn length", has(labelledForce, "(0,0) -- (30,0)"), labelledForce);
-check("and the value is only its label", has(labelledForce, "F = 500"), labelledForce);
+check("and no value is written over it", !has(labelledForce, "F = 500"), labelledForce);
 
 const legacyForce = write(objectOf("force", { start: { x: 0, y: 0 }, magnitude: 60, angle: 0 }));
 
@@ -235,7 +241,7 @@ const load = write(
 check("a load writes its loaded span", has(load, "(0,0) -- (100,0)"), load);
 check("a row of arrows standing off the body", count(load, /-{Latex}/g) >= 4, load);
 check("its envelope", has(load, "fill=daetumC193335") && has(load, "-- cycle"), load);
-check("its intensity", has(load, "5\\ kN/m"), load);
+check("and no intensity text", !has(load, "5\\ kN/m"), load);
 check(
   "and no symbol the student never typed",
   !/\{\s*w\s*=\s*\d/.test(load),
@@ -263,7 +269,7 @@ check(
   count(respaced, /-{Latex}/g) < count(load, /-{Latex}/g),
   `${count(respaced, /-{Latex}/g)} vs ${count(load, /-{Latex}/g)}`,
 );
-check("and the intensity it states is unchanged", has(respaced, "5\\ kN/m"), respaced);
+check("and still no intensity text", !has(respaced, "5\\ kN/m"), respaced);
 
 /* ========================================== Varying Distributed Load */
 
@@ -293,7 +299,7 @@ check(
   varying,
 );
 check("and its taper is a real envelope", has(varying, "-- cycle"), varying);
-check("with both end intensities stated", has(varying, "{$0\\ kN/m$}") && has(varying, "{$8\\ kN/m$}"), varying);
+check("with no end intensities written", !has(varying, "{$0\\ kN/m$}") && !has(varying, "{$8\\ kN/m$}"), varying);
 
 const trapezoid = write(
   objectOf("varying-load", {
@@ -331,9 +337,20 @@ console.log("------");
 const moment = write(objectOf("moment", { position: { x: 40, y: 40 }, magnitude: 10, direction: "CCW", unit: "N\\cdot m" }));
 
 check("a moment is a curved arrow", has(moment, "arc[start angle=") && has(moment, "radius="), moment);
-check("at its application point", has(moment, "(40,40) circle[radius=0.6]"), moment);
-check("its magnitude", has(moment, "M = 10"), moment);
+
+/*
+ * AND IT IS ONLY THE CURVED ARROW.
+ *
+ * A moment used to write a centre dot and an `M = ...` line as well. Neither is
+ * written now: the arc encircles the point it turns about, and its value is a
+ * property of the feature rather than text on the sheet.
+ */
+check("with no centre dot", !has(moment, "circle[radius="), moment);
+check("and no value text", !has(moment, "M = 10"), moment);
 check("and not its internal name as text", !has(moment, "{Applied Moment 1}"), moment);
+
+/* A DEFAULT-SIZED moment is drawn at the shared default, not a private one. */
+check("at the shared default radius", has(moment, "radius=16"), moment);
 
 const clockwise = write(objectOf("moment", { position: { x: 0, y: 0 }, magnitude: 10, direction: "CW" }));
 
@@ -404,12 +421,12 @@ console.log("\nConnections");
 console.log("-----------");
 
 const pinJoint = write(objectOf("pin-connection", { start: { x: 10, y: 10 }, end: { x: 40, y: 10 } }));
-const fixedJoint = write(objectOf("fixed-connection", { start: { x: 10, y: 10 }, end: { x: 40, y: 10 } }));
-const sliderJoint = write(objectOf("slider-connection", { start: { x: 10, y: 10 }, end: { x: 40, y: 10 } }));
+const fixedJoint = write(objectOf("fixed-connection", { start: { x: 10, y: 10 }, end: { x: 10, y: 10 } }));
+const sliderJoint = write(objectOf("slider-connection", { start: { x: 10, y: 10 }, end: { x: 10, y: 10 } }));
 
-check("a pin connection is a joint circle at its anchor", has(pinJoint, "(10,10) circle[radius=2]"), pinJoint);
-check("a fixed connection is a rigid block", has(fixedJoint, "-- cycle") && has(fixedJoint, "(6,6)") && has(fixedJoint, "(14,14)"), fixedJoint);
-check("a slider connection has its slot and its block", count(sliderJoint, /--/g) >= 6, sliderJoint);
+check("a pin connection is a joint circle at its anchor", has(pinJoint, "(10,10) circle[radius=4]"), pinJoint);
+check("a fixed connection is a rigid block", has(fixedJoint, "-- cycle") && has(fixedJoint, "(2,2)") && has(fixedJoint, "(18,18)"), fixedJoint);
+check("a slider connection has its rail and its block", count(sliderJoint, /--/g) >= 4 && has(sliderJoint, "cycle"), sliderJoint);
 check("the three are distinct", new Set([pinJoint, fixedJoint, sliderJoint]).size === 3);
 check("and none carries an automatic label", ![pinJoint, fixedJoint, sliderJoint].some((text) => has(text, "\\node")));
 
@@ -674,7 +691,7 @@ const forcesOnly = statics.generateStaticsTikz([
 
 check("a deleted object's source is gone", !has(forcesOnly, "beam-a"), forcesOnly);
 check("and the surviving object is untouched", has(withTwo, "force-b") && has(forcesOnly, "force-b"));
-check("including its text node", has(forcesOnly, "F = 20"), forcesOnly);
+check("including no text node", !has(forcesOnly, "F = 20"), forcesOnly);
 
 /* ================================================ Standalone export */
 

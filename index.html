@@ -378,6 +378,7 @@
                     type="search"
                     id="drawingCommandSearch"
                     data-command-search
+                    data-help-target="command-search"
                     placeholder="Search commands&#8230;"
                     aria-label="Search commands"
                     autocomplete="off"
@@ -401,10 +402,10 @@
                     pressed feedback, and never stay highlighted after a
                     click.
                     -->
-                    <button class="drawing-toolbar-icon-button" id="drawingUndo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">
+                    <button class="drawing-toolbar-icon-button" id="drawingUndo" type="button" data-help-target="undo" title="Undo (Ctrl+Z)" aria-label="Undo">
                     <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M7 6L3 10l4 4"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M4 10h7a4 4 0 0 1 4 4v1"/></svg>
                     </button>
-                    <button class="drawing-toolbar-icon-button" id="drawingRedo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo">
+                    <button class="drawing-toolbar-icon-button" id="drawingRedo" type="button" data-help-target="redo" title="Redo (Ctrl+Y)" aria-label="Redo">
                     <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M13 6l4 4-4 4"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M16 10H9a4 4 0 0 0-4 4v1"/></svg>
                     </button>
 
@@ -459,7 +460,7 @@
                     one place it is genuinely the value.
                     -->
                     <div class="drawing-strip-field drawing-strip-icon-control">
-                    <select id="drawingThickness" class="drawing-strip-icon-select" title="Line thickness" aria-label="Line thickness">
+                    <select id="drawingThickness" class="drawing-strip-icon-select" data-help-target="thickness" title="Line thickness" aria-label="Line thickness">
                     <option value="0.25">0.25 mm</option>
                     <option value="0.5" selected>0.50 mm</option>
                     <option value="0.75">0.75 mm</option>
@@ -472,7 +473,7 @@
 
                     <div class="drawing-strip-field drawing-strip-icon-control">
                     <label class="drawing-strip-colour" title="Drawing colour">
-                    <input id="drawingColor" type="color" value="#193335" aria-label="Drawing colour" title="Drawing colour">
+                    <input id="drawingColor" type="color" value="#193335" data-help-target="colour" aria-label="Drawing colour" title="Drawing colour">
                     <span class="drawing-strip-icon" aria-hidden="true">
                     <svg viewBox="0 0 20 20" width="18" height="18"><path class="drawing-strip-icon-fill" stroke="none" d="M10 5.4c1.6 2.2 3.4 4 3.4 5.8a3.4 3.4 0 0 1-6.8 0c0-1.8 1.8-3.6 3.4-5.8z"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M10 5.4c1.6 2.2 3.4 4 3.4 5.8a3.4 3.4 0 0 1-6.8 0c0-1.8 1.8-3.6 3.4-5.8z"/></svg>
                     </span>
@@ -480,7 +481,7 @@
                     </div>
 
                     <div class="drawing-strip-field drawing-strip-icon-control">
-                    <select id="drawingLineType" class="drawing-strip-icon-select" title="Line type" aria-label="Line type">
+                    <select id="drawingLineType" class="drawing-strip-icon-select" data-help-target="line-type" title="Line type" aria-label="Line type">
                     <option value="solid">Solid</option>
                     <option value="dashed">Dashed</option>
                     <option value="center">Center</option>
@@ -601,23 +602,23 @@
                     independent switches, so "magnitudes without dimensions"
                     is a state the row can express.
                     -->
-                    <button class="drawing-status-toggle active" id="drawingGridToggle" type="button" data-toggle-name="Grid" aria-pressed="true" title="Grid: on" aria-label="Grid">
+                    <button class="drawing-status-toggle active" id="drawingGridToggle" type="button" data-toggle-name="Grid" data-help-target="grid-toggle" aria-pressed="true" title="Grid: on" aria-label="Grid">
                     <!-- GRID: a ruled sheet - the grid the drawing sits on. -->
                     <svg class="drawing-toolbar-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect fill="none" stroke="currentColor" stroke-width="1.5" x="3.5" y="3.5" width="13" height="13" rx="1"/><path fill="none" stroke="currentColor" stroke-width="1.5" d="M3.5 8h13M3.5 12h13M8 3.5v13M12 3.5v13"/></svg>
                     </button>
-                    <button class="drawing-status-toggle active" id="drawingSnapToggle" type="button" data-toggle-name="Snap" aria-pressed="true" title="Snap: on" aria-label="Snap">
+                    <button class="drawing-status-toggle active" id="drawingSnapToggle" type="button" data-toggle-name="Snap" data-help-target="snap-toggle" aria-pressed="true" title="Snap: on" aria-label="Snap">
                     <!--
                     SNAP: a cursor tip aligned with a target point.
                     -->
                     <svg class="drawing-toolbar-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2 6V2h4M10 2h4v4M2 10v4h4"/><circle fill="currentColor" cx="8" cy="8" r="1.5"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M8 8l3.5 9 1.5-4 4-1.5z"/></svg>
                     </button>
-                    <button class="drawing-status-toggle active" id="drawingDimensionsToggle" type="button" data-toggle-name="Dimensions" aria-pressed="true" title="Dimensions: on" aria-label="Dimensions">
+                    <button class="drawing-status-toggle active" id="drawingDimensionsToggle" type="button" data-toggle-name="Dimensions" data-help-target="dimensions-toggle" aria-pressed="true" title="Dimensions: on" aria-label="Dimensions">
                     <!--
                     DIMENSIONS: a ruler with measurement tick marks.
                     -->
                     <svg class="drawing-toolbar-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2" y="6" width="16" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" d="M5 6v4M7.5 6v2.5M10 6v4M12.5 6v2.5M15 6v4"/></svg>
                     </button>
-                    <button class="drawing-status-toggle active" id="drawingMagnitudesToggle" type="button" data-toggle-name="Magnitudes" aria-pressed="true" title="Magnitudes: on" aria-label="Magnitudes">
+                    <button class="drawing-status-toggle active" id="drawingMagnitudesToggle" type="button" data-toggle-name="Magnitudes" data-help-target="magnitudes-toggle" aria-pressed="true" title="Magnitudes: on" aria-label="Magnitudes">
                     <!--
                     MAGNITUDES: A FORCE ARROW WITH ITS VALUE.
 
@@ -638,7 +639,7 @@
                     plain action button, styled like the zoom controls
                     beside it, so it does not read as a fifth switch.
                     -->
-                    <button class="drawing-action-button" id="drawingFitView" type="button" title="Fit drawing to view" aria-label="Fit drawing to view">
+                    <button class="drawing-action-button" id="drawingFitView" type="button" data-help-target="fit-view" title="Fit drawing to view" aria-label="Fit drawing to view">
                     <svg class="drawing-toolbar-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M7 3H3v4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><rect x="6.5" y="6.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
                     </button>
 
@@ -736,9 +737,9 @@
                         <span class="drawing-panel-toggle-text">HIDE</span>
                     </button>
 
-                    <aside class="drawing-tool-panel" id="drawingToolPanel" aria-label="Tools">
-                        <h2 class="drawing-panel-heading" id="drawingToolHeading">GEOMETRY TOOLS</h2>
-                        <div class="drawing-tool-list" id="drawingToolList"></div>
+                    <aside class="drawing-tool-panel" id="drawingToolPanel" aria-label="Tools" data-help-target="tools-panel" data-tool-category="GEOMETRY">
+                        <h2 class="drawing-panel-heading" id="drawingToolHeading" data-help-target="tools-heading">GEOMETRY TOOLS</h2>
+                        <div class="drawing-tool-list" id="drawingToolList" data-help-target="tool-list"></div>
                     </aside>
 
                     <!--
@@ -839,15 +840,15 @@
                         title="Drag to resize the Features panel"
                     ></div>
 
-                    <aside class="drawing-inspector" id="drawingFeaturesPanel" aria-label="Drawing inspector">
+                    <aside class="drawing-inspector" id="drawingFeaturesPanel" aria-label="Drawing inspector" data-help-target="inspector">
                         <div class="drawing-panel-tabs" role="tablist" aria-label="Drawing panel">
-                            <button class="drawing-panel-tab" id="drawingPanelTabObjects" type="button" role="tab" data-panel-tab="objects" aria-selected="true" aria-controls="drawingPanelObjects">Objects</button>
-                            <button class="drawing-panel-tab" id="drawingPanelTabFeatures" type="button" role="tab" data-panel-tab="features" aria-selected="false" aria-controls="drawingPanelFeatures">Features</button>
-                            <button class="drawing-panel-tab" id="drawingPanelTabSource" type="button" role="tab" data-panel-tab="source" aria-selected="false" aria-controls="drawingPanelSource">Source</button>
+                            <button class="drawing-panel-tab" id="drawingPanelTabObjects" type="button" role="tab" data-panel-tab="objects" data-help-target="tab-objects" aria-selected="true" aria-controls="drawingPanelObjects">Objects</button>
+                            <button class="drawing-panel-tab" id="drawingPanelTabFeatures" type="button" role="tab" data-panel-tab="features" data-help-target="tab-features" aria-selected="false" aria-controls="drawingPanelFeatures">Features</button>
+                            <button class="drawing-panel-tab" id="drawingPanelTabSource" type="button" role="tab" data-panel-tab="source" data-help-target="tab-source" aria-selected="false" aria-controls="drawingPanelSource">Source</button>
                         </div>
 
                         <!-- Objects: the list of everything drawn on the active sheet. -->
-                        <section class="drawing-panel-pane" id="drawingPanelObjects" role="tabpanel" aria-labelledby="drawingPanelTabObjects" data-panel-pane="objects">
+                        <section class="drawing-panel-pane" id="drawingPanelObjects" role="tabpanel" aria-labelledby="drawingPanelTabObjects" data-panel-pane="objects" data-help-target="pane-objects">
                             <div class="drawing-inspector-message" id="drawingObjects">No objects on this sheet yet.</div>
                         </section>
 
@@ -857,12 +858,12 @@
                             selection is empty, which is why the host starts
                             blank rather than holding an instruction.
                         -->
-                        <section class="drawing-panel-pane drawing-panel-pane-features" id="drawingPanelFeatures" role="tabpanel" aria-labelledby="drawingPanelTabFeatures" data-panel-pane="features" hidden>
+                        <section class="drawing-panel-pane drawing-panel-pane-features" id="drawingPanelFeatures" role="tabpanel" aria-labelledby="drawingPanelTabFeatures" data-panel-pane="features" data-help-target="pane-features" hidden>
                             <div class="drawing-features-body" id="drawingFeatures"></div>
                         </section>
 
                         <!-- Source: the drawing's own LaTeX/TikZ. -->
-                        <section class="drawing-panel-pane drawing-panel-pane-source" id="drawingPanelSource" role="tabpanel" aria-labelledby="drawingPanelTabSource" data-panel-pane="source" hidden>
+                        <section class="drawing-panel-pane drawing-panel-pane-source" id="drawingPanelSource" role="tabpanel" aria-labelledby="drawingPanelTabSource" data-panel-pane="source" data-help-target="pane-source" hidden>
                             <!--
                                 THREE REGIONS, NEVER OVERLAPPING.
 
@@ -887,6 +888,7 @@
                         class="drawing-panel-toggle"
                         id="drawingFeaturesPanelToggle"
                         type="button"
+                        data-help-target="inspector-fold"
                         aria-expanded="true"
                         aria-controls="drawingFeaturesPanel"
                         title="Hide features"
@@ -902,12 +904,12 @@
                     <div class="drawing-status-meta">
                         <span>Ready</span>
                         <span id="drawingCoordinates">X: 0.0 Y: 0.0 mm</span>
-                        <span id="drawingToolMessage">Ready</span>
+                        <span id="drawingToolMessage" data-help-target="status-message">Ready</span>
                     </div>
                     <div class="drawing-zoom-controls" aria-label="Zoom controls">
-                        <button id="drawingZoomOut" type="button" aria-label="Zoom out">-</button>
-                        <input id="drawingZoomValue" type="text" inputmode="decimal" aria-label="Zoom percentage" autocomplete="off" spellcheck="false" value="100%">
-                        <button id="drawingZoomIn" type="button" aria-label="Zoom in">+</button>
+                        <button id="drawingZoomOut" type="button" data-help-target="zoom-out" aria-label="Zoom out">-</button>
+                        <input id="drawingZoomValue" type="text" inputmode="decimal" data-help-target="zoom-value" aria-label="Zoom percentage" autocomplete="off" spellcheck="false" value="100%">
+                        <button id="drawingZoomIn" type="button" data-help-target="zoom-in" aria-label="Zoom in">+</button>
                     </div>
                 </footer>
             </div>

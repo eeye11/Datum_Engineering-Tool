@@ -37,12 +37,37 @@ export const TRUSS_DEPTH = 12;
 export const PARTICLES_RADIUS = 1;
 
 /*
+ * A Point's marker radius, in MODEL units, by the size the Features panel
+ * stores.
+ *
+ * The canvas (`entities/draw-geometry.js`) and the source writer
+ * (`source-writers/geometry.js`) both draw a Point's marker, and they used to
+ * read two different numbers - the panel's `markerSize` name on one side and a
+ * private `pointSize` default on the other - so a point was one size on the
+ * sheet and another in its own generated code. This is the one table.
+ */
+export const POINT_MARKER_SIZES = Object.freeze({
+    small: 1.2,
+    medium: 2,
+    large: 3
+});
+
+/*
  * A moment's arc, when the object stores no radius of its own.
  *
  * The canvas's rotational-arrow default (`enggDrawingRotationalArrow`), which the
  * Statics writer draws with; the bounds must not use a different arc.
+ *
+ * RAISED FROM 7, THEN 12, TO 16. A moment is read as a curved arrow around
+ * the point it acts at, and at 7 it was a tight little loop that competed with
+ * the member it sat on - hard to tell from a stray mark beside a beam. 16 is
+ * the size at which the curve, the gap it leaves and the head at its end all
+ * read clearly as one rotational symbol while still sitting well inside a
+ * member's own depth. It is the SHARED default, so the sheet, the generated
+ * source and the fit bounds all move together, and a moment that already has
+ * an `arcRadius` of its own keeps exactly that size.
  */
-export const MOMENT_DEFAULT_RADIUS = 7;
+export const MOMENT_DEFAULT_RADIUS = 16;
 
 /*
  * A support's triangle half-extent, and the ground line it stands on.

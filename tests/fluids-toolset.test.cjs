@@ -68,7 +68,7 @@ const directToolsIn = (group) =>
 
 console.log("\n  four sections, in the order Statics uses\n");
 
-const expectedCategories = ["Selection", "Create", "Analysis", "Reference"];
+const expectedCategories = ["Select", "Create", "Analysis", "Reference"];
 
 check(
   "the Fluids toolset declares four sections",
@@ -88,11 +88,33 @@ check(
   const toolsJs = require("fs").readFileSync(modulePath("tools.js"), "utf8");
   const staticsBlock = toolsJs.slice(
     toolsJs.indexOf("STATICS: ["),
-    toolsJs.indexOf("const globalToolGroups"),
+    toolsJs.indexOf("const modifyAndViewToolGroups"),
   );
-  const staticsSections = [...staticsBlock.matchAll(/label: "(Selection|Create|Analysis|Reference)"/g)].map(
-    (match) => match[1],
-  );
+  /*
+   * ONLY THE SECTION HEADINGS, NOT THE "Select" TOOL ENTRY.
+   *
+   * Statics' Select section contains a tool whose label is also "Select", so a
+   * bare label match counted that row as a fifth section. A section is a group
+   * with an `id` and a `label`, which is what the pattern asks for.
+   */
+  /*
+   * THE STATICS HEADINGS, IN DECLARATION ORDER.
+   *
+   * Statics declares each section as `{ id: "statics-…", label: "…", tools: [`
+   * with comment blocks between them, so the pairs are collected directly from
+   * that shape rather than from a regex anchored on the newline after the id.
+   */
+  /*
+   * THE STATICS HEADINGS, IN DECLARATION ORDER.
+   *
+   * The pairs are collected from the shape every section is declared in - an
+   * `id`, then its `label`, then its `tools:` - and each label is taken only
+   * when it sits immediately before `tools:`, which is what distinguishes a
+   * SECTION heading from a tool whose label happens to be a word like "Select".
+   */
+  const staticsSections = [
+    ...staticsBlock.matchAll(/label: "([^"]+)",?\s*\r?\n\s*(?:\/\*[\s\S]*?\*\/\s*)?tools:/g),
+  ].map((match) => match[1]);
 
   check(
     "Fluids and Statics name their sections identically",
@@ -103,7 +125,7 @@ check(
 
 check(
   "Select is the FIRST section",
-  groups[0].label === "Selection" &&
+  groups[0].label === "Select" &&
     groups[0].tools.some((tool) => tool.id === "select"),
   "selection always comes first, exactly as it does in Statics",
 );
@@ -115,7 +137,7 @@ check(
 console.log("\n  every tool is in the section and group the requirement names\n");
 
 const expectedTools = {
-  Selection: ["select"],
+  Select: ["select"],
   Create: [
     "pipe-duct",
     "elbow",

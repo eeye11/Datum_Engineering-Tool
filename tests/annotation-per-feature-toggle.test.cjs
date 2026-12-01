@@ -73,16 +73,28 @@ for (const name of [
 
 const model = global.window.enggAnnotationModel;
 
-const force = (extra = {}, id = "force-1") => ({
+/*
+ * A RESULTANT with a magnitude label, and the same per-feature switches.
+ *
+ * This fixture used to be a Point Force. A force's derived `F = ...` box was
+ * removed - its arrow IS the statement, and its value lives in the Features tab
+ * - so a force no longer has a box to toggle. A RESULTANT still carries its
+ * value on the sheet, and it reads the same `annotationDisplay` rule, so it is
+ * what these checks are about: the per-feature switch and the sheet-wide one,
+ * and which of them wins.
+ */
+const force = (extra = {}, id = "resultant-1") => ({
   id,
-  type: "force",
-  name: `Point Force ${id}`,
+  type: "resultant",
+  name: `Resultant ${id}`,
+  parentId: "force-1",
   geometry: {
     start: { x: 100, y: 100 },
     end: { x: 160, y: 100 },
     magnitude: 100,
     angle: 0,
   },
+  engineering: { discipline: "statics", sourceFeatureIds: ["force-1"] },
   style: { stroke: "#000000", lineWidth: 1 },
   ...extra,
 });

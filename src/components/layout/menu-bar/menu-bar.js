@@ -104,6 +104,13 @@ function buildDropdown(menu, onRun) {
     button.className = "datum-menu-item";
     button.setAttribute("role", "menuitem");
     button.dataset.menuItem = item.id;
+    /*
+     * THE STABLE HANDLE THE USER GUIDE HIGHLIGHTS. A menu command is the real
+     * control a step may ask for (Help → User Guide, Edit → Delete, ...), and
+     * `data-help-target` is the identifier that survives a relabelling - the
+     * guide never has to match the words on the row.
+     */
+    button.setAttribute("data-help-target", `menu-${item.id}`);
 
     if (hasSubmenu) {
         /*
@@ -415,6 +422,7 @@ export function installMenuBar(host, menus) {
     label.className = "datum-menu-label";
     label.textContent = menu.label;
     label.dataset.menuId = menu.id;
+    label.setAttribute("data-help-target", `menu-label-${menu.id}`);
 
     /*
      * NO DROPDOWN CARET.

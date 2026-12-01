@@ -53,7 +53,7 @@ check(
 
     return (
       labels.join(" | ") ===
-      "Selection | Dimensions | Text | Callouts | Tables"
+      "Select | Dimensions | Text | Callouts | Tables"
     );
   })(),
   "Annotate is organised by WHAT AN ANNOTATION DOES, in a fixed order",
@@ -61,8 +61,8 @@ check(
 
 check(
   "Select is the FIRST category",
-  /label:\s*"Selection"/.test(groups) &&
-    groups.indexOf('"Selection"') < groups.indexOf('"Dimensions"'),
+  /label:\s*"Select"/.test(groups) &&
+    groups.indexOf('"Select"') < groups.indexOf('"Dimensions"'),
   "selection always comes first",
 );
 

@@ -169,22 +169,28 @@ console.log("\n  the drawing's label follows the feature's unit\n");
 
   const after = textsFor();
 
+  /*
+   * A POINT LOAD PRINTS NO MAGNITUDE BOX ON THE SHEET (see
+   * `NATURAL_MAGNITUDE_KIND`), so what is checked here is the MOMENT's label,
+   * through the same accessor. The force's unit still rounds-trips on the
+   * feature - that is asserted above and in the Features tab.
+   */
   check(
-    "the force's label states the force's unit",
-    after.includes("kN"),
+    "the moment's label states the moment's unit",
+    after.includes("kN\u00b7m"),
     after,
   );
 
   check(
-    "and the moment's label states the moment's unit",
-    after.includes("kN\u00b7m") || after.includes("kN\u00b7m"),
-    after,
-  );
-
-  check(
-    "the two labels changed, so the unit really is read from the feature",
+    "and the label changed, so the unit really is read from the feature",
     before !== after,
     `before "${before}" / after "${after}"`,
+  );
+
+  check(
+    "while a Point Load prints no derived value box at all",
+    annotations.derivedAnnotations(force, drawingState).length === 0,
+    JSON.stringify(annotations.derivedAnnotations(force, drawingState)),
   );
 }
 

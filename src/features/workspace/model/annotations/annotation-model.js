@@ -723,10 +723,60 @@ function isVisible(annotation, state) {
  * from a value that can be cleared.
  */
 const NATURAL_MAGNITUDE_KIND = {
-  force: "force-value",
+  /*
+   * A POINT LOAD PRINTS NO MAGNITUDE.
+   *
+   * Its value is stated in the Features tab and in the source, and the arrow
+   * itself is the statement: the two clicks drew its direction and length, and a
+   * derived `F = 100 N` box laid over an arrow nobody typed a number for was
+   * text the student never asked for. So there is no natural magnitude kind for
+   * a force, and no box is derived for it.
+   *
+   * THE KINDS THEMSELVES REMAIN. `force-value` and `force-components` are still
+   * annotate kinds, still rendered, resolved, moved, saved and loaded - a
+   * drawing that already has one keeps it, and a student can still place one
+   * deliberately with the Annotate Label tool.
+   */
   resultant: "resultant-value",
-  moment: "moment-value",
-  load: "load-value",
+
+  /*
+   * A MOMENT PRINTS NO VALUE EITHER.
+   *
+   * A moment is a curved arrow about the point it is applied at, and that
+   * arrow IS the statement: which way it turns is drawn, and how big it is is
+   * a quantity the student states in the Features tab. A derived `M = ...`
+   * box beside the arc put a number on the sheet that nobody asked for, and it
+   * crowded the very symbol it described - so no box is derived for one.
+   *
+   * `moment-value` REMAINS an annotate kind, still rendered, resolved, moved,
+   * saved and loaded: a drawing that already has one keeps it, and a student
+   * can still place one deliberately with the Annotate Label tool.
+   */
+
+  /*
+   * A DISTRIBUTED LOAD PRINTS NO INTENSITY EITHER.
+   *
+   * The same rule as a Point Load: the row of arrows is drawn by the student's
+   * clicks, and the intensity is a property of the load - it is stated in the
+   * Features tab. A box reading `0.0 kN/m` beside arrows whose length nobody
+   * typed was both text the student never asked for AND a number they never
+   * gave. `load-value` remains an annotate kind for a drawing that already has
+   * one, or one the student places deliberately.
+   *
+   * SO NO KIND IS NAMED FOR A LOAD. The note above describes the intended
+   * behaviour, but the load was not actually absent from this table - and a
+   * load tool that commits `intensity: 0` because no number was typed was
+   * therefore printing `0.0 kN/m` on the sheet anyway. Naming nothing here is
+   * what makes the note true.
+   *
+   * THE VARYING LOAD'S PROFILE IS THE EXCEPTION, AND IT IS A DELIBERATE ONE.
+   * Its boxes label the DEFINED POINTS of a taper the student drew - the values
+   * on which a statics solution is written - and a reader cannot recover them
+   * from the arrows alone. Its annotations come from the points themselves (see
+   * `profilePointsOf` below), so the kind is named here so that a profile load
+   * keeps them.
+   */
+  "varying-load": "load-profile-value",
   "force-components": "force-components"
 };
 
@@ -825,26 +875,32 @@ function derivedAnnotations(object, state) {
    * to be two. Two points give two labels, three give three, and N give
    * N, because the count IS the number of defined points.
    *
-   * WHICH LOAD IS A VARYING ONE. A uniform Distributed Load and a
-   * two-point Varying Load are both a `load` object with a point list,
-   * and they genuinely must be told apart: the uniform load states one
-   * average intensity, while the varying load must state one value per
-   * point even when it happens to have just two. The tool that created
-   * the load is what decides, recorded on the feature when it was made;
-   * a profile carrying more than the two points a uniform load ever has
-   * is varying as well, so an older file or a hand-built one still
-   * reads correctly.
+   * NO LONGER WANTED: the points are placed by clicking, and the value each
+   * one carries is a property of the load (the Features tab states it). A
+   * number printed beside every point while the student is still clicking them
+   * out was text nobody asked for - and it followed the cursor, so it read as
+   * "the numbers are not tracking my clicks". The profile renders from its
+   * arrows and nothing else. `load-profile-value` remains an annotate kind, so
+   * a drawing that already has one keeps it.
    */
   if (object.type === "load" || object.type === "varying-load") {
-    const points = profilePointsOf(object);
+    void profilePointsOf;
 
-    if (isVaryingLoad(object) || points.length > 2) {
-      return points
-        .map((point) =>
-          derivedProfileAnnotation(object, point, state)
-        )
-        .filter(Boolean);
-    }
+    return [];
+  }
+
+  /*
+   * A VARYING LOAD KEEPS ITS PER-POINT VALUES.
+   *
+   * The two kinds above deliberately print nothing; a profile load is the one
+   * exception (see `NATURAL_MAGNITUDE_KIND`). One box per DEFINED POINT, read from
+   * the points themselves, so the count can never disagree with what the student
+   * placed.
+   */
+  if (naturalMagnitudeKind(object) === "load-profile-value") {
+    return profilePointsOf(object)
+      .map((point) => derivedProfileAnnotation(object, point, state))
+      .filter(Boolean);
   }
 
   /*

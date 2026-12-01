@@ -186,6 +186,7 @@ export function renderToolButton(tool) {
             class="drawing-tool${active ? " active" : ""}"
             type="button"
             data-tool-id="${tool.id}"
+            data-help-target="tool-${tool.id}"
             ${tool.disabled ? 'disabled aria-disabled="true"' : ""}
             title="${tool.id === "force-components" ? "Force Components: draw an arrow with Loads > Point Load first, then click that arrow to show X and Y components" : tool.label}${shortcut}"
             aria-label="${tool.label}${shortcut}"
@@ -257,14 +258,17 @@ export function openPolygonSidesPrompt(
         "dialog"
     );
 
+    /* The Users Guide points at this box as the step that finishes a polygon. */
+    prompt.setAttribute("data-help-target", "polygon-sides-prompt");
+
     prompt.innerHTML = `
         <label class="drawing-polygon-prompt-label" for="polygonSidesInput">
             Number of Sides
         </label>
         <div class="drawing-polygon-prompt-row">
-            <input id="polygonSidesInput" type="number"
+            <input id="polygonSidesInput" type="number" data-help-target="polygon-sides-input"
                 min="3" step="1" value="${polygonSideCount(interaction)}">
-            <button type="button" data-polygon-confirm>OK</button>
+            <button type="button" data-polygon-confirm data-help-target="polygon-sides-confirm">OK</button>
         </div>
     `;
 

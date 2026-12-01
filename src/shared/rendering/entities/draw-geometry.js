@@ -8,6 +8,12 @@
  */
 import { appendCoordinateSystem } from "../symbol-render.js";
 import { activeZoom, applyStyle, arcPathData, createSvgElement, paintColour, textNode } from "../svg-primitives.js";
+import { POINT_MARKER_SIZES } from "../latex/symbol-sizes.js";
+
+/* The radius of a Point's marker, from the size name the Features panel stores. */
+function pointMarkerSize(style) {
+    return POINT_MARKER_SIZES[style?.markerSize] || POINT_MARKER_SIZES.medium;
+}
 import {
     AUXILIARY_FONT_PX,
     CANVAS_BASELINE,
@@ -38,13 +44,18 @@ import { boundaryStressDrawing } from "../../geometry/boundary-stress.js";
                  * pixels across on a drawing magnified four times - while the
                  * compiled picture drew it at its world radius, and the two
                  * disagreed by exactly the zoom.
+                 *
+                 * THE SIZE COMES FROM THE SHARED TABLE. The Features panel
+                 * offers Small / Medium / Large (`markerSize`) and the source
+                 * writer draws those at `POINT_MARKER_SIZES`; the canvas used a
+                 * different number (`pointSize`, default 4) that the panel never
+                 * sets, so a point was one radius on the sheet and another in its
+                 * own source. One table, read by both.
                  */
                 const zoom = Number(activeZoom) > 0 ? Number(activeZoom) : 1;
 
                 const pointRadius =
-                    (Number.isFinite(style.pointSize) && style.pointSize > 0
-                        ? style.pointSize
-                        : 4) * zoom;
+                    pointMarkerSize(style) * zoom;
                 const marker = createSvgElement("circle", {
                     cx: screen.x,
                     cy: screen.y,

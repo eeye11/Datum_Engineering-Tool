@@ -4,8 +4,6 @@
 
 import enggDrawingState from "../../../shared/model/drawing-state.js";
 import enggLoadProfile from "../model/analysis/load-profile.js";
-import { openPlacementValueField } from "../../../shared/ui/editors/placement-value-field.js";
-import { readStaticsValue } from "../../../shared/ui/editors/load-value-popup.js";
 import { cameraSignal, renderCurrentDrawing } from "../../../components/layout/workspace/canvas-render.js";
 import { drawingState } from "../editor-state.js";
 import { renderProperties } from "../../../components/layout/panels/feature-panel.js";
@@ -49,6 +47,17 @@ import { setToolMessage } from "../../../components/layout/toolbar/toolbar-rende
  * body" and so begin a span selection instead.
  */
 const DISTRIBUTED_LOAD_BODY_PICK_TOLERANCE_PX = 8;
+
+/*
+ * How close two fractions along the span must be to be the same STATION.
+ *
+ * A profile point is placed at a fraction of the span, and a second click at
+ * the same place EDITS that point rather than adding a duplicate arrow. The
+ * tolerance is a fraction of the span rather than a distance, so it means the
+ * same thing on a short member and a long one - and it is deliberately tight:
+ * two arrows a millimetre apart are two arrows the student asked for.
+ */
+const LOAD_STATION_MATCH = 1e-6;
 
 /*
  * The ends of a body, in the order a load runs along them.
@@ -1077,16 +1086,47 @@ export function distributedLoadDraft(
     };
 
     /*
-     * The live point follows the cursor along the body, so the
-     * student sees the shape of the load growing as they move
-     * before committing to it.
+     * ========================================================
+     * WHICH STATION A CLICK IS ABOUT
+     * ========================================================
+     *
+     * The span was fixed when the load was first placed, so a profile click
+     * no longer chooses it. What the click says is which STATION along that
+     * span the next arrow stands at, and how tall that arrow is - and both
+     * are read from the pointer's own position.
+     *
+     * The resolved construction point can have an ALIGNMENT applied (level
+     * with a span end, or with an earlier arrow's tip), and that constraint
+     * is a real decision: a point put level with the previous tip is at the
+     * same STATION. So when an alignment is active the station is read from
+     * it, and otherwise straight from the pointer - never from a body or
+     * endpoint snap, which this phase does not apply (see `pointer.js`).
+     *
+     * `cursor` is the point the click lands at; `stationCursor` is the
+     * pointer's own position after any alignment. When it is omitted the two
+     * are the same point.
+     */
+    const stationPoint =
+        directionCursor ||
+        cursor;
+
+    /*
+     * The live point follows the cursor along the span, so the student sees
+     * the arrow grow before committing to it. It only exists while a cursor
+     * is supplied: a draft built with no cursor - the commit, or a preview
+     * during a frame with no pointer data - must not lose the placed points.
      */
     if (cursor) {
         const t =
-            enggLoadProfile.fractionAlong(
-                { start, end },
-                cursor
-            );
+            cursor !== stationPoint
+                ? enggLoadProfile.fractionAlong(
+                      { start, end },
+                      stationPoint
+                  )
+                : enggLoadProfile.fractionAlong(
+                      { start, end },
+                      cursor
+                  );
 
         const magnitude =
             magnitudeAt(t);
@@ -1094,7 +1134,8 @@ export function distributedLoadDraft(
         const existing =
             points.findIndex(
                 point =>
-                    Math.abs(point.t - t) < 1e-6
+                    Math.abs(point.t - t) <
+                    LOAD_STATION_MATCH
             );
 
         if (existing >= 0) {
@@ -1124,8 +1165,34 @@ export function distributedLoadDraft(
          */
         directionChosen,
 
-        points
+        points,
+
+        /*
+         * THE ARROW HEIGHT THE CURSOR HAS DRAWN, in drawing units - the same
+         * distance the preview shows, and the height the committed profile is
+         * drawn at. It is read here, once, so the picture and the commit cannot
+         * disagree about how tall the load is.
+         */
+        drawnHeight: cursor
+            ? Math.max(0, magnitudeAt(
+                  enggLoadProfile.fractionAlong(
+                      { start, end },
+                      stationPoint
+                  )
+              ))
+            : Number(interaction?.distributedLoadArrowHeight) || 0,
     };
+
+    /*
+     * THE STATION THE NEXT ARROW WILL BE PLACED AT, published so the commit
+     * records exactly the place the preview was drawn at.
+     */
+    draft.station = cursor
+        ? enggLoadProfile.fractionAlong(
+              { start, end },
+              stationPoint
+          )
+        : null;
 
     return draft;
 }
@@ -1307,6 +1374,22 @@ export function distributedLoadDirectionCursor(
 
 /*
  * Commit one point of the load's magnitude profile.
+ *
+ * EACH CLICK AFTER THE SPAN SETS ONE ARROW'S LENGTH, AT THAT STATION.
+ *
+ * The span was chosen when the load was placed, so this click has two
+ * answers to give and no more: WHICH STATION along the span the arrow stands
+ * at, and HOW LONG it is. Both are read from the pointer's own position -
+ * exactly as the preview has been drawing them while the student aimed - and
+ * then written into the profile, where the preview reads them back.
+ *
+ * The former build committed the point as UNKNOWN and stored the height
+ * separately, so the profile was `{ t }` with no magnitude at all: every
+ * click drew an arrow while it was being aimed and then lost it, and the load
+ * finally drawn was a blank one. The height is now the point's magnitude -
+ * the quantity the renderer scales the arrows by - and the LIVE point in the
+ * preview is the same number, so a click commits exactly the arrow it was
+ * showing.
  */
 export function continueDistributedLoadBuild(
     resolution
@@ -1322,9 +1405,9 @@ export function continueDistributedLoadBuild(
         drawingState.interaction;
 
     /*
-     * The STATION comes from the resolved point; the DIRECTION comes from
-     * the raw cursor. See `distributedLoadDirectionCursor` for why the two
-     * are deliberately different.
+     * The STATION comes from the pointer (with any alignment applied); the
+     * DIRECTION comes from the raw cursor. See `distributedLoadDirectionCursor`
+     * for why the two are deliberately different.
      */
     const draft =
         distributedLoadDraft(
@@ -1365,81 +1448,58 @@ export function continueDistributedLoadBuild(
 
     /*
      * ========================================================
-     * THE POINT'S MAGNITUDE IS ASKED FOR, PER POINT, ON THE DRAWING
+     * A PROFILE POINT IS WHERE THE STUDENT CLICKED - NO QUESTION
      * ========================================================
      *
-     * Placing a profile point fixes WHERE it acts; its magnitude is a
-     * physical value, so it is asked for. It is asked for as ONE EMPTY LINE OF
-     * TEXT at the point itself, not as a popup - and the cursor's offset is
-     * NOT offered as a suggestion, because a suggestion is a value the student
-     * never entered. An empty answer is Unknown; a typed number, or a typed
-     * unit after it (`3 kN/m`), is theirs.
+     * The span is the loaded region, and each click on it places a point.
+     * The DISTANCE the cursor is from the span is how long that point's arrow
+     * is - the same two-click rule the Point Load and the uniform Distributed
+     * Load use, and the same arrow height the preview has been showing while
+     * the student aims.
      *
-     * The point is NOT committed until the field is committed. Cancelling
-     * removes it, so a profile never gains a point whose value nobody gave -
-     * which is the state the old flow could reach by clicking quickly.
-     *
-     * THE BOTTOM BAR SAYS WHAT THE OPEN FIELD IS ASKING FOR. The current step
-     * belongs in one place, and while the value is being entered that step is
-     * the entry itself.
+     * It used to ask for a number here, one empty field per point, and the
+     * field was worse than unnecessary: an empty answer was stored as a zero,
+     * the arrows are drawn at `height * value / peak`, and a profile whose
+     * values were all zeroes rendered as nothing at all. So the click now
+     * decides the arrow, and the number - if the student wants one - is typed
+     * on the feature afterwards.
      */
+    /*
+     * AN ARROW WITH NO LENGTH IS NOT AN ARROW. A click ON the member - with
+     * the pointer resting on it - states a height of nothing, and there is no
+     * arrow to place there. Rather than committing a zero, the tool says what
+     * it needs and leaves the state exactly as it was, so the same click
+     * cannot silently blank a point that was already placed.
+     */
+    if (!(draft.drawnHeight > 0)) {
+        setToolMessage(
+            "Move away from the member to give this point its length, then click"
+        );
+
+        return;
+    }
+
     setToolMessage(
-        "Enter the magnitude for this load point"
+        "Click the next point's station and length, then Enter when it is complete"
     );
 
-    openPlacementValueField({
-        object: {
-            type: "point",
-            geometry: { position: point }
-        },
-        value: "",
-        state: drawingState,
-        cameraSignal,
+    commitDistributedLoadPoint({
+        resolution,
+        point,
+        draft,
+        interaction,
 
-        onApply: confirmed => {
-            const answer = readStaticsValue(
-                confirmed.text,
-                loadUnitOfInteraction(interaction)
-            );
+        /*
+         * THE MAGNITUDE IS THE ARROW THE CLICK DREW. It is the perpendicular
+         * distance from the member to the pointer, measured along the load's
+         * own direction - the same reading the preview shows - so the arrow
+         * committed is the arrow on screen. A numerical intensity can still
+         * be typed on the feature afterwards; it never decides the geometry.
+         */
+        magnitude: draft.drawnHeight,
+        unit: loadUnitOfInteraction(interaction),
 
-            /*
-             * A REFUSED ANSWER IS KEPT IN THE FIELD. A profile point is a
-             * number (a symbol is not a length along an axis), so a symbol is
-             * not silently turned into zero - it stays in the field with the
-             * reason, which is what `ok: false` means to the editor.
-             */
-            if (
-                answer.kind !== "number" &&
-                answer.kind !== "unknown"
-            ) {
-                return {
-                    ok: false,
-                    error: "Enter a number for this load point"
-                };
-            }
-
-            commitDistributedLoadPoint({
-                resolution,
-                point,
-                draft,
-                interaction,
-                magnitude:
-                    answer.kind === "number"
-                        ? answer.value
-                        : null,
-                unit: answer.unit || loadUnitOfInteraction(interaction)
-            });
-
-            return undefined;
-        },
-
-        onCancel: () => {
-            setToolMessage(
-                "Point cancelled - click to add another point, Enter to finish"
-            );
-
-            renderCurrentDrawing();
-        }
+        drawnHeight: draft.drawnHeight
     });
 }
 
@@ -1477,16 +1537,25 @@ function commitDistributedLoadPoint({
     draft,
     interaction,
     magnitude,
-    unit
+    unit,
+    drawnHeight = null
 }) {
+    /*
+     * THE STATION IS THE ONE THE PREVIEW DREW. The draft already resolved it
+     * (an alignment applied, the pointer's own position otherwise), so it is
+     * read from there rather than recomputed from a point that may have
+     * carried a different constraint.
+     */
     const t =
-        enggLoadProfile.fractionAlong(
-            {
-                start: draft.start,
-                end: draft.end
-            },
-            point
-        );
+        Number.isFinite(draft.station)
+            ? draft.station
+            : enggLoadProfile.fractionAlong(
+                  {
+                      start: draft.start,
+                      end: draft.end
+                  },
+                  point
+              );
 
     const points = [
         ...(interaction.distributedLoadPoints || [])
@@ -1495,14 +1564,14 @@ function commitDistributedLoadPoint({
     const existing =
         points.findIndex(
             existingPoint =>
-                Math.abs(existingPoint.t - t) < 1e-6
+                Math.abs(existingPoint.t - t) <
+                LOAD_STATION_MATCH
         );
 
     /*
-     * AN UNKNOWN POINT IS NOT ZERO. A student who confirmed an EMPTY field has
-     * not said the load is nothing there - they have said they have not worked
-     * it out yet. So the point is kept at the station it was placed at, with no
-     * magnitude, rather than being silently given a measurement of zero.
+     * EVERY POINT STATES ITS OWN LENGTH. A click that drew an arrow commits
+     * that arrow's magnitude; a point with no magnitude at all is only the
+     * state an older half-built load can be in, and it is kept as it was.
      */
     const entry =
         magnitude === null || magnitude === undefined
@@ -1518,12 +1587,31 @@ function commitDistributedLoadPoint({
         points.push(entry);
     }
 
+    /*
+     * A PROFILE IS READ IN STATION ORDER. The arrows are sampled between
+     * adjacent points, so the list has to run along the span however the
+     * student happened to click it - a point added at the start of a span
+     * after one at its end is still the FIRST point of the profile.
+     */
+    points.sort(
+        (first, second) => first.t - second.t
+    );
+
     const hasProfile = points.length > 0;
 
     enggDrawingState.setInteraction(
         drawingState,
         {
             ...resolution,
+
+            /*
+             * THE CURSOR THE CLICK COMMITTED IS NOT A CURSOR ANY MORE. The
+             * live point it stood for has just been written into the profile,
+             * so the next frame's preview must start from the profile rather
+             * than from a pointer position the student has already spent.
+             */
+            effectiveConstructionPoint: null,
+            inferredPoint: null,
 
             phase: "distributed-load-build",
 
@@ -1534,6 +1622,16 @@ function commitDistributedLoadPoint({
             distributedLoadEnd: {
                 ...draft.end
             },
+
+            /*
+             * HOW FAR THIS POINT'S ARROWS REACH - the cursor distance the
+             * click drew, kept so the profile can be drawn at the height the
+             * student made rather than scaled from a number nobody gave.
+             */
+            distributedLoadArrowHeight:
+                Number(drawnHeight) > 0
+                    ? Number(drawnHeight)
+                    : interaction.distributedLoadArrowHeight,
 
             /*
              * THE DIRECTION THE FIRST POINT ESTABLISHED, kept once and never
@@ -1574,7 +1672,7 @@ function commitDistributedLoadPoint({
     );
 
     setToolMessage(
-        "Click to place the next load point, Enter to finish"
+        "Click the next point's station and length, Enter to finish"
     );
 
     renderProperties();
@@ -1788,129 +1886,40 @@ export function takeDistributedLoadVector(
     const degrees =
         Math.atan2(dy, dx) * 180 / Math.PI;
 
-    /*
-     * ========================================================
-     * THE MAGNITUDE IS ASKED FOR ON THE DRAWING
-     * ========================================================
-     *
-     * The cursor sets the DIRECTION and how far the arrows reach. The NUMBER is
-     * a physical load, so it is asked for - as ONE EMPTY LINE OF TEXT in the
-     * middle of the loaded region, not as a popup over the drawing. The
-     * cursor's distance is NOT offered as a suggested magnitude: a suggestion
-     * is a value the student never entered, and accepting it would answer the
-     * question for them. An empty answer is Unknown; a number is theirs.
-     *
-     * The load is not created until the field is committed, so Escape leaves
-     * nothing behind - the same guarantee a cancelled popup gave.
-     */
-    openLoadMagnitudeField({
-        direction: degrees,
-        drawnHeight: length
-    });
-
-    return true;
-}
-
-/*
- * Ask for a constant load's magnitude, then build it.
- *
- * Kept separate from the gesture that chose the direction so the two
- * questions do not share a code path: the direction comes from the pointer
- * and is settled here, the magnitude comes from the student's own entry and
- * is settled when the field is committed.
- */
-function openLoadMagnitudeField({
-    direction,
-    drawnHeight
-}) {
     const interaction =
         drawingState.interaction;
 
-    const unit =
-        interaction.loadUnit ??
-        enggLoadProfile.DEFAULT_LOAD_UNIT;
-
-    const start = interaction.loadStart;
-    const end = interaction.loadEnd;
-
     /*
-     * THE FIELD OPENS IN THE MIDDLE OF THE REGION THE LOAD SPANS - where the
-     * load's own magnitude annotation is drawn - so the number is typed where
-     * it will read on the sheet.
+     * ========================================================
+     * THE ARROW IS DRAWN BY THE TWO CLICKS - THERE IS NO QUESTION
+     * ========================================================
+     *
+     * The span (the first two clicks) says WHERE the load acts. The click that
+     * pulled the cursor AWAY from that span says how far the arrows reach and
+     * which way they point - and that vector is the load as it is drawn.
+     *
+     * Asking for a magnitude afterwards was what lost the vector: an empty
+     * answer left the load with no height, and Enter committed a load whose
+     * arrows reached nowhere. So the drawn height the student has just made IS
+     * the load, and it is committed here, unchanged. A magnitude can still be
+     * typed on the feature afterwards, exactly as any other property can.
      */
-    const anchor =
-        start && end
-            ? {
-                  type: "point",
-                  geometry: {
-                      position: {
-                          x: (start.x + end.x) / 2,
-                          y: (start.y + end.y) / 2
-                      }
-                  }
-              }
-            : null;
+    commitConstantLoadFromPopup({
+        direction: degrees,
+        magnitude: null,
+        unit: interaction.loadUnit ?? enggLoadProfile.DEFAULT_LOAD_UNIT,
 
-    if (!anchor) {
-        setToolMessage(
-            "Distributed load cancelled"
-        );
+        /*
+         * THE DRAWN HEIGHT IS THE CLICK'S. The distance the student pulled out
+         * from the span is how far the arrows reach - it is never derived from a
+         * number typed into a box.
+         */
+        drawnHeight: length,
 
-        renderCurrentDrawing();
-
-        return;
-    }
-
-    setToolMessage(
-        "Enter the load magnitude"
-    );
-
-    openPlacementValueField({
-        object: anchor,
-        value: "",
-        state: drawingState,
-        cameraSignal,
-
-        onApply: confirmed => {
-            const answer = readStaticsValue(
-                confirmed.text,
-                unit
-            );
-
-            commitConstantLoadFromPopup({
-                direction,
-                magnitude:
-                    answer.kind === "number"
-                        ? answer.value
-                        : null,
-                unit: answer.unit || unit,
-
-                /*
-                 * THE DRAWN HEIGHT IS THE CLICK'S, NOT THE TYPED VALUE. The
-                 * distance the student pulled out from the span is how far the
-                 * arrows reach; the number confirmed here is the label.
-                 */
-                drawnHeight,
-
-                /* The statement the field's answer made - see below. */
-                magnitudeLabel:
-                    answer.kind === "symbol"
-                        ? answer.text
-                        : null
-            });
-
-            return undefined;
-        },
-
-        onCancel: () => {
-            setToolMessage(
-                "Distributed load cancelled"
-            );
-
-            removeConstantLoadPreview();
-            renderCurrentDrawing();
-        }
+        magnitudeLabel: null
     });
+
+    return true;
 }
 
 /* A cancelled load leaves nothing drawn. */
@@ -1919,7 +1928,6 @@ function removeConstantLoadPreview() {
         drawingState.interaction.preview = null;
     }
 }
-
 /*
  * Commit the constant load the field confirmed.
  *
@@ -2102,16 +2110,24 @@ function commitConstantLoad(
      * A student who confirms an EMPTY field has said they have not worked the
      * magnitude out yet. The load is still placed - on the region and in the
      * direction they drew - and its magnitude is marked Unknown, which is what
-     * the Features panel already knows how to print. Treating that as "no
-     * magnitude" and returning null would make the empty answer silently throw
-     * away a load the student had just placed.
+     * the Features panel prints.
      */
     const unknownMagnitude =
         magnitude === null ||
         magnitude === undefined ||
         magnitude === "";
 
-    /* The number the gesture or the field settled on; 0 when it is Unknown. */
+    /*
+     * THE NUMBER STORED IS ALWAYS A NUMBER.
+     *
+     * An Unknown magnitude is stored as `0` - the profile arithmetic that reads
+     * these points needs a number - and the Unknown MARK below is what tells
+     * the panel and the annotation that no figure was given. What matters for
+     * the drawing is that arrow length is NOT computed from this zero: the
+     * arrows are drawn at the height the student pulled out (see
+     * `loadArrowReach`, which draws the full height at a zero or missing peak
+     * rather than collapsing the load to nothing).
+     */
     const loadMagnitude = unknownMagnitude
         ? 0
         : Math.max(
@@ -2121,7 +2137,7 @@ function commitConstantLoad(
               ) || 0
           );
 
-    if (!unknownMagnitude && loadMagnitude <= 0) {
+    if (!unknownMagnitude && !(loadMagnitude > 0)) {
         return null;
     }
 
@@ -2278,17 +2294,46 @@ export function finishDistributedLoadConstruction() {
             (max, point) =>
                 Math.max(
                     max,
-                    point.magnitude
+                    Number(point.magnitude) || 0
                 ),
             0
         );
 
     /*
-     * THE DRAWN HEIGHT IS THE TALLEST POINT AS PLACED. Each profile point was
-     * clicked at its own distance from the span, so the peak of those
-     * distances is how far the longest arrow reaches; later edits to the
-     * points' values reshape the taper and leave this height alone.
+     * ========================================================
+     * THE TALLEST ARROW IS THE HEIGHT THE CLICKS MADE
+     * ========================================================
+     *
+     * Each profile point's magnitude IS the length of its own arrow - the
+     * perpendicular distance from the member to the click that placed it - so
+     * the tallest of them is the height the whole profile is drawn at, and the
+     * others scale within it. That makes the taper the clicks drew reproduce
+     * exactly: a load clicked 5 units tall at one end and 15 at the other is
+     * drawn 5-and-15, whatever the view zoom happens to be.
+     *
+     * The build records the same height as it goes (see
+     * `distributedLoadArrowHeight`), which keeps the preview and this frame
+     * reading the same number; the peak here is the guard for a state that
+     * reached the commit without one.
      */
+    const draftedHeight =
+        peak > 0
+            ? peak
+            : Number(interaction.distributedLoadArrowHeight) || 0;
+
+    /*
+     * WHERE THE ARROWS ARE DRAWN FROM. A point on the member has the load
+     * pushing to one side of it; that side is the one the student drew the
+     * heights on, and it is recorded once so reversing the load later turns
+     * only the arrowheads.
+     */
+    const normalSide =
+        enggLoadProfile.loadNormalSide({
+            start: draft.start,
+            end: draft.end,
+            direction: draft.direction
+        });
+
     const object =
         enggDrawingState.geometryFactories.load(
             draft.start,
@@ -2301,7 +2346,7 @@ export function finishDistributedLoadConstruction() {
                         .staticsTarget
                 ),
 
-                arrowLength: peak
+                arrowLength: draftedHeight
             }
         );
 
@@ -2310,6 +2355,14 @@ export function finishDistributedLoadConstruction() {
 
     object.geometry.points =
         draft.points;
+
+    /*
+     * THE SIDE THE ARROWS ARE DRAWN ON, recorded once from the direction the
+     * load was built with. It is a property of the region, so a later
+     * reversal turns the arrowheads and leaves the field where it was drawn.
+     */
+    object.geometry.normalSide =
+        normalSide;
 
     /*
      * THE ONE UNIT FOR THE WHOLE PROFILE.

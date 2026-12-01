@@ -154,11 +154,28 @@ function openPanelTab(tab) {
  * exactly the branch `renderEngineeringTools` takes.
  */
 const DISCIPLINES = [
+  /*
+   * GEOMETRY LEADS WITH SELECT AND REFERENCE, then the eight Create tools - the
+   * same table the toolbar renders, so the search cannot describe a place the
+   * sidebar does not have.
+   */
   {
     key: "GEOMETRY",
     title: "Geometry",
     groups: drawingToolGroups,
-    terms: ["drawing", "shapes", "sketch", "cad", "draw"],
+    terms: [
+      "drawing",
+      "shapes",
+      "sketch",
+      "cad",
+      "draw",
+      "select",
+      "selection",
+      "coordinate system",
+      "axes",
+      "reference",
+      "origin",
+    ],
   },
   {
     key: "ANNOTATE",

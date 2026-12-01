@@ -372,12 +372,26 @@ export function staticsBodyAtPoint(
 }
 
 /*
- * Take the body a Statics feature will act on.
+ * ========================================================
+ * THE FIRST CLICK PLACES THE FEATURE, AND NAMES ITS BODY
+ * ========================================================
  *
- * A feature like a load or a support only means something
- * relative to a body, so the first click names that body and
- * nothing is created yet. The valid placement locations then
- * appear along it, and the feature is built on a later click.
+ * Selecting a body and then placing the feature used to be TWO clicks: the
+ * first named the member, the second put the symbol on it. That is one
+ * decision made twice - the click that lands on the beam is simultaneously
+ * "this member" and "here" - and asking for both made every child take one
+ * more click than anybody expects, with a state in between where nothing at
+ * all had been placed.
+ *
+ * So the click is taken as both. The body is resolved from the snap first -
+ * the same candidate the attachment path used, so the parent is still the
+ * body's real feature id - and the point it names is already the FIRST
+ * placement point, so the space the student clicked is a step they have
+ * taken rather than one they must take again.
+ *
+ * A ONE-POINT CHILD IS THEREFORE PLACED BY THIS CLICK; a two-point one (a
+ * load's region, a connection's second body) keeps the click it has and
+ * waits for nothing but the points it still needs.
  */
 export function beginStaticsAttachment(
     resolution
@@ -433,6 +447,11 @@ export function beginStaticsAttachment(
         return;
     }
 
+    /*
+     * THE CLICK NAMES THE BODY *AND* ITS FIRST POINT. The interaction is
+     * opened already holding that point, so `continueStaticsAttachment` - the
+     * same function every later click reaches - decides what is still needed.
+     */
     enggDrawingState.setInteraction(
         drawingState,
         {
@@ -449,14 +468,22 @@ export function beginStaticsAttachment(
         }
     );
 
-    setToolMessage(
-        staticsBodyMessage(
-            drawingState.activeTool,
-            1
-        )
-    );
+    /*
+     * A SNAP THAT NAMED ANOTHER BODY IS THE BODY; its point is the attachment
+     * on that body. Otherwise the click is the placement, exactly as the
+     * second click used to be.
+     */
+    continueStaticsAttachment({
+        ...resolution,
 
-    renderCurrentDrawing();
+        effectiveConstructionPoint: point,
+
+        snapCandidate:
+            resolution.snapCandidate?.objectId ===
+            body.id
+                ? resolution.snapCandidate
+                : null
+    });
 }
 
 /*
@@ -491,6 +518,53 @@ export function continueStaticsAttachment(
             drawingState.activeTool
         );
 
+    /*
+     * ========================================================
+     * THAT POINT WAS ON A BODY, SO THAT BODY TAKES IT
+     * ========================================================
+     *
+     * A connection is two bodies, and its first click names the first of them.
+     * The click already resolved to a body - the snap candidate it landed on -
+     * so the body is adopted here rather than asked for again: the student
+     * indicates a member by placing a point on it, and there is no reason to
+     * make that the same question twice.
+     */
+    const snappedBodyId =
+        staticsAttachmentId(
+            resolution.snapCandidate
+        );
+
+    let target =
+        interaction.staticsTarget;
+
+    let placedTargets = [
+        ...(interaction.attachmentTargets || [])
+    ];
+
+    if (
+        !target &&
+        snappedBodyId
+    ) {
+        target =
+            drawingState.objects.find(
+                object =>
+                    object.id ===
+                    snappedBodyId
+            ) || null;
+    }
+
+    if (
+        target &&
+        isConnectionType(
+            STATICS_CHILD_TOOLS[
+                drawingState.activeTool
+            ]?.type
+        ) &&
+        !placedTargets.length
+    ) {
+        placedTargets = [target.id];
+    }
+
     if (placed.length < required) {
         /*
          * The first end is in. The preview now shows the
@@ -506,7 +580,10 @@ export function continueStaticsAttachment(
                     "statics-attach",
 
                 staticsTarget:
-                    interaction.staticsTarget,
+                    target,
+
+                attachmentTargets:
+                    placedTargets,
 
                 attachmentPoints:
                     placed,
@@ -528,7 +605,9 @@ export function continueStaticsAttachment(
 
     commitStaticsAttachment(
         placed,
-        resolution
+        resolution,
+        target,
+        placedTargets
     );
 }
 
@@ -542,7 +621,9 @@ export function continueStaticsAttachment(
  */
 function commitStaticsAttachment(
     points,
-    resolution
+    resolution,
+    targetBody = null,
+    targets = null
 ) {
     const previous =
         enggDrawingState.snapshotDrawing(
@@ -559,6 +640,7 @@ function commitStaticsAttachment(
         drawingState.interaction;
 
     const body =
+        targetBody ||
         interaction.staticsTarget;
 
     const start = points[0];
@@ -770,13 +852,24 @@ function commitStaticsAttachment(
             staticsBodyAtPoint(end) ||
             (end.x === start.x && end.y === start.y ? body : null);
 
+        /*
+         * THE FIRST BODY MAY HAVE COME FROM THE CLICK THAT NAMED IT. A
+         * connection placed in one gesture carries the two bodies the two
+         * points landed on; `targets` is that pair, and the first is the one
+         * the opening click resolved to.
+         */
+        const firstTarget =
+            Array.isArray(targets) && targets.length
+                ? targets[targets.length - 1]
+                : body?.id || null;
+
         object.engineering = {
             ...(object.engineering || {}),
-            startBodyId: body?.id || null,
+            startBodyId: firstTarget,
             endBodyId: secondBody?.id || null,
             attachments: [
                 {
-                    bodyId: body?.id || null,
+                    bodyId: firstTarget,
                     point: { x: start.x, y: start.y }
                 },
                 {
@@ -786,7 +879,7 @@ function commitStaticsAttachment(
             ]
         };
 
-        if (secondBody && secondBody.id !== body?.id) {
+        if (secondBody && secondBody.id !== firstTarget) {
             object.engineering.endParentId = secondBody.id;
         }
     }

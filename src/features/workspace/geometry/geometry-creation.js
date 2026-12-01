@@ -27,8 +27,6 @@ import { commitMomentPlacement } from "./preview.js";
 import { beginStaticsAttachment, continueStaticsAttachment, staticsBodyAtPoint } from "../statics/statics-attachment.js";
 import { createStaticsFeature } from "../statics/statics-creation.js";
 import { createDynamicsFeature } from "./dynamics-creation.js";
-import { creationLabelPrompt } from "../../../shared/ui/editors/creation-label.js";
-import { toolTakesCreationLabel } from "../../../shared/ui/editors/creation-label.js";
 
 /* The one Dynamics creation entry point, shared with the span gesture. */
 export { createDynamicsFeature };
@@ -2195,157 +2193,47 @@ export function beginOrCompleteGeometry(
             "point-force"
         ) {
             /*
-             * KEEP THE COMPLETED ARROW VISIBLE WHILE ITS VALUE IS PENDING.
+             * THE ARROW IS DRAWN BY THE TWO CLICKS, AND THAT IS THE WHOLE
+             * GEOMETRY - so it is committed here, with no question.
              *
-             * IT IS THE ONE PREVIEW, NOT TWO. The renderer draws `preview` and
-             * then EVERY entry of `previewObjects`, so putting the same object
-             * in both drew the arrow twice, one on top of the other - the
-             * "Point Force makes two objects" fault, which looked like a
-             * duplicate feature and was a duplicate DRAW of one.
+             * The drag (or the two clicks) already decided where the force acts,
+             * which way it points and how long the arrow is drawn. Asking for a
+             * number afterwards was the thing that lost that work: an empty ""
+             * was read as a magnitude, `setForceVector` took a zero length from
+             * it, and pressing Enter rebuilt the arrow from a start point to a
+             * start point - a force that had been drawn, measured and then
+             * quietly zeroed.
              *
-             * It enters the document only after confirmation, as one undo step.
+             * A zero-length drag is not a force either, and it is refused here
+             * rather than committed as one.
              */
-            drawingState.interaction.phase = "point-force-value";
-            drawingState.interaction.preview = object;
-            drawingState.interaction.previewObjects = [];
-            renderCurrentDrawing();
+            const drawn = enggLoadProfile.drawnLength(object.geometry);
 
-            setToolMessage(
-                "Enter the force magnitude"
+            if (!(drawn > 1e-6)) {
+                enggDrawingState.clearInteraction(drawingState);
+
+                setToolMessage(
+                    "That force had no length - press at its start and drag to its tip"
+                );
+
+                renderCurrentDrawing();
+
+                return;
+            }
+
+            commitCreatedFeature(
+                object,
+                previousObjects
             );
 
-            openPlacementValueField({
-                object,
+            setToolMessage(
+                staticsInstruction(
+                    drawingState.activeTool
+                )
+            );
 
-                /*
-                 * AT THE ARROWHEAD. The magnitude is typed where the finished
-                 * number is written - at the tip of the arrow the drag drew -
-                 * and the field hangs just off that point, so it names the
-                 * force without covering it.
-                 */
-                point: object.geometry.end || null,
-                value: "",
-                state: drawingState,
-                cameraSignal,
-
-                onApply: confirmed => {
-                    /*
-                     * WHAT THE TYPED ANSWER MEANS.
-                     *
-                     * `readStaticsValue` is the ONE reader: a number is a
-                     * magnitude, an EMPTY box is Unknown, and anything else is
-                     * the student's own symbol. This used to be
-                     * `Math.max(0, Number(value) || 0)`, which turned `F₁` and
-                     * an empty box alike into ZERO - a measurement the student
-                     * never stated.
-                     *
-                     * The geometry is still built from a NUMBER, because a
-                     * vector needs a length to draw; for a symbol or an
-                     * unknown the vector keeps the size the drag chose and the
-                     * STATEMENT lives on the feature, which is what the
-                     * annotation and the panel then report.
-                     */
-                    const answer = readStaticsValue(
-                        confirmed.text,
-                        enggLoadProfile.DEFAULT_FORCE_UNIT
-                    );
-
-                    const magnitude =
-                        answer.kind === "number"
-                            ? /*
-                               * THE TYPED NUMBER IS IN THE UNIT THE STUDENT
-                               * CHOSE, and the stored magnitude is in the
-                               * base unit N - so it is converted back before
-                               * the vector is built, the mirror of the
-                               * display conversion the panel does. Without
-                               * it, typing 2 kN at creation stored 2 N and
-                               * the arrow became a thousandth of the force
-                               * the student asked for.
-                               */
-                              Math.max(
-                                  0,
-                                  enggQuantities.convertValue(
-                                      answer.value,
-                                      "force",
-                                      answer.unit || "N",
-                                      "N"
-                                  )
-                              )
-                            : Math.max(
-                                  0,
-                                  Number(object.geometry.magnitude) || 0
-                              );
-
-                    /*
-                     * THE CHOSEN UNIT IS RECORDED ON THE FORCE, so the
-                     * annotation and the Features panel write the magnitude
-                     * the way the student stated it.
-                     */
-                    if (answer.kind === "number") {
-                        enggLoadProfile.setForceUnit(
-                            object.geometry,
-                            answer.unit || enggLoadProfile.DEFAULT_FORCE_UNIT
-                        );
-                    }
-
-                    /*
-                     * THE VECTOR IS REBUILT FROM THE NEW MAGNITUDE.
-                     *
-                     * `setForceVector` is the ONE place a force's stored
-                     * magnitude, angle, components and end are written
-                     * together, so the drawn arrow cannot be left describing a
-                     * different force from the number just entered. The
-                     * direction is the one the drag chose.
-                     */
-                    const vector =
-                        enggLoadProfile.forceVector(
-                            object.geometry
-                        );
-
-                    enggLoadProfile.setForceVector(
-                        object.geometry,
-                        magnitude,
-                        vector.angle
-                    );
-
-                    /* The number, the Unknown mark or the symbol. */
-                    applyStaticsValue(object, answer, {
-                        valueKey: "magnitude"
-                    });
-
-                    enggDrawingState.clearInteraction(drawingState);
-
-                    commitCreatedFeature(
-                        object,
-                        previousObjects
-                    );
-
-                    setToolMessage(
-                        staticsInstruction(
-                            drawingState.activeTool
-                        )
-                    );
-
-                    renderProperties();
-                    renderCurrentDrawing();
-                },
-
-    /*
-     * A CANCELLED LOAD KEEPS THE TOOL ARM ONE MORE RUN.
-     *
-     * Cancel abandons the unfinished load, not the tool: the student was
-     * placing a load and gave up on this one. Escape and empty canvas are the
-     * ways out of a tool, so the armed tool is left alone.
-     */
-                onCancel: () => {
-                    enggDrawingState.clearInteraction(drawingState);
-                    setToolMessage(
-                        "Point load cancelled"
-                    );
-
-                    renderCurrentDrawing();
-                }
-            });
+            renderProperties();
+            renderCurrentDrawing();
 
             return;
         }
@@ -2365,21 +2253,16 @@ export function beginOrCompleteGeometry(
         renderCurrentDrawing();
 
         /*
-         * A LOAD ASKS FOR ITS NAME ON THE DRAWING, like a force or a moment.
-         * The same field every other label uses - typed where the words will sit,
-         * committed with Enter, cancelled with Escape - and an empty answer leaves
-         * no text at all.
+         * A LOAD IS COMPLETE WHEN IT IS PLACED.
+         *
+         * A Point Load, a Distributed Load or a Varying Load used to ask for a
+         * NAME on the drawing as soon as it was made - an independent piece of
+         * text interrupting an engineering placement. Independent text belongs to
+         * Annotate and Math / Analysis (see `text-tools.js`), and the load's own
+         * engineering information - its magnitude, its units, the name the
+         * application gives it - is already on the feature and in its Features
+         * tab. So the placement ends here, with the status line and the panel.
          */
-        if (toolTakesCreationLabel(drawingState.activeTool)) {
-            creationLabelPrompt(object, {
-                state: drawingState,
-                onDone: () => {
-                    renderProperties();
-                    renderCurrentDrawing();
-                }
-            });
-        }
-
         return;
     }
 

@@ -34,6 +34,7 @@ import { activeCategory, closePolygonSidesPrompt, isToolMenu } from "./tool-menu
 import { renderEngineeringTools, setToolMessage } from "./toolbar-render.js";
 import { clearGlobalToolHighlight } from "../workspace/workspace-controls.js";
 import { isLegacyResetTool, legacyPlaceholderMessage } from "./phase-reset.js";
+import { textToolRefusal } from "./text-tools.js";
 import { isMathTool, mathInstruction } from "../../../features/workspace/math/math-tools.js";
 import { isHeatTool, heatGesture, isPlannedHeatTool, heatArmedTool } from "../../../features/workspace/model/heat-transfer/heat-tools.js";
 import { beginHeatToolSession, heatToolInstruction } from "../../../features/workspace/interaction/heat-transfer-tool.js";
@@ -72,6 +73,29 @@ export function activate2DCoordinateSystemTool() {
 export function activateTool(
     toolId
 ) {
+    /*
+     * ========================================================
+     * INDEPENDENT TEXT BELONGS TO ANNOTATE (AND MATH)
+     * ========================================================
+     *
+     * Every button, the command search, an Insert-menu item and a saved
+     * shortcut all arrive HERE, so this is where the rule is enforced once: a
+     * tool that places a text object of its own is refused outside Annotate and
+     * Math / Analysis, and the status line says where it lives. The refusal is
+     * made before anything is armed, so no interaction, no highlight and no
+     * half-started construction is left behind.
+     *
+     * MATH / ANALYSIS IS NEVER REFUSED - see `text-tools.js`.
+     */
+    const category = activeCategory();
+
+    const refusal = textToolRefusal(toolId, category);
+
+    if (refusal) {
+        setToolMessage(refusal);
+
+        return;
+    }
     /*
      * A MENU IS NOT A TOOL. An id that only opens a submenu names no drawing
      * operation, so arming it would leave the status line announcing a tool the
@@ -303,6 +327,28 @@ export function activateTool(
         requestedTool === "arc" ||
         requestedTool === "reference-arc" ||
         requestedTool === "polygon" ||
+
+        /*
+         * AND EVERY OTHER GEOMETRY CREATION TOOL, for the same reason a Point
+         * is listed above: each one PLACES a feature per gesture, so re-pressing
+         * it must keep it armed instead of toggling back to Select.
+         *
+         * A TOGGLE HERE CANCELS A TUTORIAL STEP. The guide arms a tool on the
+         * student's behalf while it points at the button (see the tutorial's own
+         * demonstration), and the student's press on that same button then
+         * arrives as a SECOND activation of the tool that is already armed -
+         * which, for a tool missing from this list, reads as "re-click the
+         * active tool" and drops straight back to Select. The status line still
+         * said "Specify first corner", so the tool LOOKED armed while
+         * `activeTool` was `select`, and the tutorial's check for the armed tool
+         * could never pass. Listing them here makes "this tool is now running"
+         * true however many times its button is pressed.
+         */
+        requestedTool === "line" ||
+        requestedTool === "triangle" ||
+        requestedTool === "rectangle" ||
+        requestedTool === "circle" ||
+        requestedTool === "freeform-polygon" ||
 
         /*
          * AND EVERY FLUIDS ROUTE-STYLE TOOL: each places a feature per

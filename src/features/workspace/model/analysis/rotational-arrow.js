@@ -304,13 +304,31 @@ function arcPath(arc) {
  * as a smudge.
  */
 function headPoints(arc, headSizePx) {
+    /*
+     * THE SIZE IS THE CALLER'S, WITHIN A SANE RANGE.
+     *
+     * The ceiling used to be 16 px, which was fine while the head was sized
+     * from the line weight alone and the arc was small. Now that the head
+     * follows the ARC's radius, a moment drawn large - a resized symbol, or a
+     * 16-unit default carried through a zoomed view - needs a head bigger than
+     * 16 px to stay in proportion to the curve it terminates. The range still
+     * bounds it: below a few pixels it stops reading as an arrow, and past a
+     * third of the circle it would overlap the arc's own opening.
+     */
     const size = Math.max(
-        4,
-        Math.min(16, Number(headSizePx) || 7)
+        5,
+        Math.min(34, Number(headSizePx) || 9)
     );
 
     const angle = Math.atan2(arc.tangent.y, arc.tangent.x);
-    const spread = 0.42;
+
+    /*
+     * A NARROWER SPREAD. 0.42 radians either side is 24 degrees each way, a
+     * blunt wedge that on a small head read as a blob. 0.34 (about 19 degrees)
+     * keeps a filled head clearly pointed at the tangent while still being wide
+     * enough to see at a glance.
+     */
+    const spread = 0.34;
 
     const back = size * 1.15;
 

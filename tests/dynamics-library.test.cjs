@@ -262,7 +262,7 @@ test("the sidebar has exactly the specified Dynamics hierarchy", async () => {
 
   assert.deepEqual(
     groups.map((group) => group.label),
-    ["Selection", "Create", "Reference"],
+    ["Select", "Create", "Reference"],
   );
 
   const create = groups.find((group) => group.label === "Create");
@@ -382,7 +382,7 @@ test("the rendered sidebar shows the Dynamics groups", async () => {
   const text = (list?.textContent || "").replace(/\s+/g, " ");
   assert.ok(!text.includes("Trajectory"), "the Dynamics sidebar must not show Trajectory");
 
-  ["Selection", "Create", "Bodies", "Kinematics", "Mechanical Elements", "Reference"].forEach((word) => {
+  ["Select", "Create", "Bodies", "Kinematics", "Mechanical Elements", "Reference"].forEach((word) => {
     assert.ok(text.includes(word), `the sidebar must show ${word}`);
   });
 
@@ -1272,7 +1272,7 @@ test("the sidebar still renders the Statics hierarchy unchanged", async () => {
 
   const text = (document.getElementById("drawingToolList")?.textContent || "").replace(/\s+/g, " ");
 
-  ["Selection", "Create", "Bodies", "Point Load", "Analysis", "Reference"].forEach((word) => {
+  ["Select", "Create", "Bodies", "Point Load", "Analysis", "Reference"].forEach((word) => {
     assert.ok(text.includes(word), `Statics must still show ${word}`);
   });
 });

@@ -32,6 +32,7 @@ import { finishTrussConstruction } from "../statics/truss-tool.js";
 import { clearGlobalToolHighlight } from "../../../components/layout/workspace/workspace-controls.js";
 import { ROUTE_PHASE, ELBOW_PHASE, finishRouteConstruction, finishElbowConstruction } from "./pipe-duct-tool.js";
 import { isHeatPolyTool, heatPathIsOpen, finishHeatPath } from "./heat-transfer-tool.js";
+import * as enggToolGroups from "../../../components/layout/toolbar/tools.js";
 
 /*
  * ========================================================
@@ -1107,7 +1108,68 @@ export function cancelInteraction() {
  * toolbar uses, and the order that makes the tool list and the reset agree about
  * which category Select now belongs to.
  */
-export function resetActiveToolForCategory() {
+/*
+ * WHETHER A TOOL BELONGS TO A TOOLSET.
+ *
+ * Read from the SAME tables the toolbar renders from, so a tool added to a
+ * category cannot be missed here. Geometry's tools are `drawingToolGroups`;
+ * every other discipline is `disciplineToolGroups` keyed by the category name.
+ */
+function drawingToolBelongsToCategory(toolId, category) {
+    if (!toolId || !category) {
+        return false;
+    }
+
+    const groups =
+        category === "GEOMETRY"
+            ? enggToolGroups.drawingToolGroups
+            : enggToolGroups.disciplineToolGroups?.[category];
+
+    if (!Array.isArray(groups)) {
+        /*
+         * A category whose table this module cannot read (MATH / ANALYSIS has its
+         * own) is left to reset, which is the safe direction: a wrong reset
+         * clears a tool, where a wrong "keep" would leave one running in a
+         * category that does not contain it.
+         */
+        return false;
+    }
+
+    return groups.some((group) =>
+        (group.tools || []).some((tool) => (tool.id || tool) === toolId)
+    );
+}
+
+/**
+ * Reset the editor to Select after a category press.
+ *
+ * `armedTool` is the tool that is armed at the moment of the press. When it is
+ * a creation tool of the category being pressed, the press is the app's own
+ * post-arm re-render and nothing is reset - see the note in the body.
+ */
+export function resetActiveToolForCategory(armedTool = null) {
+    /*
+     * A CATEGORY PRESS MUST NOT DISARM A TOOL THE STUDENT JUST ARMED.
+     *
+     * `activateTool` finishes by re-rendering the tool list for the current
+     * category - and that re-render dispatches a click on the category button,
+     * which arrives here. This function then reset the tool straight back to
+     * Select, so arming ANY tool in the current category cancelled itself: the
+     * status line still said "Specify first corner" and the button still looked
+     * armed, while `activeTool` was `select`, so the canvas drew nothing.
+     *
+     * A REAL category switch still resets: the student's press names a different
+     * category, and the tool they are holding belongs to the one they left. Only
+     * a press for the category the armed tool already lives in is a no-op, which
+     * is exactly the case the re-render produces.
+     */
+    if (
+        armedTool &&
+        armedTool !== "select" &&
+        drawingToolBelongsToCategory(armedTool, activeCategory())
+    ) {
+        return;
+    }
     /*
      * A drag-to-create gesture ends with the operation, so the session goes
      * with it - otherwise the next release anywhere would try to complete a

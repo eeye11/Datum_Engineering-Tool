@@ -174,8 +174,8 @@ export const FLUIDS_CAPABILITIES = Object.freeze({
 	 * It is listed here so the section reads like every other discipline's.
 	 */
 	{
-		id: "fluids-selection",
-		label: "Selection",
+		id: "fluids-select",
+		label: "Select",
 		tools: [
 			{
 				id: "select",

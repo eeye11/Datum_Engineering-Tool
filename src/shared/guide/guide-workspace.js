@@ -173,6 +173,10 @@ export async function enter() {
     /* The zoom readout, which the controller keeps beside the camera. */
     drawingZoom: editorState.drawingZoom,
 
+    /* The toolset row the student had showing, so it goes back afterwards. */
+    activeCategory: globalThis.document?.querySelector(".drawing-category.active")
+      ?.dataset?.category || null,
+
     /* The two stacks, set aside - see the note in `leave()`. */
     history: clone(state.history),
 
@@ -234,6 +238,23 @@ export async function enter() {
    * the way out, so this is a swap and not a change to their work.
    */
   state.activeTool = "select";
+
+  /*
+   * AND THE TOOLSET ROW GOES BACK TO GEOMETRY.
+   *
+   * The tutorial teaches GEOMETRY's tools, and every one of its tutorials
+   * opens by pointing at that toolset. A student who had STATICS showing in
+   * their own drawing would otherwise arrive at a toolset whose button is not
+   * the one the first step highlights - so the row is set with the SAME press a
+   * student would make, and the restored on the way out (see `leave`).
+   */
+  const geometryButton = globalThis.document?.querySelector(
+    '.drawing-category[data-category="GEOMETRY"]',
+  );
+
+  if (geometryButton && !geometryButton.classList.contains("active")) {
+    geometryButton.click();
+  }
 
   if (state.interaction) {
     state.interaction.phase = "idle";
@@ -361,6 +382,26 @@ export async function leave() {
     state.history.future = clone(saved.history?.future) || [];
 
     documentCommands.restoreDocumentDirtyState?.(saved.dirty);
+
+    /*
+     * THE TOOLSET ROW GOES BACK TOO. The tutorial moved it to Geometry; the
+     * student's own category is what they were looking at, and putting the tool
+     * back without its toolset would leave Select armed under a panel that does
+     * not list it.
+     */
+    if (saved.activeCategory) {
+      const categoryButton = globalThis.document?.querySelector(
+        `.drawing-category[data-category="${String(saved.activeCategory).replace(/["\\]/g, "\\$&")}"]`,
+      );
+
+      if (categoryButton && !categoryButton.classList.contains("active")) {
+        categoryButton.click();
+
+        /* The click resets the tool to Select; the capture restores it below. */
+        Object.assign(state.camera, saved.camera);
+        state.activeTool = saved.activeTool;
+      }
+    }
 
     renderCurrentDrawing();
 

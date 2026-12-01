@@ -85,14 +85,14 @@ check(
 
 check(
   "the reset abandons an unfinished construction",
-  /export function resetActiveToolForCategory[\s\S]{0,1800}?clearInteraction/.test(
+  /export function resetActiveToolForCategory[\s\S]{0,3000}?clearInteraction/.test(
     selection,
   ),
 );
 
 check(
   "and activates Select in the new category",
-  /resetActiveToolForCategory[\s\S]{0,2200}?setActiveTool\(\s*drawingState,\s*"select"\s*\)/.test(
+  /resetActiveToolForCategory[\s\S]{0,3000}?setActiveTool\(\s*drawingState,\s*"select"\s*\)/.test(
     selection,
   ),
 );

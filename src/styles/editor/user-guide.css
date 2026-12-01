@@ -445,6 +445,40 @@
     gap: 3px;
 }
 
+.datum-guide-ref-filter {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    margin: 0 0 12px;
+    max-width: 360px;
+}
+
+.datum-guide-ref-filter-label {
+    color: var(--datum-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.datum-guide-ref-filter input {
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: var(--radius-sm);
+    color: var(--datum-ink);
+    flex: 1;
+    font: inherit;
+    font-size: 12px;
+    min-width: 0;
+    padding: 5px 8px;
+}
+
+.datum-guide-ref-filter input:focus-visible {
+    border-color: var(--datum-focus);
+    outline: 2px solid var(--datum-focus);
+    outline-offset: 1px;
+}
+
 .datum-guide-ref-details {
     border-bottom: 1px solid var(--datum-border);
 }
@@ -1049,11 +1083,17 @@
  * with a halo that is EMPTY in the middle: the target control stays visible
  * through it, so the mark never hides the thing it is naming. It can never be
  * mistaken for the student's pointer, and it never touches it.
+ *
+ * IT SITS ABOVE THE PANEL AND THE RING. The mark is how the click is shown
+ * happening, so it has to be visible ON the target the ring names - stacking
+ * it under the instruction card would hide the press exactly when the student
+ * is looking for it.
  */
 .datum-tutorial-pointer {
     color: var(--datum-guide-gold);
     height: 0;
     left: 0;
+    z-index: 3;
     /*
      * HIDDEN UNTIL IT HAS A JOURNEY.
      *
@@ -1238,19 +1278,114 @@
 }
 
 /*
- * THE ENDPOINTS.
+ * THE SHAPE'S OUTLINE, drawn as the object the step will create.
  *
- * A ring at the start and a filled ring at the end, both hollow enough to leave
- * the drawing showing through. The start is labelled "Start" and the end
- * "End" for a screen reader and for the legend the panel shows; visually they
- * are told apart by weight and size, not by words on the sheet.
+ * Its own dashed ink-and-gold pair, slightly quieter than the live gesture, so a
+ * triangle reads as a triangle beside the drag that makes it without competing
+ * with the pointer. The ink line is wide and the gold narrow, exactly as the
+ * gesture's rules are, so the two read as one demonstration.
  */
-.datum-tutorial-demo-marker {
+.datum-tutorial-demo-outline {
+    opacity: 0.85;
+    stroke: var(--datum-guide-outline);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 4;
+}
+
+.datum-tutorial-demo-outline.datum-tutorial-demo-gold {
+    opacity: 1;
+    stroke: var(--datum-guide-gold);
+    stroke-width: 2;
+}
+
+.datum-tutorial-demo-outline[hidden] {
+    display: none;
+}
+
+/*
+ * THE NUMBERED CLICK MARKERS.
+ *
+ * A multi-click tool is only understandable if the ORDER is visible, so each
+ * click carries its number. The three states are distinct at a glance:
+ *
+ *   done      a small, muted ring with a tick - "already clicked"
+ *   current   the live ring, gold and larger - "this is the click being asked for"
+ *   final     the current ring plus a double halo - "this click completes the shape"
+ *
+ * A marker is hidden until the walk reaches it, so a step cannot show a click it
+ * has not demonstrated yet.
+ */
+.datum-tutorial-demo-click {
     background: transparent;
+    border: 2px solid var(--datum-guide-outline);
+    border-radius: 50%;
+    box-sizing: border-box;
+    color: var(--datum-guide-outline);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--datum-font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    height: 22px;
+    margin-left: -11px;
+    margin-top: -11px;
+    opacity: 0.75;
+    position: absolute;
+    transition: opacity 180ms ease, transform 180ms ease, border-color 180ms ease;
+    width: 22px;
+}
+
+.datum-tutorial-demo-click::after {
+    content: attr(data-index);
+}
+
+/* A click the walk has passed: muted, with a tick beside the number. */
+.datum-tutorial-demo-done {
+    border-color: var(--datum-guide-gold);
+    color: var(--datum-guide-gold);
+    opacity: 0.9;
+    transform: scale(0.85);
+}
+
+.datum-tutorial-demo-done::after {
+    content: attr(data-index) "\2713";
+}
+
+/* The click the current instruction names: the live, emphasised one. */
+.datum-tutorial-demo-current {
+    border-color: var(--datum-guide-gold);
+    box-shadow: 0 0 0 2px var(--datum-guide-outline);
+    color: var(--datum-guide-outline);
+    opacity: 1;
+    transform: scale(1.15);
+    z-index: 2;
+}
+
+.datum-tutorial-demo-current::after {
+    content: attr(data-index);
+}
+
+/* The completing click: emphasised, and ringed so it reads as the last one. */
+.datum-tutorial-demo-final {
+    box-shadow: 0 0 0 2px var(--datum-guide-outline), 0 0 0 6px var(--datum-guide-gold-soft);
+}
+
+/* Pressed: the marker the pointer has just landed on. */
+.datum-tutorial-demo-pressed {
+    background: var(--datum-guide-gold-soft);
+}
+
+/* Before the walk reaches it, a marker is only announced, not shown. */
+.datum-tutorial-demo-click:not(.datum-tutorial-demo-current):not(.datum-tutorial-demo-done) {
+    opacity: 0;
+}
+
+/* The live pointer's own mark - the mark itself, not a number. */
+.datum-tutorial-demo-marker {
     border: 2.5px solid var(--datum-guide-gold);
     border-radius: 50%;
-    box-shadow: 0 0 0 1.5px var(--datum-guide-outline),
-        0 1px 3px rgba(15, 23, 42, 0.35);
     box-sizing: border-box;
     height: 24px;
     margin-left: -12px;
@@ -1273,18 +1408,6 @@
     width: 18px;
 }
 
-/* The end ring carries a pale gold fill, so start and end read apart. */
-.datum-tutorial-demo-end {
-    background: var(--datum-guide-gold-soft);
-    box-shadow: 0 0 0 1.5px var(--datum-guide-outline),
-        0 0 0 5px var(--datum-guide-gold-soft),
-        0 1px 3px rgba(15, 23, 42, 0.35);
-    height: 30px;
-    margin-left: -15px;
-    margin-top: -15px;
-    width: 30px;
-}
-
 .datum-tutorial-demo-marker[data-mode="touch"] {
     border-width: 3px;
     height: 30px;
@@ -1299,25 +1422,15 @@
     transform: scale(1);
 }
 
-/* The end marker waits for the gesture to reach it. */
-.datum-tutorial-demo-end {
-    opacity: 0;
-}
-
-.datum-tutorial-demo-arrived .datum-tutorial-demo-end,
-.datum-tutorial-demo-point .datum-tutorial-demo-start {
-    opacity: 1;
-    transform: scale(1);
-}
-
-/* The trail is drawn by the gesture: full length, hidden by its own dash. */
-.datum-tutorial-demo-line {
-    transition: stroke-dashoffset 720ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-/* A gesture that is only a PLACE does not draw a path at all. */
-.datum-tutorial-demo-point .datum-tutorial-demo-trail,
-.datum-tutorial-demo-point .datum-tutorial-demo-end {
+/*
+ * THE GEOMETRY THE CLICKS LEAVE.
+ *
+ * Drawn the moment a click lands and left standing, so the student can see the
+ * shape growing click by click. It is static - there is no sweep to wait for -
+ * because the click is what makes the geometry, not a travelling pointer.
+ */
+.datum-tutorial-demo-outline[hidden],
+.datum-tutorial-demo-marker[hidden] {
     display: none;
 }
 
@@ -1429,4 +1542,50 @@
     .datum-guide-card {
         transition: none;
     }
+}
+
+/* =========================================================
+ * THE PREVIEW'S DRAWING LAYER
+ * =========================================================
+ *
+ * The object a step is about, and the grips the real handle model gives it.
+ * Both are derived from the live drawing and projected through the camera, so
+ * they sit exactly on the application's own geometry - this layer is a quiet
+ * annotation over it, never a second drawing.
+ */
+
+/* The object the step edits: a thin, quiet outline UNDER everything else. */
+.datum-tutorial-demo-object {
+    pointer-events: none;
+    stroke: var(--datum-guide-gold);
+    stroke-dasharray: 5 4;
+    stroke-linejoin: round;
+    stroke-width: 1.2;
+}
+
+/*
+ * A REAL GRIP, marked where the handle model puts it. Square, like the
+ * application's own grips, so the mark reads as "this is the corner" rather
+ * than as "this is near the corner".
+ */
+.datum-tutorial-demo-handle {
+    background: transparent;
+    border: 1.5px solid var(--datum-guide-outline);
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px var(--datum-guide-gold);
+    height: 12px;
+    margin-left: -6px;
+    margin-top: -6px;
+    opacity: 1;
+    pointer-events: none;
+    position: absolute;
+    transform: none;
+    width: 12px;
+}
+
+.datum-tutorial-demo-handle[data-mode="touch"] {
+    height: 16px;
+    margin-left: -8px;
+    margin-top: -8px;
+    width: 16px;
 }

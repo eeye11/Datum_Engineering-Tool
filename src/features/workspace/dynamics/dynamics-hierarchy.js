@@ -35,8 +35,8 @@
 
 export const DYNAMICS_TOOL_GROUPS = [
     {
-        id: "dynamics-selection",
-        label: "Selection",
+        id: "dynamics-select",
+        label: "Select",
         tools: [{ id: "select", label: "Select", shortcut: "Esc" }]
     },
     {

@@ -35,6 +35,7 @@ import { pickStaticsLabel } from "./hit-testing.js";
 import { openStaticsLabelEditor } from "../statics/statics-label-editor.js";
 import { selectionBounds, selectionCorners, selectionMembers } from "../../../shared/selection/selection-transform.js";
 import { movePlacement, placementPending } from "./placement-session.js";
+import * as textTools from "../../../components/layout/toolbar/text-tools.js";
 
 // Use the same unsnapped hit targets as dragging, so the cursor shows
 // exactly where a press can move the selection.
@@ -342,7 +343,22 @@ export function installCanvasEvents() {
                         canvasPointFromEvent(event, false)
                     );
 
-                    if (staticsLabel) {
+                    /*
+                     * A LABEL IS EDITED IN ANNOTATE (OR MATH / ANALYSIS).
+                     *
+                     * Writing an object's label is typing text, and independent
+                     * text belongs to those two categories (see `text-tools.js`).
+                     * Double-clicking a load's or a body's label in another toolset
+                     * therefore does nothing here rather than opening a text field
+                     * - the object's own values are edited in its Features tab.
+                     */
+                    if (
+                        staticsLabel &&
+                        textTools.categoryAllowsText(
+                            document.querySelector(".drawing-category.active")?.dataset
+                                ?.category
+                        )
+                    ) {
                         event.preventDefault();
                         event.stopPropagation();
 

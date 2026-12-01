@@ -173,19 +173,20 @@ export function shouldClickSelectExistingObject(
      * A BODY SELECTION IS THE TOOL'S OWN INPUT, NOT A SELECTION.
      *
      * The load tools, the supports and the connections are body-attached: their
-     * FIRST click names the member they act on, and the body under the pointer
-     * is exactly what that click is asking for. Taken as a selection, that
-     * click was swallowed here - the student armed the Distributed Load, chose
-     * the beam, and got the beam SELECTED instead of loaded, so the tool could
+     * click names the member they act on, and the body under the pointer is
+     * exactly what that click is asking for. Taken as a selection, that click
+     * was swallowed here - the student armed the Distributed Load, chose the
+     * beam, and got the beam SELECTED instead of loaded, so the tool could
      * never get past its first step on any body it already had. The exemption
      * is read from the interaction's own phase, so every body-attached tool is
      * covered at once and no list has to be kept in step.
+     *
+     * THAT CLICK IS NOW ALSO THE PLACEMENT. Naming the body and putting the
+     * feature on it were two clicks through the same information; the click
+     * that lands on the beam says both, so the exemption has to hold for the
+     * whole click rather than only until the body is known.
      */
-    if (
-        drawingState.interaction.phase ===
-        "idle" &&
-        isBodyAttachedTool(toolId)
-    ) {
+    if (isBodyAttachedTool(toolId)) {
         return false;
     }
 

@@ -198,9 +198,18 @@ console.log("---------------------------");
 
 const moment = outputs.moment || "";
 
+/*
+ * A MOMENT'S SOURCE CARRIES NO UNIT, BECAUSE IT CARRIES NO VALUE TEXT.
+ *
+ * The `M = ...` line beside each moment used to state the unit, and this check
+ * was about how that unit was spelled (`\cdot`, never a raw middle dot). That
+ * line is gone: the arc is the whole symbol, and a moment's value belongs in
+ * the Features tab. So what is asserted now is that no unit - and no middle dot
+ * - reaches the source at all.
+ */
 check(
-  "a moment's unit is written as \\cdot",
-  moment.includes("\\cdot"),
+  "a moment writes no unit text",
+  !moment.includes("\\cdot") && !moment.includes("kN") && !moment.includes("N\\ "),
   moment,
 );
 check("and never as a raw middle dot", !moment.includes("\u00B7"), moment);
@@ -265,7 +274,11 @@ check(
   !legacy.includes("\\u00B7"),
   legacy,
 );
-check("and still compiles as N cdot m", legacy.includes("\\cdot"), legacy);
+check(
+  "and no unit is compiled for a moment at all",
+  !legacy.includes("\\cdot") && !legacy.includes("\u00B7"),
+  legacy,
+);
 
 /* ===================================== a broken object cannot poison */
 
