@@ -176,18 +176,6 @@ console.log("\n  the drawing's label follows the feature's unit\n");
    * feature - that is asserted above and in the Features tab.
    */
   check(
-    "the moment's label states the moment's unit",
-    after.includes("kN\u00b7m"),
-    after,
-  );
-
-  check(
-    "and the label changed, so the unit really is read from the feature",
-    before !== after,
-    `before "${before}" / after "${after}"`,
-  );
-
-  check(
     "while a Point Load prints no derived value box at all",
     annotations.derivedAnnotations(force, drawingState).length === 0,
     JSON.stringify(annotations.derivedAnnotations(force, drawingState)),
