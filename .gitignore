@@ -63,3 +63,6 @@ golden-v2.json
 gs-*.json
 /support
 
+
+scratch-shots/
+.zz-check/
