@@ -194,7 +194,7 @@ async function main() {
                     cell?.click();
                     return { kind: "picked" };
                 }
-                const editor = [...document.querySelectorAll(".drawing-canvas-text-editor, .drawing-inline-entry")].find(shown);
+                const editor = [...document.querySelectorAll(".drawing-canvas-text-editor, .drawing-inline-entry, .drawing-note-entry")].find(shown);
                 if (editor) {
                     const input = editor.querySelector("textarea, input");
                     return {kind:"text", empty:!input?.value, dimension: !!editor.querySelector(".drawing-dimension-text-field")};
