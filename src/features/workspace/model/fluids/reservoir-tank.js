@@ -60,6 +60,7 @@
  */
 
 import enggDrawingState from "../../../../shared/model/drawing-state.js";
+import enggPipeDuct from "./pipe-duct.js";
 import {
   DEFAULT_VESSEL_HEIGHT,
 	DEFAULT_VESSEL_WIDTH,
@@ -687,14 +688,28 @@ export function outlineAttachment(vessel, point, tolerance = 0) {
 		return null;
 	}
 
+	/*
+	 * THE FOUR EDGES, NAMED AS `vesselSegments` NAMES THEM.
+	 *
+	 * The order is the rectangle's own: [0] bottom-left, [1] bottom-right,
+	 * [2] top-right, [3] top-left. So the FLOOR runs [0] -> [1] and the LID (or
+	 * the open mouth) runs [3] -> [2].
+	 *
+	 * THE TWO WERE SWAPPED, and it was not cosmetic: `followVessel` reads this
+	 * name to decide which row a held pipe follows, so a pipe attached to the
+	 * FLOOR was carried to the LID when the vessel was resized, and one on the
+	 * lid was dropped to the floor. The names here are the ones the walls are
+	 * drawn and reported under, so a pipe, an opening and a wall all say the same
+	 * side.
+	 */
 	const sides = [
 		{ name: "left", start: rect.corners[0], end: rect.corners[3] },
-		{ name: "bottom", start: rect.corners[3], end: rect.corners[2] },
-		{ name: "right", start: rect.corners[2], end: rect.corners[1] }
+		{ name: "bottom", start: rect.corners[0], end: rect.corners[1] },
+		{ name: "right", start: rect.corners[1], end: rect.corners[2] }
 	];
 
 	if (vesselStyleOf(vessel) === VESSEL_STYLES.closed) {
-		sides.push({ name: "top", start: rect.corners[1], end: rect.corners[0] });
+		sides.push({ name: "top", start: rect.corners[3], end: rect.corners[2] });
 	}
 
 	let best = null;
@@ -731,6 +746,218 @@ export function crossesVessel(vessel, run) {
 	}
 
 	return vesselSegments(vessel).some((side) => Boolean(segmentIntersection(start, end, side.start, side.end)));
+}
+
+/*
+ * ============================================================
+ * SEAT A PIPE'S MOUTH ON THE VESSEL IT WAS DRAWN ONTO
+ * ============================================================
+ *
+ * A pipe drawn up to a reservoir is meant to TOUCH it: the end is the point
+ * the student put on the wall, and the two drawings must meet there. Two
+ * ordinary gestures fall just short of that:
+ *
+ *   - the end landed NEAR the wall (the object snap was off, the grid put the
+ *     end beside the wall rather than on it), so there is a gap of a pixel or
+ *     two that reads as a disconnected pipe;
+ *   - the end is on a wall that has since moved, so the pipe stops short of
+ *     it - which is what a vessel resized after the pipe was drawn does.
+ *
+ * Either way the result should be ONE drawing, so this pulls the nearer end of
+ * the run onto the nearest wall and returns the run. The move is bounded: the
+ * end is only moved when it is within `tolerance` of the wall and when the
+ * wall is the vessel's SIDE it is facing - a pipe drawn from the other side of
+ * a tank does not get pulled through it, and a pipe whose end is nowhere near
+ * the vessel is left exactly where the student put it.
+ *
+ * Returns the run (its mouth end seated) or null when nothing was adjusted.
+ */
+export function refineVesselAttachment(vessel, run, tolerance = 2) {
+	const rect = vesselRect(vessel);
+
+	const start = run?.geometry?.start;
+	const end = run?.geometry?.end;
+
+	if (!rect || !finitePoint(start) || !finitePoint(end)) {
+		return null;
+	}
+
+	const direction = {
+		x: end.x - start.x,
+		y: end.y - start.y
+	};
+
+	const length = Math.hypot(direction.x, direction.y);
+
+	if (length < 1e-9) {
+		return null;
+	}
+
+	/* The end nearer the outline is the mouth; the other one belongs to the student. */
+	const startHit = outlineAttachment(vessel, start, tolerance);
+	const endHit = outlineAttachment(vessel, end, tolerance);
+
+	const hit = !startHit ? endHit : !endHit ? startHit : startHit.distance <= endHit.distance ? startHit : endHit;
+
+	if (!hit) {
+		return null;
+	}
+
+	const port = hit === startHit ? "start" : "end";
+
+	/* The way the pipe points at its mouth - the direction it arrives in. */
+	const arrivedFrom = port === "start" ? end : start;
+	const mouth = port === "start" ? start : end;
+
+	const unit = {
+		x: (mouth.x - arrivedFrom.x) / length,
+		y: (mouth.y - arrivedFrom.y) / length
+	};
+
+	/*
+	 * THE WALL'S OUTWARD NORMAL, DERIVED FROM THE GEOMETRY.
+	 *
+	 * Not from the side's NAME: the names are a labelling convention this module
+	 * has changed before, and a rule about which way a wall faces must not
+	 * depend on one. The direction from the vessel's own centre to the point on
+	 * the wall IS outward, for every wall, rotated or not.
+	 */
+	const localMouth = localOf(rect, hit.point);
+
+	const outwardLocal = {
+		x: localMouth.x - rect.width / 2,
+		y: localMouth.y - rect.height / 2
+	};
+
+	const outwardLength = Math.hypot(outwardLocal.x, outwardLocal.y);
+
+	const cos = Math.cos(rect.rotation);
+	const sin = Math.sin(rect.rotation);
+
+	/* The pipe's arrival direction, and the wall's normal, in the vessel's frame. */
+	const localUnit = {
+		x: unit.x * cos + unit.y * sin,
+		y: -unit.x * sin + unit.y * cos
+	};
+
+	if (outwardLength > 1e-9) {
+		const outward = {
+			x: outwardLocal.x / outwardLength,
+			y: outwardLocal.y / outwardLength
+		};
+
+		/*
+		 * THE PIPE MUST ARRIVE AT THE WALL, NOT LEAVE FROM IT.
+		 *
+		 * A direction pointing AWAY from the vessel is a pipe drawn outward from the
+		 * wall, and seating its end onto the wall would drag the run the wrong way.
+		 * An OPEN RESERVOIR'S MOUTH is the one wall a pipe arrives at DIGONALLY: a
+		 * pipe landing on the rim comes in from above, so pointing into the vessel
+		 * is exactly right there - hence `arrives` reads INWARD on the mouth and
+		 * OUTWARD on a wall.
+		 */
+		const along = localUnit.x * outward.x + localUnit.y * outward.y;
+
+		const arrives = hit.edge === "mouth" ? along > 1e-6 : along <= 1e-6;
+
+		if (!arrives) {
+			return null;
+		}
+	}
+
+	/* Already exactly on the wall: nothing to correct. */
+	if (hit.distance <= 1e-9) {
+		return null;
+	}
+
+	const seated = { x: hit.point.x, y: hit.point.y };
+
+	run.geometry = {
+		...run.geometry,
+		[port]: seated,
+
+		/*
+		 * THE SPAN FOLLOWS THE SEATED END. The walls are offset from the span (the
+		 * line the run was drawn along), so a mouth moved onto the wall without
+		 * its span leaving the two descriptions disagreeing by exactly the gap.
+		 */
+		span: {
+			start: { ...(port === "start" ? seated : run.geometry.span?.start || run.geometry.start) },
+			end: { ...(port === "end" ? seated : run.geometry.span?.end || run.geometry.end) }
+		}
+	};
+
+	return run;
+}
+
+/*
+ * ADOPT EVERY PIPE WHOSE MOUTH IS DRAWN AT THIS VESSEL.
+ *
+ * The attachment is a fact about the two DRAWINGS TOUCHING, not about which
+ * gesture produced them - so a pipe that arrived with a reopened file, from a
+ * source edit or from a tool this module does not know about is settled here, at
+ * the one moment the vessel is read for drawing. A pipe already attached is left
+ * alone (its own settle has seated it), and a pipe whose end is merely NEAR the
+ * wall is seated first so the hole that is then cut is cut exactly where the
+ * bore meets the outline.
+ *
+ * Returns the pipes it adopted, so a caller can report what happened.
+ */
+export function adoptTouchingPipes(vessel, objects = null, tolerance = 2.5) {
+	const list = vesselObjectList(objects);
+
+	if (!Array.isArray(list) || !isVesselType(vessel?.type)) {
+		return [];
+	}
+
+	const adopted = [];
+
+	list.forEach((run) => {
+		if (!run || run === vessel || run.type !== "pipe-duct" || run.engineering?.vesselId) {
+			return;
+		}
+
+		const start = run.geometry?.start;
+		const end = run.geometry?.end;
+
+		if (!finitePoint(start) || !finitePoint(end)) {
+			return;
+		}
+
+		const port = outlineAttachment(vessel, start, tolerance)
+			? "start"
+			: outlineAttachment(vessel, end, tolerance)
+				? "end"
+				: null;
+
+		if (!port) {
+			return;
+		}
+
+		/*
+		 * A PIPE THAT MERELY CROSSES THE VESSEL IS NOT CONNECTED TO IT. Its end is
+		 * beyond the far wall rather than on this one, so the band above has
+		 * already refused it - this is the second guarantee, stated where the
+		 * meaning is, that an overlap is never read as a join.
+		 */
+		if (crossesVessel(vessel, run) && !outlineAttachment(vessel, run.geometry[port], 1e-6)) {
+			return;
+		}
+
+		refineVesselAttachment(vessel, run, tolerance);
+
+		const seated = run.geometry?.[port] || { x: start.x, y: start.y };
+
+		if (!outlineAttachment(vessel, seated, 1e-6)) {
+			return;
+		}
+
+		recordPipeAttachment(vessel, run, port, seated);
+
+		adopted.push(run);
+	});
+
+	return adopted;
 }
 
 /*
@@ -1080,27 +1307,37 @@ export function defaultVesselSize() {
 /*
  * WHERE THE FLUID-LEVEL HANDLE IS.
  *
- * It sits on the SURFACE LINE, just inside its RIGHT end - the conventional
- * place for a level mark, and clear of the middle of the vessel where a body
- * drag begins. Its position is derived from the level, so a resize, a percentage
- * edit and a handle drag all agree without a stored copy.
- */
-/*
- * WHERE THE FLUID-LEVEL HANDLE IS.
+ * IT SITS AT THE MIDPOINT OF THE SURFACE LINE - the middle of the vessel, on the
+ * water line. That is the one place a student reaches for when they mean "the
+ * level": the middle of the tank. Its position is derived from the level, so a
+ * resize, a percentage edit and a handle drag all agree without a stored copy,
+ * and it is included in the vessel's snap anchors so it can be found exactly.
  *
- * It sits on the SURFACE LINE, just inside its RIGHT end - the conventional
- * place for a level mark, and clear of the middle of the vessel where a body
- * drag begins. Its position is derived from the level, so a resize, a percentage
- * edit and a handle drag all agree without a stored copy.
+ * IT IS THE ONLY GRIP INSIDE THE VESSEL. The corners and the four wall midpoints
+ * resize it; there is no separate body grip in the middle to compete with it, so
+ * a press in the centre of a tank always takes the level.
  */
 export function vesselLevelHandle(vessel) {
 	const segment = fluidLevelSegment(vessel);
+	const rect = vesselRect(vessel);
 
-	if (!segment) {
+	if (!segment || !rect) {
 		return null;
 	}
 
-	return { kind: "vessel-level", point: { x: segment.end.x, y: segment.end.y } };
+	/*
+	 * THE MIDDLE OF THE SURFACE, IN THE VESSEL'S OWN FRAME - so a rotated vessel's
+	 * grip stays on its surface and centred across it.
+	 */
+	const start = localOf(rect, segment.start);
+	const end = localOf(rect, segment.end);
+
+	const at = worldOf(rect, {
+		x: (start.x + end.x) / 2,
+		y: start.y
+	});
+
+	return { kind: "vessel-level", point: at };
 }
 
 /*
@@ -1142,6 +1379,318 @@ export function describeVessel(vessel) {
 	};
 }
 
+/*
+ * ============================================================
+ * THE OPENINGS WHERE A PIPE MEETS A WALL
+ * ============================================================
+ *
+ * A pipe that ends on a vessel is a CONNECTION: the two touch, and the wall is
+ * OPEN where the pipe meets it - a nozzle in a tank, not a pipe stopping short
+ * of an unbroken wall. Nothing about the connection is a second drawing object:
+ * an opening is derived from the pipes already on the sheet, exactly as the
+ * fluid level is derived from one percentage, so a pipe that is moved, deleted
+ * or undone takes its opening with it and there is nothing to keep in step.
+ *
+ * WHAT IS CUT, AND HOW WIDE. A pipe's schematic walls are what has to pass
+ * through the vessel, so an opening spans the run's own width across the wall,
+ * centred on the point where its centreline crosses it. A run meeting a wall
+ * square-on opens a gap its bore wide; one meeting it obliquely opens the length
+ * its mouth actually covers.
+ */
+
+/* The bore a run of unknown width is drawn at - see `boundarySeparation`. */
+const OPENING_DEFAULT_WIDTH = 5;
+
+/* The least wall left either side of an opening, so a side never vanishes. */
+const OPENING_END_MARGIN = 0.2;
+
+/* The width of a run's mouth, in drawing units. */
+function openingWidthOf(run) {
+	const separation = enggPipeDuct.boundarySeparation(run?.engineering || {});
+	const width = Number(separation);
+
+	return Number.isFinite(width) && width > 0 ? width : OPENING_DEFAULT_WIDTH;
+}
+
+/* The coordinate a side runs along, in the vessel's own frame. */
+function sideAxis(side) {
+	return side.name === "left" || side.name === "right" ? "y" : "x";
+}
+
+/*
+ * THE OPENINGS ON A VESSEL, from the pipes attached to it.
+ *
+ * Each opening is `{ side, centre, half }`, where `centre` is a distance along
+ * that side in the vessel's own frame (from its bottom-left corner) and `half`
+ * is how far either way the hole reaches. A run whose mouth lies the whole way
+ * along the wall it meets is refused: that is not an opening, it is the side
+ * ceasing to exist, and a schematic needs its sides.
+ */
+export function vesselOpenings(vessel, objects = null) {
+	const list = vesselObjectList(objects);
+	const rect = vesselRect(vessel);
+
+	if (!Array.isArray(list) || !rect || !isVesselType(vessel?.type)) {
+		return [];
+	}
+
+	const sides = vesselSegments(vessel);
+	const openings = [];
+
+	list.forEach((run) => {
+		if (!run || run === vessel || run.type !== "pipe-duct") {
+			return;
+		}
+
+		const attached = run.engineering?.vesselId === vessel.id;
+
+		if (!attached) {
+			return;
+		}
+
+		const start = run.geometry?.start;
+		const end = run.geometry?.end;
+
+		if (!finitePoint(start) || !finitePoint(end)) {
+			return;
+		}
+
+		const width = openingWidthOf(run);
+
+		/* The run's direction, in the vessel's own frame. */
+		const cos = Math.cos(rect.rotation);
+		const sin = Math.sin(rect.rotation);
+
+		const direction = {
+			x: (end.x - start.x) * cos + (end.y - start.y) * sin,
+			y: -(end.x - start.x) * sin + (end.y - start.y) * cos
+		};
+
+		sides.forEach((side) => {
+			const crossing = segmentIntersection(start, end, side.start, side.end);
+
+			if (!crossing) {
+				return;
+			}
+
+			const along = sideAxis(side);
+			const across = along === "x" ? "y" : "x";
+
+			const acrossLength = Math.abs(direction[across]);
+
+			/* Running along the wall: the mouth covers it, so nothing is cut. */
+			if (acrossLength < 1e-6) {
+				return;
+			}
+
+			const span = along === "y" ? rect.height : rect.width;
+
+			/*
+			 * WHERE ALONG THE SIDE THE MOUTH IS, in the vessel's own frame.
+			 *
+			 * `crossing` is the intersection object (`{ t, u, point }`), so it is the
+			 * POINT that is read - `localOf` answers a `{ x, y }`, and indexing the
+			 * intersection itself gave `undefined` and a `NaN` opening. `along` then
+			 * picks the coordinate that runs down that side.
+			 */
+			const centre = localOf(rect, crossing.point)[along];
+
+			/*
+			 * THE WIDTH THE MOUTH COVERS ALONG THE WALL: a run at angle θ to the
+			 * wall's normal covers `bore / cos θ` of its length - the full bore when
+			 * square-on, more when oblique.
+			 */
+			const half = Math.min(span / 2 - OPENING_END_MARGIN, Math.max(width / 2, (width / 2) / acrossLength));
+
+			openings.push({ side: side.name, centre, half });
+		});
+	});
+
+	return openings;
+}
+
+/*
+ * A VESSEL'S WALLS, AS INK - with the openings left out.
+ *
+ * Each wall comes back as the pieces that are still drawn, in world terms, so a
+ * single opening in a side is two segments and a side with no pipe is one. Two
+ * pipes whose holes meet are one hole rather than two overlapping cuts, and the
+ * merge is done here so the drawn wall and the hole can never disagree about
+ * where one ends and the other begins.
+ *
+ * The result is keyed by side name, and every side is present - an empty list
+ * would mean the side is open end to end, which is a hole and not a wall.
+ */
+export function vesselWallsWithOpenings(vessel, objects = null) {
+	const rect = vesselRect(vessel);
+
+	if (!rect) {
+		return [];
+	}
+
+	const openings = vesselOpenings(vessel, objects);
+
+	return vesselSegments(vessel).map((side) => {
+		const span = side.name === "left" || side.name === "right" ? rect.height : rect.width;
+
+		const cuts = openings
+			.filter((opening) => opening.side === side.name)
+			.map((opening) => ({
+				from: Math.max(OPENING_END_MARGIN, opening.centre - opening.half),
+				to: Math.min(span - OPENING_END_MARGIN, opening.centre + opening.half)
+			}))
+			.filter((cut) => cut.to > cut.from)
+			.sort((a, b) => a.from - b.from);
+
+		/* Merged, so two nearly-touching holes are one hole. */
+		const merged = [];
+
+		cuts.forEach((cut) => {
+			const last = merged[merged.length - 1];
+
+			if (last && cut.from <= last.to + 1e-6) {
+				last.to = Math.max(last.to, cut.to);
+				return;
+			}
+
+			merged.push({ ...cut });
+		});
+
+		const at = (value) => {
+			const local = localOf(rect, side.start);
+			const along = sideAxis(side);
+
+			return worldOf(rect, {
+				x: along === "x" ? value : local.x,
+				y: along === "y" ? value : local.y
+			});
+		};
+
+		const pieces = [];
+		let cursor = 0;
+
+		merged.forEach((cut) => {
+			if (cut.from - cursor > 1e-6) {
+				pieces.push({ from: cursor, to: cut.from });
+			}
+
+			cursor = Math.max(cursor, cut.to);
+		});
+
+		if (span - cursor > 1e-6) {
+			pieces.push({ from: cursor, to: span });
+		}
+
+		return {
+			name: side.name,
+			pieces: pieces
+				.filter((piece) => piece.to - piece.from > 1e-6)
+				.map((piece) => ({ start: at(piece.from), end: at(piece.to) }))
+		};
+	});
+}
+
+/*
+ * THE SHORT SLEEVES WHERE A PIPE PASSES THROUGH A WALL.
+ *
+ * One per attached pipe: the run's two walls carried a little way INSIDE the
+ * vessel, so the pipe reads as entering the tank through a nozzle rather than
+ * stopping against a hole. The depth is a share of the vessel's smaller side,
+ * capped by the run's own bore - so it is a short, proportional sleeve on a big
+ * tank and a modest one on a small tank - and it is never more than a third of
+ * the way across, so two nozzles on opposite walls cannot meet in the middle.
+ *
+ * Nothing is stored: this is derived from the vessel and the pipes on the live
+ * sheet, so it follows a resize and disappears when the pipe is deleted.
+ */
+export function vesselNozzles(vessel, objects = null) {
+	const list = vesselObjectList(objects);
+	const rect = vesselRect(vessel);
+
+	if (!Array.isArray(list) || !rect || !isVesselType(vessel?.type)) {
+		return [];
+	}
+
+	const depth = Math.max(
+		0.5,
+		Math.min(rect.width, rect.height) * 0.06
+	);
+
+	const nozzles = [];
+
+	list.forEach((run) => {
+		if (!run || run === vessel || run.type !== "pipe-duct") {
+			return;
+		}
+
+		if (run.engineering?.vesselId !== vessel.id) {
+			return;
+		}
+
+		const start = run.geometry?.start;
+		const end = run.geometry?.end;
+
+		if (!finitePoint(start) || !finitePoint(end)) {
+			return;
+		}
+
+		const walls = enggPipeDuct.boundaryLinesOf(run);
+
+		if (!Array.isArray(walls) || walls.length !== 2) {
+			return;
+		}
+
+		/*
+		 * WHICH WAY IS "IN". The run's mouth is the end it was attached at, so the
+		 * sleeve continues the way the pipe was travelling - from its tail, through
+		 * the mouth, and on past the wall into the tank. Taking the opposite
+		 * direction carried the sleeve back OUT of the vessel, which put a stub
+		 * outside every connection.
+		 */
+		const port = run.engineering?.vesselPort === "start" ? "start" : "end";
+
+		const mouth = port === "start" ? start : end;
+		const tail = port === "start" ? end : start;
+
+		const length = Math.hypot(mouth.x - tail.x, mouth.y - tail.y);
+
+		if (length < 1e-9) {
+			return;
+		}
+
+		const inward = { x: (mouth.x - tail.x) / length, y: (mouth.y - tail.y) / length };
+
+		/*
+		 * THE SLEEVE'S TWO WALLS: each pipe wall's end, carried along `inward`. The
+		 * wall is identified by which stored end it stops at, so the sleeve is a
+		 * continuation of THAT wall and not a guess at its side.
+		 */
+		const atMouth = (wall) => {
+			const ends = [wall.start, wall.end];
+
+			return ends.reduce((best, point) =>
+				Math.hypot(point.x - mouth.x, point.y - mouth.y) <
+				Math.hypot(best.x - mouth.x, best.y - mouth.y)
+					? point
+					: best
+			);
+		};
+
+		const sleeve = (wall) => {
+			const from = atMouth(wall);
+
+			return {
+				start: { x: from.x, y: from.y },
+				end: { x: from.x + inward.x * depth, y: from.y + inward.y * depth }
+			};
+		};
+
+		nozzles.push({ a: sleeve(walls[0]), b: sleeve(walls[1]), runId: run.id });
+	});
+
+	return nozzles;
+}
+
 const enggVessel = {
 	RESERVOIR_TYPE,
 	VESSEL_STYLES,
@@ -1163,6 +1712,8 @@ const enggVessel = {
 	interiorSpan,
 	heightAtPoint,
 	outlineAttachment,
+	refineVesselAttachment,
+	adoptTouchingPipes,
 	crossesVessel,
 	followVessel,
 	recordPipeAttachment,
@@ -1185,7 +1736,10 @@ const enggVessel = {
 	fluidLevelHeadroom,
 	clampFluidPercent,
 	setFluidLevelEnabled,
-	setFluidLevelPercent
+	setFluidLevelPercent,
+	vesselOpenings,
+	vesselWallsWithOpenings,
+	vesselNozzles
 };
 
 export default enggVessel;

@@ -170,18 +170,19 @@ function drawPreview(svg, graph, box = null) {
   graph.geometry.height = height;
 
   /*
-   * THE EDITOR HAS NO OUTSIDE, SO IT RESERVES NO MARGIN.
+   * THE PREVIEW RESERVES THE SAME INSET A PLACED GRAPH DOES.
    *
-   * A PLACED graph leaves an inset inside its box for the tick numbers that sit
-   * outside the plot area. The editor's box IS the canvas - its numbers are
-   * drawn inside it - so the inset is zero. Inheriting the placed graph's inset
-   * shrank the plot area and pushed it off-centre, leaving a wide empty band on
-   * one side of the preview.
+   * A placed graph leaves a margin inside its box for the tick numbers that sit
+   * OUTSIDE the plot area - the labels are placed beyond the axes' ends, so a
+   * plot area flush with the canvas had its outer numbers and both axis names
+   * clipped at the edge of the stage. The editor owns the whole canvas, so the
+   * margin is its own, taken from the shared `GRAPH_INSET` - which is what makes
+   * the preview the same picture the sheet will show, edge for edge.
    *
-   * This is the graph's own property, not a rule about where it is drawn, which
-   * is why it is set on the working copy and restored with the rest.
+   * It is set on the working copy and restored with the rest, so the student's
+   * stored dimensions are never changed by looking at the graph.
    */
-  graph.geometry.graphInset = { left: 0, right: 0, top: 0, bottom: 0 };
+  graph.geometry.graphInset = { ...enggMathModel.GRAPH_INSET };
 
   /*
    * DRAWING SPACE GROWS UPWARD; SVG GROWS DOWNWARD.

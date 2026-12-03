@@ -42,6 +42,16 @@
 
 const STORAGE_KEY = "datum.theme";
 
+/*
+ * THE PICTURES THAT QUOTE A THEME TOKEN.
+ *
+ * Imported statically, unlike the renderer: this module has no dependencies of
+ * its own and loads nothing heavy, so it cannot delay start-up - and it is
+ * imported directly by `canvas-render.js` in any case, so a dynamic import here
+ * would only be bundled with it.
+ */
+import { repaintAllThemed } from "./themed-drawing.js";
+
 export const THEME_VALUES = ["system", "light", "dark"];
 
 /*
@@ -197,6 +207,14 @@ export function setThemePreference(preference) {
      * another.
      */
     repaintCanvasForTheme();
+
+    /*
+     * THE MEASURED PALETTE FOLLOWS TOO. A graph table reads the theme's own
+     * resolved colours rather than a CSS variable, so a drawing already on the
+     * canvas has to be painted again from the new palette - the pictures that
+     * quote a token are on screen, and repainting them is a colour write.
+     */
+    repaintAllThemed();
 
     try {
         globalThis.localStorage?.setItem(STORAGE_KEY, chosen);

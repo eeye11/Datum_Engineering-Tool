@@ -919,6 +919,14 @@ export function beginOrCompleteGeometry(
                 .staticsTarget
         ) {
             /*
+             * A FREE SUPPORT OR CONNECTION IS OPENED IN THE SAME PHASE A
+             * MOMENT IS. Every body-attached tool shares `statics-attach`,
+             * and a free one - no body under the click - starts there with no
+             * target and takes its points from the pointer exactly as a
+             * moment does. Only the MOMENT has a construction of its own to
+             * enter, so only the moment returns from this branch.
+             */
+            /*
              * Both distributed loads are body-attached, but they
              * bring their own construction with them: they have
              * to be told which body they load, then walk the

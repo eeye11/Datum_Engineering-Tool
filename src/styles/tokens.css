@@ -255,6 +255,20 @@
     --axis-y-color: var(--precision-slate-500);
 
     /*
+     * THE SAME THREE STEPS, UNDER THE NAMES THE GRAPH TOOLS' SVG USES.
+     *
+     * A coordinate graph painted by the shared axes painter carries these three
+     * names as ATTRIBUTE values, because an SVG that is cloned into a picture
+     * cannot read the class rules. They are aliases of the drawing-surface tokens
+     * above, so a graph in an editor, a graph on the sheet and the workspace grid
+     * itself can never be three shades of grey. The dark block and the system
+     * block re-point the SAME names.
+     */
+    --datum-grid-minor: var(--grid-minor-color);
+    --datum-grid-major: var(--grid-major-color);
+    --datum-axis: var(--axis-x-color);
+
+    /*
      * THE INTERFACE LAYERS, named so each one is a decision rather than a
      * reused literal: the header sits above the menu bar, which sits above the
      * toolbar, which sits above the panels.
@@ -586,6 +600,12 @@
     --axis-x-color: #7FA3A1;
     --axis-y-color: #7FA3A1;
 
+    /* Re-stated below, in the graph tools' own names - see the light block. */
+    /* The graph SVG's names for the same three steps - see the light block. */
+    --datum-grid-minor: var(--grid-minor-color);
+    --datum-grid-major: var(--grid-major-color);
+    --datum-axis: var(--axis-x-color);
+
     /* The deep teal-charcoal is stated once, here, and named for the palette. */
     --datum-page: #142426;
     --datum-panel: #1B3032;
@@ -848,6 +868,12 @@
         --grid-major-color: #3E6365;
         --axis-x-color: #7FA3A1;
         --axis-y-color: #7FA3A1;
+
+        /* Re-stated below, in the graph tools' own names - see the light block. */
+        /* The graph SVG's names for the same three steps - see the light block. */
+        --datum-grid-minor: var(--grid-minor-color);
+        --datum-grid-major: var(--grid-major-color);
+        --datum-axis: var(--axis-x-color);
 
         --datum-page: #142426;
         --datum-panel: #1B3032;

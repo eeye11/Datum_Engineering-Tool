@@ -933,11 +933,11 @@
      * A COMPACT LABEL - 10.5px, DOWN FROM 12px.
      *
      * Eleven of these share one row, and at 12px the long names
-     * (Thermodynamics, Solid Mechanics, Mechanical Design) pushed the row into
-     * scrolling long before the window was actually narrow. The size is what
-     * makes the row fit. The SELECTED state, below, is what makes the active one
-     * unmistakable - so the two pull in opposite directions and the active
-     * toolset is the loudest thing on the row without the row itself being loud.
+     * (Thermodynamics, Solid Mechanics) pushed the row into scrolling long
+     * before the window was actually narrow. The size is what makes the row fit.
+     * The SELECTED state, below, is what makes the active one unmistakable - so
+     * the two pull in opposite directions and the active toolset is the loudest
+     * thing on the row without the row itself being loud.
      */
     font-size: 10.5px;
     font-weight: 600;

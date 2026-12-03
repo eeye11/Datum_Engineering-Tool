@@ -29,7 +29,10 @@
  * expressions, equations, variables and symbolic input, and its plots carry
  * labels and legends. Nothing in this task narrows that.
  */
-export const TEXT_ALLOWED_CATEGORIES = Object.freeze(["ANNOTATE", "MATH / ANALYSIS"]);
+export const TEXT_ALLOWED_CATEGORIES = Object.freeze([
+  "ANNOTATE",
+  "MATH / ANALYSIS",
+]);
 
 /*
  * THE TOOLS THAT CREATE AN INDEPENDENT TEXT OBJECT.

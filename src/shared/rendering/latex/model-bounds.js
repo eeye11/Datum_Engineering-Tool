@@ -39,6 +39,7 @@ import {
   PARTICLES_RADIUS,
   SUPPORT_GROUND,
   SUPPORT_SIZE,
+  drawnSupportSize,
   TRUSS_DEPTH,
   LABEL_REACH,
 } from "./symbol-sizes.js";
@@ -280,8 +281,19 @@ export function objectBounds(object) {
         const out = { x: Math.cos(angle), y: Math.sin(angle) };
         const across = { x: -out.y, y: out.x };
 
-        const along = SUPPORT_SIZE;
-        const outward = SUPPORT_SIZE + SUPPORT_GROUND / 2 + (type === "roller-support" ? 3.5 : 0);
+        /*
+         * THE SYMBOL'S SIZE IS THE STUDENT'S, so the room reserved is the room
+         * the DRAWN symbol takes - not the room the conventional one would. A
+         * support resized to twice its default must not have half its ink
+         * outside the fitted view.
+         */
+        const scale =
+          drawnSupportSize(geometry.supportSize) / SUPPORT_SIZE;
+
+        const along = SUPPORT_SIZE * scale;
+        const outward =
+          (SUPPORT_SIZE + SUPPORT_GROUND / 2 + (type === "roller-support" ? 3.5 : 0)) *
+          scale;
 
         const offset = (u, v) => ({
           x: anchor.x + out.x * u + across.x * v,

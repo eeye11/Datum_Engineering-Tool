@@ -2260,6 +2260,23 @@ function rotationalArrowHit(
      * point through the same mapping the renderer used - and the
      * tolerance is a screen radius for the same reason.
      */
+    /*
+     * THE STORED RADIUS IS A DRAWING LENGTH - at whatever zoom the sheet is
+     * being looked at, not at a fixed size on the screen.
+     *
+     * `drawnArcRadius` answers the radius the moment is DRAWN at (its own
+     * `arcRadius`, or the shared default) in drawing units, and the camera's
+     * scale carries it into the screen space the pointer is measured in - the
+     * same conversion `appendRotationalArrow` uses, so a click lands on the arc
+     * the student can see. Reading `geometry.arcRadius` raw made a resized
+     * moment unpickable: the pointer is compared against an arc in screen space,
+     * and an absent radius (an unresized moment) compared against nothing at
+     * all.
+     */
+    const scale =
+        enggDrawingState.BASE_PIXELS_PER_UNIT *
+        Math.max(drawingState.camera?.zoom || 1, 1e-6);
+
     const arc =
         rotational.arcFor(
             enggDrawingState.engineeringToScreen(
@@ -2268,7 +2285,7 @@ function rotationalArrowHit(
                 drawingState
             ),
             momentIsClockwise(geometry),
-            geometry.arcRadius
+            rotational.drawnArcRadius(geometry.arcRadius) * scale
         );
 
     return rotational.arcContainsPoint(

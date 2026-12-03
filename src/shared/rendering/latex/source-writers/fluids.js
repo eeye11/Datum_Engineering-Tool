@@ -809,45 +809,97 @@ function serializeVessel(object) {
   /*
    * A VESSEL'S FILL IS ITS LIQUID, so a solid fill is not a filled outline: the
    * walls are always strokes, and the fill is the region under the surface.
+   *
+   * THE WALLS ARE CUT WHERE A PIPE MEETS THEM. The same pieces the canvas draws
+   * are written here - from the vessel model, which derives them from the pipes
+   * on the live sheet - so the compiled picture shows the nozzles the canvas
+   * shows, and a pipe that is deleted takes its opening out of the source too.
    */
-  const body = segments.map((segment) => line(segment.start, segment.end, options));
+  const walls = enggVessel.vesselWallsWithOpenings(object);
+
+  const wallPieces = walls.flatMap((wall) => wall.pieces);
+
+  const body = (wallPieces.length ? wallPieces : segments).map((segment) =>
+    line(segment.start, segment.end, options),
+  );
 
   /*
    * THE LIQUID IS PART OF THE TANK, so it is written in the same block - the
    * fill FIRST, so the walls paint over its edges, and then the surface. Both
    * come from the vessel model, so the compiled picture fills exactly what the
    * canvas fills and the surface sits at the same fraction of the interior.
+   *
+   * AND NOTHING IS FILLED UNLESS THE STUDENT ASKED FOR IT. A vessel has no fill
+   * by default - a Fluid schematic is line work - so the wash under the surface
+   * is written only when the Appearance tab's Fill is a solid colour. The canvas
+   * makes the same decision from the same two fields, so the picture and the
+   * source cannot disagree about whether a tank is filled.
+   */
+  const filled =
+    object.style?.fillMode === "solid" &&
+    String(object.style?.fill || "") !== "none";
+
+  /*
+   * THE SURFACE IS DRAWN WHETHER OR NOT THE TANK IS FILLED.
+   *
+   * A vessel always carries a level - it is where the liquid IS, and the one
+   * thing a student moves - so the surface line belongs on the sheet even when
+   * no wash is chosen. Only the FILL depends on the Appearance tab's Fill; the
+   * line is part of the schematic.
    */
   if (enggVessel.fluidLevelEnabledOf(object)) {
-    /* The liquid takes the vessel's own Fill colour, exactly as the canvas does. */
-    const hex = /^#[0-9a-fA-F]{6}$/.test(String(object.style?.fill || ""))
-      ? String(object.style.fill).toLowerCase()
-      : enggVessel.FLUID_LEVEL_DEFAULT_FILL;
+    const level = enggVessel.fluidLevelRegion(object);
 
-    const ink = colourOfHex(hex) || "black";
-    const opacity = number(enggVessel.FLUID_LEVEL_DEFAULT_OPACITY);
-    const region = enggVessel.fluidLevelRegion(object);
-    const liquid = [];
+    if (filled) {
+      /* The liquid takes the vessel's own Fill colour, exactly as the canvas does. */
+      const hex = /^#[0-9a-fA-F]{6}$/.test(String(object.style?.fill || ""))
+        ? String(object.style.fill).toLowerCase()
+        : enggVessel.FLUID_LEVEL_DEFAULT_FILL;
 
-    if (region && region.points.length >= 3) {
-      const fillName = hex.match(/^#([0-9a-fA-F]{6})$/);
+      const ink = colourOfHex(hex) || "black";
+      const opacity = number(enggVessel.FLUID_LEVEL_DEFAULT_OPACITY);
+      const liquid = [];
 
-      if (fillName && ink !== "black" && ink !== "white") {
-        liquid.push(`\\definecolor{${ink}}{HTML}{${fillName[1].toUpperCase()}}`);
+      if (level && level.points.length >= 3) {
+        const fillName = hex.match(/^#([0-9a-fA-F]{6})$/);
+
+        if (fillName && ink !== "black" && ink !== "white") {
+          liquid.push(
+            `\\definecolor{${ink}}{HTML}{${fillName[1].toUpperCase()}}`,
+          );
+        }
+
+        liquid.push(
+          `\\fill[${ink}, fill opacity=${opacity}] ${level.points
+            .map((corner) => point(corner.x, corner.y))
+            .join(" -- ")} -- cycle;`,
+        );
       }
 
-      liquid.push(
-        `\\fill[${ink}, fill opacity=${opacity}] ${region.points
-          .map((corner) => point(corner.x, corner.y))
-          .join(" -- ")} -- cycle;`
-      );
+      body.unshift(...liquid);
     }
 
-    if (region?.segment) {
-      liquid.push(line(region.segment.start, region.segment.end, options));
+    if (level?.segment) {
+      body.unshift(line(level.segment.start, level.segment.end, options));
     }
+  }
 
-    body.unshift(...liquid);
+  /*
+   * THE NOZZLES: the short sleeves where a pipe passes through a wall.
+   *
+   * The same two lines the canvas draws at each connection, from the vessel
+   * model, so the compiled picture shows a pipe entering the tank rather than
+   * stopping at a hole in its side.
+   */
+  const nozzles = enggVessel.vesselNozzles(object);
+
+  if (nozzles.length) {
+    body.unshift(
+      ...nozzles.flatMap((nozzle) => [
+        line(nozzle.a.start, nozzle.a.end, options),
+        line(nozzle.b.start, nozzle.b.end, options),
+      ]),
+    );
   }
 
   return withDefinitions(definitions, [`% DAETUM VESSEL: ${settings}`, ...body]);

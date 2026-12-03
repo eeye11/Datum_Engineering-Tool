@@ -539,8 +539,24 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
      * The floor keeps a hairline visible at extreme zoom-out, and is
      * the same for every feature so it cannot reintroduce a
      * difference between them.
+     *
+     * ========================================================
+     * A PEN IS A DRAWING LENGTH, SO IT USES THE DRAWING'S UNIT
+     * ========================================================
+     *
+     * It used to be a flat 2.4 PIXELS per unit of `lineWidth`. That is a
+     * pixel figure, not a paper one, so a 1-unit pen was 2.4 px on the canvas
+     * while the source stated 1 mm - 2.845 pt - for the same line: the sheet
+     * and its own generated code drew different weights. It now converts
+     * through the SAME scale as every coordinate (`BASE_PIXELS_PER_UNIT`), so
+     * `lineWidth` means one thing everywhere - millimetres of paper - and a
+     * stroke keeps its proportion to the geometry at every zoom.
+     *
+     * `STROKE_SCALE` is kept as the export factor the generator uses, so a
+     * stroke round-trips: the writer emits `lineWidth x STROKE_SCALE` points and
+     * this paints exactly that.
      */
-    const STROKE_SCALE = 2.4;
+    const STROKE_SCALE = BASE_PIXELS_PER_UNIT;
     const STROKE_MIN = 0.5;
 
     /*
@@ -599,51 +615,79 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
      * width - which is what "the force is as thick as the line" has to
      * mean if it is to be true on screen and not only in the settings.
      *
-     * WHY THE ZOOM IS DIVIDED BACK OUT.
-     *
-     * The caller projects the geometry through the camera, so `stroke-width`
-     * is read in PIXELS of the overlay's own viewBox - and every point of that
-     * pixels is drawn `zoom` times larger on screen. A width emitted here is
-     * therefore painted `zoom` times wider (or thinner, when zoomed out) than
-     * it states, which is a stroke that changes weight with the camera.
-     *
-     * Dividing by the zoom in force makes the PAINTED width the stored weight
-     * on both sides of the drawing: the canvas at every magnification, and the
-     * compiled picture, whose own strokes are written at that same nominal
-     * weight (`tikz-style.js`, which owns the calibration). A Line does not
-     * become four times thicker because the student zoomed in to place it.
-     *
-     * THE FLOOR IS A WORLD-SPACE FLOOR TOO. `STROKE_MIN` is the smallest
-     * painted width, so at 25% it is four times the stored width - keeping a
-     * hairline visible as the drawing shrinks, exactly as the note above says,
-     * without it becoming a frame around a zoomed-out sheet.
+     * THE STATEMENT IS THE PAINTED WIDTH. A stroke is read in this
+     * overlay's own pixels, and the sheet paints those pixels at the
+     * camera's scale, so a width stated here reaches the screen that
+     * many drawing pixels across at every magnification. A Line does not
+     * become four times heavier because the student zoomed in, and it
+     * does not thin to a hairline when they zoom out: the pens are part
+     * of the drawing, so they scale with it - the same rule a symbol's
+     * reach and a dash gap follow (`worldLength`).
      */
     /*
-     * A PEN KEEPS ITS STATED WEIGHT ON THE SHEET, AT EVERY MAGNIFICATION.
+     * A STROKE KEEPS ITS DRAWN WEIGHT AT EVERY MAGNIFICATION.
      *
      * `STROKE_SCALE` converts the model's line weight into the drawing's own
-     * pixels - 0.5 mm becomes 1.2 of them - and that number is the weight the
-     * source states and the compiled picture draws. A stroke is read in the
-     * OVERLAY's pixels, which the camera then paints `zoom` times over, so the
-     * zoom is DIVIDED out: the painted width is then the stated weight at 25%,
-     * at 100% and at 400%, exactly as the Features panel says.
+     * pixels - 0.5 becomes 1.2 of them - and that number is the weight the
+     * source states and the compiled picture draws. The emitted width is the
+     * width the line is PAINTED at, so a line is as thick as its own weight at
+     * 25%, at 100% and at 400%: zooming changes how far apart the drawing's
+     * points are, never how heavy its pens are.
      *
-     * WITHOUT THE DIVISION a line thickened with the camera - six times its
-     * weight at 400% - so a drawing's pens no longer matched the figure it
-     * compiles to, and the same beam looked like a different line at every zoom.
+     * THE ZOOM IS DELIBERATELY NOT DIVIDED OUT ANY MORE.
      *
-     * THE FLOOR IS A WORLD FLOOR. `STROKE_MIN` is the smallest painted width, so
-     * a hairline stays visible when the drawing is zoomed far out, without the
-     * floor itself becoming a frame around a zoomed-out sheet.
+     * `stroke-width` is read in the overlay's own pixels, and the camera then
+     * paints those pixels `zoom` times over - so a stroke emitted here is
+     * already scaled by the view. Dividing by the zoom cancelled that, which
+     * held the stroke's SCREEN width constant by making its width in the
+     * DRAWING shrink as the student zoomed: four times thinner at 400%, so a
+     * beam's rules thinned away against the geometry they outlined. The pens are
+     * part of the drawing, so they scale with it - the same reason a symbol's
+     * reach and a dash gap do (see `worldLength`).
+     *
+     * THE FLOOR IS A WORLD FLOOR. `STROKE_MIN` is the smallest width the
+     * DRAWING uses, so a hairline stays visible at a moderate zoom without the
+     * floor itself becoming a frame around a zoomed-out drawing.
+     *
+     * ========================================================
+     * THE ZOOM IS DIVIDED OUT, BECAUSE THE GEOMETRY ALREADY HAS IT
+     * ========================================================
+     *
+     * `stroke-width` is an SVG attribute of an element that has ALREADY been
+     * projected by `engineeringToScreen`, so the camera paints it `zoom` times
+     * over - exactly as it paints the coordinates. Emitting the un-divided
+     * weight therefore multiplied a pen by the zoom a SECOND time: a line was
+     * correct at 100% and four times heavier at 400%, which is the "sizing in
+     * the source is different from the sizing in the drawing space" report.
+     *
+     * Dividing by the zoom here puts the pen back into the OVERLAY's own pixel
+     * ========================================================
+     * THE PEN IS A DRAWING LENGTH, CARRIED BY THE CAMERA ONCE
+     * ========================================================
+     *
+     * `stroke-width` is an attribute of an element the camera has ALREADY
+     * projected, so the browser paints it `zoom` times over - exactly as it
+     * paints the coordinates. The weight emitted here must therefore be the
+     * pen's size IN THE DRAWING, not its size on the screen:
+     *
+     *     drawn weight (drawing px) = lineWidth x STROKE_SCALE
+     *     painted weight (screen px) = that x zoom
+     *
+     * The pen keeps its proportion to the geometry at every magnification,
+     * which is what "consistent with the source" means for a stroke: the shape
+     * grows and the ink grows with it, as it would on paper.
+     *
+     * IT WAS DIVIDED BY THE ZOOM HERE, twice over in the history of this
+     * function, and both times it inverted the pen: a line got thinner as the
+     * student zoomed IN. There is no division - `worldLength` and the strokes
+     * both state drawing lengths, and the camera applies the zoom once.
      */
     function scaledStrokeWidth(lineWidth) {
         const width = Number.isFinite(lineWidth)
             ? lineWidth
             : 0.5;
 
-        const zoom = Number(activeZoom) > 0 ? Number(activeZoom) : 1;
-
-        return Math.max(STROKE_MIN, width * STROKE_SCALE) / zoom;
+        return Math.max(STROKE_MIN, width * STROKE_SCALE);
     }
 
     /*

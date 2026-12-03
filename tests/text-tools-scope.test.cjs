@@ -80,7 +80,6 @@ const requireModule = (name) => require(modulePath(name));
       "THERMODYNAMICS",
       "HEAT TRANSFER",
       "SOLID MECHANICS",
-      "MECHANICAL DESIGN",
       "CONTROLS",
     ].every((category) => !textTools.categoryAllowsText(category)),
   );

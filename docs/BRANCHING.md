@@ -19,7 +19,6 @@ main                    stable, tested releases
     ├── category/thermodynamics
     ├── category/heat-transfer
     ├── category/solid-mechanics
-    ├── category/mechanical-design
     ├── category/controls
     ├── category/math-analysis
     └── category/shared-infra
@@ -221,7 +220,6 @@ not exclusive ownership.
 | THERMODYNAMICS | `category/thermodynamics` | Control Volume, Piston Cylinder (with/without stoppers), Process Diagrams (Process Plot, Saturation Curve, Process Path with bendable segments, Const Temp/Pressure Lines), State Point, Heat Transfer (Heat Entering / Leaving), Work (Electric / Mechanical) | `editor/thermodynamics/`, `features/thermodynamics/`, `rendering/entities/draw-thermodynamics.js`, `core/selection/selection-transform.js` (group move/resize) |
 | HEAT TRANSFER | `category/heat-transfer` | Wall, Layer, Heat Flux, Temperature, Convection, Radiation | `editor/toolbar/tools.js` (registration), shared creation path |
 | SOLID MECHANICS | `category/solid-mechanics` | Beam, Shaft, Load, Stress, Strain, Boundary Condition | `editor/toolbar/tools.js` (registration), shared creation path |
-| MECHANICAL DESIGN | `category/mechanical-design` | Part, Hole, Shaft, Gear, Fastener, Section View | `editor/toolbar/tools.js` (registration), shared creation path |
 | CONTROLS | `category/controls` | Block, Input, Output, Sensor, Controller, Signal Arrow | `editor/toolbar/tools.js` (registration), shared creation path |
 | MATH / ANALYSIS | `category/math-analysis` | Point, Function, Vector, Graph, Equation | `editor/toolbar/tools.js` (registration), shared creation path |
 | SHARED INFRA | `category/shared-infra` | *(none — cross-cutting)* | `core/units/`, `core/geometry/`, `core/snapping/`, `rendering/`, `editor/toolbar/tools.js`, `editor/toolbar/toolbar-render.js`, `editor/interaction/selection.js`, `editor/interaction/canvas-click.js`, `editor/panels/feature-panel*.js` |

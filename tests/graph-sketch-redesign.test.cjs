@@ -335,9 +335,15 @@ check(
 );
 
 check(
-  "its scale is the canvas divided by the range, per axis",
-  Math.abs(fitted.mapping.scaleX - 1000 / (drawn.xMax - drawn.xMin)) < 1e-9 &&
-    Math.abs(fitted.mapping.scaleY - 600 / (drawn.yMax - drawn.yMin)) < 1e-9,
+  "its scale is one scale, fitted to the smaller axis, on both axes",
+  Math.abs(
+    fitted.mapping.scale -
+      Math.min(
+        1000 / (drawn.xMax - drawn.xMin),
+        600 / (drawn.yMax - drawn.yMin),
+      ),
+  ) < 1e-9 &&
+    Math.abs(fitted.mapping.scaleX - fitted.mapping.scaleY) < 1e-9,
   `${fitted.mapping.scaleX} x ${fitted.mapping.scaleY}`,
 );
 
@@ -371,7 +377,13 @@ check(
   "with the mapping re-measured to the new canvas",
   afterResize.mapping.right === 1400 &&
     afterResize.mapping.bottom === 500 &&
-    Math.abs(afterResize.mapping.scaleX - 1400 / (drawn.xMax - drawn.xMin)) < 1e-9,
+    Math.abs(
+      afterResize.mapping.scale -
+        Math.min(
+          1400 / (drawn.xMax - drawn.xMin),
+          500 / (drawn.yMax - drawn.yMin),
+        ),
+    ) < 1e-9,
   JSON.stringify(afterResize.mapping),
 );
 
@@ -1004,11 +1016,22 @@ function originFor(bounds, width = 900, height = 520) {
 
 /* The pixel a graph coordinate maps to, from the range in force. */
 const project = (state, x, y) => {
-  const { limits, canvas } = state;
+  const { limits, mapping } = state;
+
+  /*
+   * ONE SCALE, FROM THE MAPPING'S OWN PLOT RECTANGLE.
+   *
+   * The editor draws x and y at the SAME scale (a circle must be a circle), so
+   * the plot area is centred in the canvas with a margin on the axis that has
+   * room to spare. Projecting from the canvas's full width and height - which is
+   * what this helper used to do - would describe the per-axis stretch the editor
+   * no longer applies.
+   */
+  const plot = mapping.plot;
 
   return {
-    x: ((x - limits.xMin) / (limits.xMax - limits.xMin)) * canvas.width,
-    y: ((limits.yMax - y) / (limits.yMax - limits.yMin)) * canvas.height,
+    x: plot.left + ((x - limits.xMin) / (limits.xMax - limits.xMin)) * (plot.right - plot.left),
+    y: plot.bottom - ((y - limits.yMin) / (limits.yMax - limits.yMin)) * (plot.bottom - plot.top),
   };
 };
 
@@ -1067,16 +1090,18 @@ check(
 );
 
 check(
-  "and the mapping reports the per-axis scale of THIS canvas and range",
+  "and the mapping reports ONE scale for this canvas and range",
   Math.abs(
     asymmetric.state.mapping.scaleX -
-      asymmetric.state.mapping.width /
-        (asymmetric.state.limits.xMax - asymmetric.state.limits.xMin),
-  ) < 1e-9 &&
-    Math.abs(
-      asymmetric.state.mapping.scaleY -
+      Math.min(
+        asymmetric.state.mapping.width /
+          (asymmetric.state.limits.xMax - asymmetric.state.limits.xMin),
         asymmetric.state.mapping.height /
           (asymmetric.state.limits.yMax - asymmetric.state.limits.yMin),
+      ),
+  ) < 1e-9 &&
+    Math.abs(
+      asymmetric.state.mapping.scaleX - asymmetric.state.mapping.scaleY,
     ) < 1e-9,
   `${asymmetric.state.mapping.scaleX} x ${asymmetric.state.mapping.scaleY}`,
 );
@@ -1129,9 +1154,16 @@ sketchEditor.closeSketchEditor();
 const uneven = atPoint(0, 0, 400, 900);
 
 check(
-  "a tall canvas fills its box on both axes",
-  Math.abs(uneven.state.mapping.scaleX - 400 / (uneven.state.limits.xMax - uneven.state.limits.xMin)) < 1e-9 &&
-    Math.abs(uneven.state.mapping.scaleY - 900 / (uneven.state.limits.yMax - uneven.state.limits.yMin)) < 1e-9,
+  "a tall canvas keeps one scale, centred in its box",
+  Math.abs(
+    uneven.state.mapping.scale -
+      Math.min(
+        400 / (uneven.state.limits.xMax - uneven.state.limits.xMin),
+        900 / (uneven.state.limits.yMax - uneven.state.limits.yMin),
+      ),
+  ) < 1e-9 &&
+    Math.abs(uneven.state.mapping.scaleX - uneven.state.mapping.scaleY) < 1e-9 &&
+    uneven.state.mapping.plot.top > 0,
   JSON.stringify(uneven.state.mapping),
 );
 

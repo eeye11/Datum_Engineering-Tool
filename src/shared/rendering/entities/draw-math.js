@@ -645,8 +645,17 @@ export function drawMathGraph({ svg, parentSvg, entity, style, toScreen }) {
     });
   }
 
-  /* The axis names, at the ends of the axes that are actually drawn. */
-  if (display.showAxisNames !== false) {
+  /*
+   * THE AXIS NAMES, AT THE ENDS OF THE AXES THAT ARE ACTUALLY DRAWN.
+   *
+   * THE SHARED PAINTER ALREADY PRINTS THEM when `showAxisLabels` is on, so they
+   * are only drawn here when it is off - a graph whose stored settings predate
+   * that control. Drawing both put two `x`s and two `y`s a few millimetres
+   * apart, which read as a rendering fault rather than as a label.
+   */
+  const painterLabelsAxes = graphGrid.showAxisLabels === true;
+
+  if (display.showAxisNames !== false && !painterLabelsAxes) {
     const origin = mapping.origin;
 
     const xAxisVisible =

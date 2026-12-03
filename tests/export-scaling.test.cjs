@@ -262,10 +262,16 @@ console.log("\nC. Stroke presets and effective widths");
 console.log("--------------------------------------");
 
 /*
- * THE PRESETS ARE MODEL WIDTHS - the same scale the canvas paints in. `thin` is
- * 0.5, which the sheet draws 1.2 px wide and the source states as 1.2 pt; TikZ's
- * own `thin` (0.4pt) is a PRINT size and would be a hairline on a figure drawn at
- * DAETUM's scale.
+ * THE PRESETS ARE MODEL WIDTHS - the same scale the canvas paints in.
+ *
+ * ONE UNIT OF `lineWidth` IS A TENTH OF A MILLIMETRE OF INK, and both sides
+ * convert it the same way: the canvas paints `width x POINTS_PER_LINE_WIDTH x
+ * 96/72` pixels and the source states `width x POINTS_PER_LINE_WIDTH` points -
+ * the SAME length of paper, measured twice.
+ *
+ * This comment used to say `thin` (0.5) "is drawn 1.2 px and stated as 1.2 pt",
+ * which was two different lengths: 1.2 px is 0.9 pt. That is the disagreement
+ * this whole calibration exists to remove.
  */
 const NOMINAL = {
   "ultra-thin": 0.25,

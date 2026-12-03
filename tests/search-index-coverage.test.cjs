@@ -156,12 +156,26 @@ Object.values(tools.disciplineToolGroups).forEach(addGroups);
   "coordinate-system-3d",
 ].forEach((id) => expectedTools.add(id));
 
+/*
+ * THE GROUPED DISCIPLINES: every tool the toolbar shows under a heading, in
+ * the order the toolbar arranges them. Read from the SAME group tables the
+ * toolbar renders, so a tool that moves between groups is still found.
+ */
+[
+  tools.disciplineToolGroups.ANNOTATE,
+  tools.disciplineToolGroups["SOLID MECHANICS"],
+  tools.disciplineToolGroups.CONTROLS,
+  tools.MATH_TOOL_GROUPS,
+]
+  .flatMap((groups) => groups.flatMap((group) => group.tools || []))
+  .forEach((tool) => expectedTools.add(tool.id));
+
 /* The flat disciplines: their labels, mapped to ids as the toolbar maps them. */
 const idByLabel = new Map(
   Object.entries(tools.drawToolLabelById).map(([id, label]) => [label, id]),
 );
 
-["HEAT TRANSFER", "MECHANICAL DESIGN", "CONTROLS", "MATH / ANALYSIS"]
+["HEAT TRANSFER"]
   .flatMap((key) => tools.engineeringTools[key])
   .forEach((label) =>
     expectedTools.add(idByLabel.get(label) || label.toLowerCase().replace(/[^a-z]+/g, "-")),

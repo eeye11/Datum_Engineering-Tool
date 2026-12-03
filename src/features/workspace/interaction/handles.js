@@ -18,6 +18,7 @@ import enggPressureProfile from "../model/fluids/pressure-profile.js";
 import enggFlowProfile from "../model/fluids/flow-profile.js";
 import enggSectionPlane from "../model/fluids/section-plane.js";
 import enggLoadProfile from "../model/analysis/load-profile.js";
+import { drawnSupportSize } from "../../../shared/rendering/latex/symbol-sizes.js";
 import { COORDINATE_SYSTEM_TYPE } from "../constants.js";
 import { drawingCanvas } from "../dom.js";
 import { drawingState, editorState } from "../editor-state.js";
@@ -295,6 +296,26 @@ function loadHandles(
     return handles;
 }
 
+/*
+ * ============================================================
+ * A SUPPORT HAS ONE HANDLE: ITS SIZE
+ * ============================================================
+ *
+ * A support used to carry TWO handles that both sat on its anchor: a `position`
+ * handle that moved it along the member, and an `orientation` handle that turned
+ * it. Neither did what it looked like it did. The position handle could only
+ * slide the mark along the beam it was already on (the Features tab is where a
+ * support is repositioned), and the orientation handle was overridden on every
+ * render: a support's facing is DERIVED from its member's normal, so turning
+ * the handle changed a stored angle nobody read. Two grips in the middle of the
+ * symbol, and neither changed the drawing.
+ *
+ * The one thing a support genuinely needs a handle for is its SIZE - how large
+ * the symbol is drawn - so that is the handle it has. It sits `size` away from
+ * the anchor along `out`, which is exactly the point a drag has to follow, and
+ * it writes the same `geometry.supportSize` the Transform row and the source
+ * writer read.
+ */
 function supportHandles(
     object
 ) {
@@ -310,8 +331,7 @@ function supportHandles(
         enggDrawingState.BASE_PIXELS_PER_UNIT *
         drawingState.camera.zoom;
 
-    const reach =
-        14 / Math.max(scale, 1e-6);
+    const size = drawnSupportSize(g.supportSize);
 
     const angle =
         (Number(g.orientation) || 0) *
@@ -320,14 +340,10 @@ function supportHandles(
 
     return [
         {
-            kind: "position",
-            point: position
-        },
-        {
-            kind: "orientation",
+            kind: "support-size",
             point: {
-                x: position.x - Math.sin(angle) * reach,
-                y: position.y + Math.cos(angle) * reach
+                x: position.x + Math.cos(angle) * size,
+                y: position.y + Math.sin(angle) * size
             }
         }
     ];
@@ -1154,6 +1170,24 @@ function manipulationHandles(
 
         const level = enggVessel.vesselLevelHandle(object);
 
+        /*
+         * THE LEVEL'S HANDLE IS THE MIDDLE ONE.
+         *
+         * A vessel is a container, so the grip in the middle of it should be the
+         * one thing a student adjusts inside a vessel - its FLUID LEVEL - and it
+         * belongs where the surface is. A second, centred body grip drew a marker
+         * in the middle of the tank that moved the whole vessel, which is the one
+         * gesture the outer corners and edges already provide; the level is the
+         * only interior property there is.
+         *
+         * THE HANDLE STAYS ON THE SURFACE LINE. Dragging it up fills the tank and
+         * dragging it down empties it, and the vessel's own geometry is never
+         * touched - so a level drag can never resize the vessel by accident.
+         */
+        const levelHandle = level
+            ? [{ kind: level.kind, point: level.point }]
+            : [{ kind: "equipment-body", point: rect.centre }];
+
         return [
             /*
              * THE FLUID LEVEL COMES FIRST.
@@ -1164,7 +1198,7 @@ function manipulationHandles(
              * a press on the surface drag the LEVEL rather than resize the wall,
              * which is the priority the specification asks for.
              */
-            ...(level ? [{ kind: level.kind, point: level.point }] : []),
+            ...levelHandle,
 
             /*
              * THE FOUR CORNERS. The vessel's frame has its origin at the
@@ -1182,9 +1216,7 @@ function manipulationHandles(
              * They resize one side at a time, so moving a wall leaves the other
              * three exactly where they are.
              */
-            ...enggVessel.vesselEdgeHandles(object),
-
-            { kind: "equipment-body", point: rect.centre }
+            ...enggVessel.vesselEdgeHandles(object)
         ];
     }
 
@@ -2025,13 +2057,38 @@ export function handleAtPoint(
                             handle.point.y - point.y
                         );
 
-                    if (
-                        distance <=
-                        tolerance &&
-                        (!best ||
-                            distance <
-                                best.distance)
-                    ) {
+                    /*
+                     * A PRESS IN THE MIDDLE OF A VESSEL TAKES THE LEVEL.
+                     *
+                     * The level's grip sits at the middle of the surface, which
+                     * at 50% is the vessel's centre - a position a corner, an
+                     * edge midpoint or a lid can also be within a few pixels of
+                     * on a small tank. Distance still decides, except that a
+                     * trial of the vessel's interior grips goes to the LEVEL: it
+                     * is the only grip INSIDE the vessel, so a press there means
+                     * the level, while the walls and corners each have a whole
+                     * side to be grabbed by instead.
+                     */
+                    const tieGap = tolerance * 0.25;
+
+                    const isLevel = handle.kind === "vessel-level";
+                    const bestIsLevel = best?.handle.kind === "vessel-level";
+
+                    let wins = !best;
+
+                    if (best) {
+                        if (isLevel && !bestIsLevel) {
+                            /* The level wins whenever it is a plausible trial. */
+                            wins = distance <= best.distance + tieGap;
+                        } else if (!isLevel && bestIsLevel) {
+                            /* And keeps it unless the other is clearly closer. */
+                            wins = distance < best.distance - tieGap;
+                        } else {
+                            wins = distance < best.distance;
+                        }
+                    }
+
+                    if (distance <= tolerance && wins) {
                         best = {
                             object,
                             handle,

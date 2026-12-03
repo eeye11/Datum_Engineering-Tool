@@ -1,41 +1,13 @@
 ﻿import { attachTextSymbols, symbolPickerContains } from "./text-symbol-insert.js";
 
 import {
-  AUXILIARY_FONT_PX,
-  PRIMARY_FONT_PX,
-  SECONDARY_FONT_PX,
-  TEXT_ENTRY_BOX_PT,
   textEntryMetricsAt,
 } from "../../typography/canvas-typography.js";
 import enggDrawingState from "../../model/drawing-state.js";
+import { noteTextStyle, noteTextWidth } from "../../typography/note-text-style.js";
 
 /*
- * WHERE THE CANVAS PUTS A LINE OF TEXT ABOUT ITS ANCHOR.
- *
- * A canvas `<text>` is drawn with `dominant-baseline: middle` - the shared
- * `CANVAS_BASELINE` - so the anchor point is the VERTICAL MIDDLE of the line,
- * not its baseline. Half an em above it is therefore the top of the text.
- *
- * This is the one figure the editing box needs: an HTML field's `top` is the top
- * of its line box, so seating the words where they will be committed means
- * raising the box by half a font size. It is read from the same constant the
- * renderer uses, so the two cannot drift apart again - which is exactly how the
- * box came to sit a WHOLE font size above its own text.
- */
-const HALF_LINE = 0.5;
-
-/*
- * HOW TALL ONE LINE OF THE EDITING FIELD IS, relative to the font size.
- *
- * One line of type needs its ascenders and descenders to fit; it does not need
- * the generous leading a paragraph uses. 0.95 seats a single line snugly in its
- * box - the field reads as one line of words rather than as a panel with text
- * floating in it - while still leaving room for a "g" and a "T" on the same
- * line. Multi-line spacing is the text's own business and is unaffected.
- */
-const TIGHT_LINE = 0.95;
-/*
- * The Note editor.
+ * THE NOTE EDITOR.
  *
  * A Note is the student's own words about the drawing, so it has to be
  * writable. Placing one, or double-clicking it, opens this box; the student
@@ -43,37 +15,33 @@ const TIGHT_LINE = 0.95;
  * one undoable action.
  *
  * ============================================================
- * IT IS AN INLINE PROMPT, NOT A DIALOG
+ * THERE IS NO POPUP. THE BOX IS ON THE DRAWING SPACE.
  * ============================================================
  *
- * It used to be a full-screen modal: a translucent white sheet over the whole
- * workspace with the field centred in it. That is the wrong shape for this
- * interaction. The student has just said WHERE the words go, and the modal then
- * covered the thing they were labelling - a beam asked for its label disappeared
- * behind the dialog asking for it.
+ * This file used to keep a titled card - "Edit Note", a placeholder, a hint
+ * reading "Ctrl+Enter - Esc", a bordered panel with a shadow - floating over
+ * the sheet. That is exactly the interface a note does not want: the student
+ * has just said WHERE the words go, and the card then sits beside that point,
+ * covering the drawing and the note being written, and says nothing about the
+ * place the words are actually going.
  *
- * So the editor is a FIELD ON THE DRAWING instead:
+ * A NOTE is now a TEXT BOX IN THE DRAWING SPACE:
  *
- *   - anchored to the node, at the canvas point the text will occupy;
- *   - with the drawing fully visible behind it, nothing dimmed, nothing hidden;
- *   - typing shown at the node as a live preview, in the feature's own colour,
- *     before anything is committed;
+ *   - a child of the canvas, absolutely positioned, at the note's own point;
+ *   - sized from the note's own type, so it is the width of the note whatever
+ *     the camera's zoom;
+ *   - the words in the note's own font, size, weight, colour and alignment, so
+ *     what is typed is what will be drawn;
+ *   - with the drawing fully visible around it, nothing dimmed, nothing hidden;
  *   - Enter commits, Shift+Enter adds a line, Escape cancels.
  *
- * ============================================================
- * THERE IS NO DIALOG. THERE IS NO POPUP.
- * ============================================================
+ * THE DIMENSIONS ARE ALWAYS VISIBLE, which is the other half of "a text box on
+ * the drawing space": an empty note is outlined in the sheet so it can be
+ * found and clicked, a written one is not (the words are its box), and the note
+ * being edited carries a faint frame that goes with the field.
  *
- * This file used to keep a modal editor as a fallback for a caller with no node
- * to hang on - the box a label or a leader fell through to. That is exactly the
- * inconsistent interface the correction removes: text that appears on the
- * drawing is entered ON the drawing, whoever opened the box. A caller with no
- * position now gets the field at the middle of the canvas, which is where the
- * student is working.
- *
- * EVERY text editor in DAETUM is this one: notes, labels, leaders, callouts,
- * equations, Heat notations, a block's name, an axis name, a dimension's
- * number. One field, one caret, one keyboard, one commit path.
+ * A label is a different thing and keeps its own presentation: a line of type
+ * with no box at all, because a label IS its words. See `openLabelField`.
  *
  * A GENERATED annotation is refused one, because its text is a reading of
  * its feature and a next redraw would overwrite anything typed - the
@@ -161,7 +129,7 @@ function fieldMarkup(multiline, placeholder, value, extraClass = "") {
 
   return multiline
     ? `<textarea id="noteText"
-            class="${classes} drawing-note-dialog-text"
+            class="${classes}"
             rows="2"
             spellcheck="false"
             placeholder="${escapeHtml(placeholder)}"
@@ -178,7 +146,6 @@ function fieldMarkup(multiline, placeholder, value, extraClass = "") {
 }
 
 /*
- * ============================================================
  * ONE KEYBOARD FOR EVERY CANVAS TEXT FIELD
  * ============================================================
  *
@@ -264,182 +231,6 @@ function focusFieldForInput(input, empty) {
 }
 
 /*
- * POSITION THE PROMPT BESIDE THE ANCHOR.
- *
- * The prompt opens BELOW-RIGHT of the node when that fits, because the drawing
- * itself is at the node and must stay visible: the box hangs off it rather than
- * sitting on it. When there is no room below, above is used, and in either case
- * the box is kept fully inside the window - including the area behind an open
- * inspector, so a node near the canvas's right edge does not put its prompt
- * under the panel.
- *
- * NONE OF THIS MOVES THE NODE. The prompt is a view of the drawing; the drawing
- * does not know it exists.
- */
-const PROMPT_GAP = 6;
-
-function canPlace(element) {
-  return (
-    element &&
-    typeof element.getBoundingClientRect === "function" &&
-    element.getBoundingClientRect().width > 0
-  );
-}
-
-/*
- * THE BOTTOM OF THE SHEET, in window pixels.
- *
- * A prompt must stay on the drawing, so the canvas's own lower edge is the
- * boundary when there is one - and the window's otherwise.
- */
-function canvasBottom() {
-  const canvas = enggInlineEntry.canvasElement();
-  const rect = canvas && typeof canvas.getBoundingClientRect === "function"
-    ? canvas.getBoundingClientRect()
-    : null;
-
-  const bottom = Number(rect?.bottom);
-
-  return Number.isFinite(bottom) && bottom > 0
-    ? bottom
-    : Number(globalThis.window?.innerHeight) || 0;
-}
-
-function visibleRight() {
-  /*
-   * THE INSPECTOR IS PART OF THE WINDOW as far as the prompt is concerned - a
-   * prompt sliding underneath it is off screen in every way that matters.
-   */
-  const panel = globalThis.document?.querySelector?.(
-    ".drawing-panel, .drawing-features-panel, .drawing-source-panel",
-  );
-
-  const viewport = Number(globalThis.window?.innerWidth) || 0;
-
-  if (canPlace(panel)) {
-    const rect = panel.getBoundingClientRect();
-
-    /* Only a panel on the right-hand side shortens the usable width. */
-    if (rect.left > viewport / 2) {
-      return rect.left;
-    }
-  }
-
-  return viewport;
-}
-
-function placePrompt(host, rect, box = null) {
-  /*
-   * THE SIZE THE BOX WILL BE, NOT THE SIZE IT CURRENTLY REPORTS.
-   *
-   * A field that has just been created measures zero in some environments (an
-   * unlaid-out page, a headless document), so the size comes from the box the
-   * editor has just defined. That definition is also what the field is drawn at,
-   * which is why the placement and the drawn box cannot disagree.
-   */
-  const size = {
-    width: box?.width || host.offsetWidth || 240,
-    height: box?.height || host.offsetHeight || 44,
-  };
-
-  /*
-   * THE LIMITS, IN THE FRAME THE FIELD IS IN.
-   *
-   * A field mounted ON the canvas is positioned in the canvas's own box, so both
-   * its anchor and the edges it must stay inside are the canvas's. A field on the
-   * page is positioned in the window's, and there the inspector's edge is also a
-   * limit - a prompt sliding underneath the panel is off screen in every way that
-   * matters. Reading one frame and writing the other is how a prompt ended up off
-   * the sheet, so the frame is decided once here.
-   */
-  const onSheet = host.dataset.mountedOn === "canvas";
-
-  const frame = onSheet
-    ? canvasSize()
-    : { width: Number(globalThis.window?.innerWidth) || 0, height: Number(globalThis.window?.innerHeight) || 0 };
-
-  const margin = 6;
-  const width = frame.width || size.width + margin * 2;
-  const height = frame.height || size.height + margin * 2;
-
-  const right = (onSheet ? width : Math.min(visibleRight(), width)) - margin;
-  const bottom = (onSheet ? height : Math.min(height, canvasBottom())) - margin;
-
-  const nodeX = Number(rect.left) || 0;
-  const nodeY = Number(rect.top) || 0;
-
-  /*
-   * THE BOX IS CENTRED ON THE INSERTION POINT.
-   *
-   * The field's dimensions come from the drawing (`TEXT_ENTRY_BOX`), and it grows
-   * from the text's own point in both directions - so the point is the box's
-   * CENTRE, not a corner it hangs off. That is what keeps the words where they
-   * will be committed while the box widens as they are typed: the box opens
-   * outwards, the caret does not move.
-   *
-   * A box that would leave the sheet is then pulled back onto it, which is the
-   * only movement allowed - and it is measured against the sheet's own bottom
-   * edge, so the field is always over the drawing it belongs to.
-   */
-  let top = nodeY - size.height / 2;
-  let left = nodeX - size.width / 2;
-
-  left = Math.max(margin, Math.min(left, right - size.width));
-  top = Math.max(margin, Math.min(top, bottom - size.height));
-
-  host.style.left = `${Math.round(left)}px`;
-  host.style.top = `${Math.round(top)}px`;
-  host.dataset.side = top + size.height / 2 < nodeY ? "above" : "below";
-}
-
-/*
- * THE LIVE PREVIEW.
- *
- * A second, tiny fixed-position element at the node's own place. It carries the
- * words the student has typed, so the drawing's appearance is previewed where
- * it will be - and the prompt can sit just above it without covering it.
- *
- * IT IS NEVER STORED. Cancelling throws it away with the prompt; nothing is
- * written into the feature until the entry is committed.
- */
-function createPreview(object) {
-  const element = document.createElement("div");
-
-  element.className = "drawing-inline-entry-preview";
-  element.setAttribute("aria-hidden", "true");
-
-  const style = object?.style || {};
-
-  element.style.color = style.stroke || "";
-  element.style.fontSize = "12px";
-
-  let text = String(object?.text ?? "");
-
-  function render() {
-    element.textContent = text;
-    element.hidden = !text.trim();
-  }
-
-  render();
-
-  return {
-    element,
-    setText(value) {
-      text = String(value ?? "");
-      render();
-    },
-    place(rect) {
-      if (!rect) {
-        return;
-      }
-
-      element.style.left = `${rect.left ?? rect.x}px`;
-      element.style.top = `${rect.bottom ?? rect.y}px`;
-    },
-  };
-}
-
-/*
  * THE ON-DRAWING LABEL FIELD.
  *
  * A label prompt is not a form. It is the words, being typed, where they will
@@ -484,20 +275,17 @@ function openLabelField(options, anchor) {
   /*
    * THE FIELD IS A CHILD OF THE DRAWING SPACE WHEN IT SITS ON THE SHEET.
    *
-   * The anchor a caller passes may be a WINDOW point (the editor places the box
-   * with `position: fixed`) or a point inside the canvas (the viewport has
-   * already projected the drawing position). The second is the on-the-drawing
-   * case, and there the field belongs INSIDE the canvas element: it is part of
-   * the sheet, it is clipped by it rather than floating over the panels, and its
-   * coordinates are the canvas's own.
+   * The anchor a caller passes may be a WINDOW point or a point inside the
+   * canvas (the viewport has already projected the drawing position). The
+   * second is the on-the-drawing case, and there the field belongs INSIDE the
+   * canvas element: it is part of the sheet, it is clipped by it rather than
+   * floating over the panels, and its coordinates are the canvas's own.
    *
-   * A CENTRE ANCHOR IS A CANVAS ANCHOR TOO. A caller with no position at all - 
-   * a note opened from the Objects list, a tool that has only just placed its
+   * A CENTRE ANCHOR IS A CANVAS ANCHOR TOO. A caller with no position at all - a
+   * note opened from the Objects list, a tool that has only just placed its
    * object - is given the canvas's middle (`canvasCentreAnchor`), and that point
-   * is already in the canvas's own frame. Mounting it on the body put the field
-   * at `canvas.top` down the WINDOW instead of on the sheet, because the frame
-   * it was measured in and the frame it was placed in were not the same one.
-   * `centre` says which anchor that is, so the two agree by construction.
+   * is already in the canvas's own frame. `centre` says which anchor that is,
+   * so the two agree by construction.
    */
   /*
    * THE DRAWING THE BOX IS SIZED AGAINST.
@@ -626,8 +414,6 @@ function openLabelField(options, anchor) {
       return;
     }
 
-    void host.dataset.mountedOn;
-
     /*
      * AT THE ANCHOR, NOT BESIDE IT. The prompt sits exactly where the drawn
      * label will sit, so the words do not jump when it is committed; it is
@@ -725,8 +511,6 @@ function openLabelField(options, anchor) {
           ? "right"
           : "left";
 
-
-
     /*
      * THE FIELD SITS EXACTLY WHERE THE WORDS WILL BE DRAWN.
      *
@@ -753,18 +537,6 @@ function openLabelField(options, anchor) {
      */
     const boxWidth = Number.parseFloat(host.style.getPropertyValue("--entry-box-width")) || 0;
     const boxHeight = Number.parseFloat(host.style.getPropertyValue("--entry-box-height")) || 0;
-
-    /*
-     * THE ANCHOR, AND WHICH FRAME IT IS IN.
-     *
-     * `resolveTextEntryAnchor` projects the point through the canvas's own box
-     * and marks the rect `frame: "canvas"`, which is why the field is mounted ON
-     * the canvas. Subtracting the canvas's window origin from a point that is
-     * already canvas-local - which is what this used to do unconditionally -
-     * moved the box by a whole canvas away from its own caret.
-     */
-    const worldLeft = Number(rect.left) || 0;
-    const worldTop = Number(rect.top) || 0;
 
     /*
      * A RECT THAT HAS BEEN PROJECTED FOR THE SHEET IS ALREADY LOCAL.
@@ -1146,59 +918,145 @@ function openLabelFlow(options, anchor) {
 }
 
 /*
- * THE INLINE PROMPT.
+ * THE NOTE'S TEXT BOX, ON THE DRAWING SPACE.
  *
- *   options.anchor        a DOMRect-like point to hang on (window pixels)
- *   options.object        the feature being written - used for the preview
- *   options.cameraSignal  optional: (listener) => unsubscribe. The prompt then
- *                         follows its node when the student zooms or pans.
+ *   options.anchor        a point to sit on (canvas pixels when it can be)
+ *   options.object        the feature being written - its own type is the box's
+ *   options.cameraSignal  optional: (listener) => unsubscribe. The box then
+ *                         follows its note when the student zooms or pans.
+ *
+ * THE BOX: `--note-*` VALUES.
+ *
+ * Everything the box looks like is written onto the host by this function, from
+ * the OBJECT - its font, size, weight, italic, colour, alignment, indent and
+ * line spacing, and its width and height in screen pixels. The stylesheet reads
+ * those values and states no size, colour or spacing of its own, so the field
+ * and the note it is writing are the same text by construction, and the
+ * Features tab formats the note while it is open.
+ *
+ * Empty text still has a box: the width and height are a minimum, so a new note
+ * is an outlined text box on the sheet rather than an invisible caret.
  */
-function openInline(options, anchor) {
-  const multiline = options.multiline !== false;
+function noteTypography(object) {
+  const style = object?.style || {};
 
+  const type = noteTextStyle(style);
+
+  return {
+    fontFamily: `${type.fontFamily}, Arial, sans-serif`,
+    fontSize: type.fontSize,
+    fontWeight: type.bold ? "700" : "400",
+    fontStyle: type.italic ? "italic" : "normal",
+    underline: type.underline ? "underline" : "none",
+    color: /^#[0-9a-f]{6}$/i.test(String(style.stroke || ""))
+      ? style.stroke
+      : "var(--datum-ink)",
+    align: type.align,
+    indent: type.indent,
+    lineHeight: type.fontSize * type.lineSpacing,
+  };
+}
+
+/*
+ * ============================================================
+ * THE BOX IS THE DRAWN NOTE'S OWN LAYOUT
+ * ============================================================
+ *
+ * The field is not a panel that happens to be the right size - it is the note,
+ * laid out by the renderer's own rules, so the words do not move a pixel when
+ * the box closes. Every figure below is read from the same place the drawing
+ * reads it:
+ *
+ *   type        `noteTextStyle` - the note's family, screen size, weight,
+ *               style, alignment, indent and line spacing, clamped exactly as
+ *               the canvas clamps them
+ *   width       `noteTextWidth` - the canvas's own text advance, so the box is
+ *               as wide as the widest line is DRAWN
+ *   origin      the note's `geometry.position` plus the indent, in millimetres
+ *               of the sheet (`annotation-render.js`), projected through the
+ *               camera - which is where the first line is centred
+ *   lines       each line sits on its own centre, half an advance apart, and
+ *               the FIRST line's centre is on the anchor (`appendAnnotateText`)
+ */
+function noteBoxWidth(text, type) {
+  const lines = String(text ?? "").split("\n");
+
+  /*
+   * ONE CARET'S ROOM BEYOND THE WORDS, so the end of the last character is not
+   * the end of the clickable box and the caret is never at the very edge.
+   */
+  const caret = type.fontSize * 0.62;
+
+  const measured = lines.reduce(
+    (widest, line) =>
+      Math.max(
+        widest,
+        noteTextWidth(String(line), {
+          fontFamily: type.fontFamily.split(",")[0],
+          fontSize: type.fontSize,
+          bold: type.fontWeight === "700",
+        }),
+      ),
+    0,
+  );
+
+  /*
+   * THE INDENT IS ROOM THE TEXT TAKES. It is drawn as an offset from the
+   * anchor, so the box has to be that much wider to hold the words - otherwise
+   * the indented text would start outside its own frame.
+   */
+  return Math.max(
+    Math.ceil(type.fontSize * 2),
+    Math.ceil(measured + type.indent + caret),
+  );
+}
+
+function openInline(options, anchor) {
   if (options.labelField === true) {
     return openLabelFlow(options, anchor);
   }
 
+  return openNoteBox(options, anchor);
+}
+
+function openNoteBox(options, anchor) {
+  const multiline = options.multiline !== false;
+  const object = options.object || null;
+
   const placeholder =
     options.placeholder || (multiline ? "Enter note" : "Enter text");
 
-  const label = options.title || (multiline ? "Edit Note" : "Edit Text");
-
   const host = document.createElement("div");
 
-  host.className = "drawing-inline-entry";
+  host.className = "drawing-note-entry";
   host.dataset.inline = "true";
 
   host.setAttribute("role", "group");
-  host.setAttribute("aria-label", label);
+  host.setAttribute("aria-label", multiline ? "Note" : "Text");
 
-  host.innerHTML = `
-        <label class="drawing-inline-entry-label"
-            for="noteText">${escapeHtml(label)}</label>
-        ${fieldMarkup(multiline, placeholder, options.text ?? "", "drawing-inline-entry-input")}
-        <span class="drawing-inline-entry-hint"
-            aria-hidden="true">${multiline ? "Ctrl+Enter" : "Enter"} &middot; Esc</span>
-    `;
+  host.innerHTML = fieldMarkup(
+    multiline,
+    placeholder,
+    options.text ?? "",
+    "drawing-note-entry-input",
+  );
 
   /*
-   * THE SAME MOUNT AS EVERY OTHER TEXT FIELD.
+   * THE BOX IS PINNED TO THE WINDOW, OVER THE DRAWING SPACE.
    *
-   * A note is entered ON the sheet, exactly as a label is: its box is sized from
-   * the drawing, so it belongs in the drawing's frame. Mounting it on the page
-   * instead would put it a canvas's offset away from its own anchor - the defect
-   * this shared field exists to prevent.
+   * It must sit ON the note, in the note's own type - but it must also SURVIVE
+   * every redraw, and the canvas's own children do not: a zoom rebuilds the
+   * sheet's layers and anything else living under the canvas element goes with
+   * them, which is how the field disappeared mid-edit. So the box is a
+   * `position: fixed` child of the page, placed by converting the note's canvas
+   * point into window pixels - the same conversion `inline-text-entry.js`
+   * already provides for the other in-page fields.
+   *
+   * Nothing about the drawing is touched by this. The box is a view of the note;
+   * the note does not know it exists, and a redraw cannot take it away.
    */
-  const canvasHost = enggInlineEntry.canvasElement();
-
-  if (canvasHost) {
-    host.classList.add("drawing-inline-entry-on-canvas");
-    host.dataset.mountedOn = "canvas";
-    canvasHost.appendChild(host);
-  } else {
-    host.dataset.mountedOn = "body";
-    document.body.appendChild(host);
-  }
+  host.dataset.mountedOn = "body";
+  document.body.appendChild(host);
 
   openDialog = host;
 
@@ -1206,29 +1064,161 @@ function openInline(options, anchor) {
   attachTextSymbols(host);
 
   /*
-   * THE DRAWING THE BOX IS SIZED AGAINST - the camera this entry was opened
-   * with, or the live sheet's. Defined before the box is written, below.
+   * THE FIELD IS THE WORDS, WHICH ARE PAINTED AT A SCREEN SIZE EVERYWHERE.
+   *
+   * The canvas cancels the camera on the glyphs (`setTextTransform`), so a
+   * note's type is the same size on screen at every zoom while its POSITION
+   * follows the drawing. The field therefore states its type once, in pixels,
+   * and every offset inside it - line advance, indent - is a screen pixel too.
+   * Scaling any of them again by the zoom is what would make the editing text
+   * a different size from the note it is writing.
    */
-  const drawingState = globalThis.enggDrawingState || null;
+  const pixelsPerDrawingUnit = () => {
+    const zoom = Number(
+      options.camera && Number.isFinite(Number(options.camera.zoom))
+        ? options.camera.zoom
+        : (enggDrawingState?.camera || {}).zoom,
+    ) || 1;
 
-  const activeCamera = () =>
-    options.camera && Number.isFinite(Number(options.camera.zoom))
-      ? options.camera
-      : drawingState?.camera || {};
+    return Number(enggDrawingState.BASE_PIXELS_PER_UNIT || 3.6) * zoom;
+  };
 
-  const pixelsPerUnit = () =>
-    Number(enggDrawingState.BASE_PIXELS_PER_UNIT || 3.6) *
-    (Number(activeCamera().zoom) || 1);
+  const writeBox = () => {
+    const type = noteTypography(object);
+    const text = String(input?.value ?? "");
 
-  void drawingState;
+    const lines = Math.max(1, text.split("\n").length);
 
-  const metrics = textEntryMetricsAt(pixelsPerUnit(), options.text ?? "");
+    /*
+     * THE BLOCK IS AS TALL AS THE LINES LAID END TO END, and its FIRST line is
+     * centred on the anchor - which is what the renderer draws. The word-wrap
+     * field adds one line's advance of slack while it is empty, so a box with
+     * nothing in it is still a box the caret can be seen in.
+     */
+    const width = noteBoxWidth(text, type);
+    const height = Math.max(1, lines) * type.lineHeight;
 
-  const preview = options.object ? createPreview(options.object) : null;
+    /*
+     * THE INDENT, IN SCREEN PIXELS. The note stores it in millimetres of the
+     * sheet, and the canvas adds `indent x pixelsPerUnit` to the projected
+     * anchor - so the field does the same arithmetic to sit under the same
+     * words.
+     */
+    const indentPx = type.indent * pixelsPerDrawingUnit();
 
-  if (preview && options.preview !== false) {
-    host.appendChild(preview.element);
-  }
+    host.style.setProperty("--note-width", `${width}px`);
+    host.style.setProperty("--note-height", `${height}px`);
+    host.style.setProperty("--note-indent-px", `${indentPx}px`);
+    host.style.setProperty("--note-font-family", type.fontFamily);
+    host.style.setProperty("--note-font-size", `${type.fontSize}px`);
+    host.style.setProperty("--note-font-weight", type.fontWeight);
+    host.style.setProperty("--note-font-style", type.fontStyle);
+    host.style.setProperty("--note-text-decoration", type.underline);
+    host.style.setProperty("--note-line-height", `${type.lineHeight}px`);
+    host.style.setProperty("--note-align", type.align);
+    host.style.setProperty("--note-colour", type.color);
+
+    if (input) {
+      input.style.color = type.color;
+      input.style.caretColor = type.color;
+    }
+
+    host.dataset.empty = String(!text.trim());
+    host.dataset.align = type.align;
+
+    return { width, height, indentPx, type };
+  };
+
+  writeBox();
+
+  /*
+   * WHERE THE BOX SITS - THE SAME ARITHMETIC THE RENDERER DRAWS BY.
+   *
+   * The note's text is anchored at `position + indent` and each line is CENTRED
+   * on its own advance; the first line's centre is the anchor, and the block
+   * grows downwards from there. So:
+   *
+   *   left  = anchor.x + indent, less half the box (centred) or the whole box
+   *           (right-aligned) or nothing (left-aligned) - the alignment the
+   *           text itself is drawn with
+   *   top   = anchor.y - half a line, so the first line's centre is the anchor
+   *
+   * which is exactly the box the committed note will occupy. A box that would
+   * leave the sheet is pulled back onto it, the only movement allowed.
+   *
+   * THE ANCHOR IS RE-RESOLVED ON EVERY PLACEMENT, not remembered.
+   *
+   * The rect the box opened with is a point on the canvas at the ZOOM IT WAS
+   * OPENED AT. Zoom in and the drawing's own point moves across the sheet, but
+   * a remembered point would not - so the box stayed where it was put while the
+   * note it is writing slid away from under it, which is exactly the text
+   * leaving its box. So an anchor that names an OBJECT is projected again
+   * through the live camera every time the box is placed, and it is the same
+   * projection the renderer draws the note through (`resolveTextEntryAnchor`
+   * with no `point`), so the two cannot disagree about where the note is.
+   *
+   * A caller that passed a bare POINT has no object to re-project, and its point
+   * is the only anchor there is - so a zoom cannot move that box, which is the
+   * best that can be said for a field that marks a place rather than an object.
+   *
+   * WHICH CAMERA. The one the caller's ANCHOR FUNCTION just used.
+   *
+   * A caller that supplies `anchor()` computes its point from a view of its
+   * own - the live sheet, a saved viewport, a test's camera - and that anchor
+   * is recomputed on every placement. So the re-projection is asked to produce
+   * the point that anchor would produce: try the caller's `camera` when it named
+   * one, the sheet's when it did not, and finally keep the anchor that was
+   * already given. The first camera whose projection MATCHES the anchor is the
+   * right one, which means a caller with its own camera is followed through THAT
+   * camera and a caller without one is followed through the sheet's.
+   */
+  const anchorMatches = (resolvedRect, rect) =>
+    Math.abs((Number(resolvedRect?.left) || 0) - (Number(rect?.left) || 0)) < 0.5 &&
+    Math.abs((Number(resolvedRect?.top) || 0) - (Number(rect?.top) || 0)) < 0.5;
+
+  const liveAnchor = (rect) => {
+    if (!options.object || options.anchorPoint === true) {
+      return rect;
+    }
+
+    const stateCamera =
+      (options.state && options.state.camera) ||
+      (enggDrawingState && enggDrawingState.camera) ||
+      null;
+
+    const candidates = [
+      options.camera && Number.isFinite(Number(options.camera.zoom))
+        ? options.camera
+        : null,
+      stateCamera,
+    ].filter(Boolean);
+
+    let first = null;
+
+    for (const camera of candidates) {
+      const resolved = enggInlineEntry.resolveTextEntryAnchor(options.object, {
+        state: options.state,
+        camera,
+      });
+
+      if (!resolved?.rect) {
+        continue;
+      }
+
+      first = first || resolved.rect;
+
+      if (anchorMatches(resolved.rect, rect)) {
+        return resolved.rect;
+      }
+    }
+
+    /*
+     * NOTHING MATCHED - an anchor the caller computed some other way (a moved
+     * label). The first candidate is still a projection of the object's own
+     * point, and re-placing through it is what keeps the box on the note.
+     */
+    return first || rect;
+  };
 
   const place = () => {
     const rect =
@@ -1239,53 +1229,74 @@ function openInline(options, anchor) {
     }
 
     /*
-     * THE ANCHOR IS CONVERTED INTO THE FIELD'S OWN FRAME FIRST.
+     * THE NOTE'S POINT, IN WINDOW PIXELS.
      *
-     * `placePrompt` positions the box in whichever frame it was mounted in, so
-     * it must be given the point in THAT frame. A window anchor has the sheet's
-     * origin taken off it; one that is already local is used as it stands. This
-     * is the same conversion the label field makes, so both prompts are placed
-     * by one rule.
+     * The anchor may already be a canvas point (the viewport projected it) or a
+     * window point (a caller with no canvas). `localAnchorFor` normalises it to
+     * the canvas's own frame; the canvas's position in the window then turns it
+     * into the coordinates a `position: fixed` box is placed with. The camera
+     * has already been applied by the projection, so this is a translation and
+     * nothing more.
      */
-    const local = localAnchorFor(rect, options);
+    const local = localAnchorFor(liveAnchor(rect), options);
+    const origin = canvasOrigin();
 
-    placePrompt(host, { ...rect, left: local.x, top: local.y }, {
-      width: metrics.widthPx,
-      height: metrics.heightPx,
-    });
+    const frame = windowSize();
 
-    preview?.place(rect);
+    const geometry = writeBox();
+
+    const anchorX = local.x + origin.left + geometry.indentPx;
+
+    let left =
+      geometry.type.align === "center"
+        ? anchorX - geometry.width / 2
+        : geometry.type.align === "right"
+          ? anchorX - geometry.width
+          : anchorX;
+
+    let top = local.y + origin.top - geometry.type.lineHeight / 2;
+
+    const margin = 4;
+
+    left = Math.max(margin, Math.min(left, frame.width - margin - geometry.width));
+    top = Math.max(margin, Math.min(top, frame.height - margin - geometry.height));
+
+    host.style.left = `${Math.round(left)}px`;
+    host.style.top = `${Math.round(top)}px`;
   };
 
   /*
-   * THE SAME DEFINED BOX AS EVERY OTHER TEXT FIELD.
+   * THE BOX STAYS ON THE SHEET, THROUGH ANY REDRAW.
    *
-   * A note is entered in the same drawing-sized box as a label: 200 x 36 pt at
-   * 14 pt with 8/4 pt of padding (see `TEXT_ENTRY_BOX`). It is stated once here
-   * for this prompt too, so the note tool and the label tool cannot open two
-   * differently sized boxes for the same kind of text.
+   * Called on every placement: if the canvas no longer holds the box - because a
+   * redraw rebuilt its children - it is put back before it is positioned, with
+   * the caret where the student left it. Re-attaching MOVES the element rather
+   * than copying it, so the typed text, the focus and the listeners all come
+   * with it.
    */
-  host.classList.add("drawing-inline-entry-boxed");
-  host.style.setProperty("--entry-box-width", `${metrics.widthPx}px`);
-  host.style.setProperty("--entry-box-height", `${metrics.heightPx}px`);
-  host.style.setProperty("--entry-box-min-width", `${metrics.minWidthPx}px`);
-  host.style.setProperty("--entry-padding-x", `${metrics.paddingXPx}px`);
-  host.style.setProperty("--entry-padding-y", `${metrics.paddingYPx}px`);
-  host.style.fontSize = `${metrics.fontSizePx}px`;
+  const keepPlaced = () => {
+    /*
+     * THE BOX IS THE ONLY THING IN ITS LAYER, and the layer is never emptied. If
+     * anything outside this editor does take the box, the next placement puts it
+     * straight back - so a stray redraw costs one frame, not the student's text.
+     */
+    if (!document.contains(host)) {
+      document.body.appendChild(host);
+    }
 
-  if (input) {
-    input.style.fontSize = `${metrics.fontSizePx}px`;
-    input.style.lineHeight = `${metrics.lineHeightPx}px`;
-  }
-
-  place();
-
-  const updatePreview = () => {
-    preview?.setText(input ? input.value : "");
     place();
   };
 
-  input?.addEventListener("input", updatePreview);
+  options.place = keepPlaced;
+
+  const update = () => {
+    writeBox();
+    keepPlaced();
+  };
+
+  input?.addEventListener("input", update);
+
+  update();
 
   /*
    * AND THE CALLER IS TOLD AS THE TEXT CHANGES.
@@ -1431,13 +1442,37 @@ function openInline(options, anchor) {
     }
   });
 
-  /* The prompt follows its node when the student zooms or pans behind it. */
-  if (typeof options.cameraSignal === "function") {
-    stopFollowing = enggInlineEntry.followCamera(options.cameraSignal, place);
+  /*
+   * THE BOX FOLLOWS ITS NOTE WHEN THE STUDENT ZOOMS OR PANS BEHIND IT.
+   *
+   * A text box is pinned to a point on the SHEET, so every camera change moves
+   * where that point is on screen. Without this the box stayed at the pixel it
+   * opened at and the note's words slid out of it on the first zoom - which is
+   * precisely the bug this subscription fixes.
+   *
+   * AND IT RE-ATTACHES ITSELF FIRST. A redraw rebuilds the canvas's own layers,
+   * and a field that is a CHILD of the canvas does not survive that: the box was
+   * dropped from the sheet on the first zoom, leaving the student typing into
+   * nothing. So every placement makes sure the box is still mounted where it
+   * belongs before positioning it - one check, and the field cannot be lost by
+   * a redraw it was never told about.
+   *
+   * The caller's own subscription is used when it passes one; otherwise a
+   * global one, because the camera belongs to the sheet and the field is a
+   * child of it. Either way there is ONE follower, and `close()` stops it.
+   */
+  const followWith =
+    typeof options.cameraSignal === "function"
+      ? options.cameraSignal
+      : typeof globalThis.enggCameraSignal === "function"
+        ? globalThis.enggCameraSignal
+        : null;
+
+  if (followWith) {
+    stopFollowing = enggInlineEntry.followCamera(followWith, keepPlaced);
   }
 
-  place();
-  updatePreview();
+  keepPlaced();
   focusField(input);
 
   return host;
@@ -1449,8 +1484,8 @@ function openInline(options, anchor) {
  * THE ANCHOR IS RESOLVED FROM THE FEATURE when the caller does not pass one:
  * inline-text-entry.js knows where a note, label, leader or callout writes, and
  * projects it through the live camera. So every caller - the placement
- * workflow, the double-click on the canvas, the Features panel - gets the
- * inline prompt without having to compute anything.
+ * workflow, the double-click on the canvas, the Features panel - gets the field
+ * on the drawing without having to compute anything.
  *
  * `inline: false` no longer asks for a dialog - there is none - it asks for the
  * middle of the canvas, and an object with no resolvable position gets the same
@@ -1520,15 +1555,48 @@ function windowSize() {
   };
 }
 
+function canPlace(element) {
+  return (
+    element &&
+    typeof element.getBoundingClientRect === "function" &&
+    element.getBoundingClientRect().width > 0
+  );
+}
+
+/*
+ * THE RIGHT EDGE A BESIDE-PLACED FIELD MUST STAY INSIDE.
+ *
+ * The inspector is part of the window as far as a floating field is concerned -
+ * one sliding underneath it is off screen in every way that matters - so a
+ * right-hand panel shortens the usable width.
+ */
+function visibleRight() {
+  const panel = globalThis.document?.querySelector?.(
+    ".drawing-panel, .drawing-features-panel, .drawing-source-panel",
+  );
+
+  const viewport = Number(globalThis.window?.innerWidth) || 0;
+
+  if (canPlace(panel)) {
+    const rect = panel.getBoundingClientRect();
+
+    if (rect.left > viewport / 2) {
+      return rect.left;
+    }
+  }
+
+  return viewport;
+}
+
 /*
  * The canvas's position in the window, or zero when it has none yet.
  *
- * `getBoundingClientRect()` is the BORDER box, but the field is positioned
- * against the canvas's PADDING box (`position: relative` puts absolutely
- * positioned children inside the border). The canvas carries a one-pixel rule,
- * so the two differ by that much - and a box placed from the border box would
- * sit a border's width off its own caret. The client offsets are the padding
- * box's, which is the frame the field is really in.
+ * `getBoundingClientRect()` is the BORDER box, but a field is positioned against
+ * the canvas's PADDING box (`position: relative` puts absolutely positioned
+ * children inside the border). The canvas carries a one-pixel rule, so the two
+ * differ by that much - and a box placed from the border box would sit a
+ * border's width off its own caret. The client offsets are the padding box's,
+ * which is the frame the field is really in.
  */
 function canvasOrigin() {
   const canvas = enggInlineEntry.canvasElement();
@@ -1654,6 +1722,7 @@ function localAnchorFor(rect, options = {}) {
   return localFromWindow;
 }
 
+/* The field's markup quotes the caller's placeholder and text, so they are escaped. */
 function escapeHtml(value) {
   return String(value ?? "").replace(
     /[&<>"']/g,
@@ -1675,6 +1744,18 @@ const enggNoteEditor = {
   isInline,
   open,
 };
+
+/*
+ * THE EDITOR ON THE PAGE.
+ *
+ * The application's DOM is built at runtime, so the editor's own element is the
+ * one thing a caller (or a browser check) can look at to know WHICH element a
+ * live editor is holding. It is the same object `isOpen()` answers about - not a
+ * second copy - so a check of `openElement()` is a check of the real editor.
+ */
+enggNoteEditor.openElement = () => openDialog;
+
+globalThis.enggNoteEditor = enggNoteEditor;
 
 export default enggNoteEditor;
 

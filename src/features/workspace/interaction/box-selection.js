@@ -13,6 +13,15 @@ import { distance } from "../geometry/construction-geometry.js";
 import { drawingState } from "../editor-state.js";
 import { isRectangleLike, objectPoints } from "./hit-testing.js";
 import { isPointLikeType, isSpanShapedType } from "../../../shared/model/feature-types.js";
+import enggVessel from "../model/fluids/reservoir-tank.js";
+import enggEquipment from "../model/fluids/inline-equipment.js";
+import enggReducer from "../model/fluids/reducer-expander.js";
+import enggProfileFrame from "../model/fluids/profile-frame.js";
+import enggSectionPlane from "../model/fluids/section-plane.js";
+import enggPipeDuct from "../model/fluids/pipe-duct.js";
+import enggFlowArrow from "../model/fluids/flow-arrow.js";
+import enggFluidLevel from "../model/fluids/fluid-level.js";
+import enggFlowArrows from "../model/fluids/flow-arrows.js";
 
 function pointInsideSelection(
     point,
@@ -1087,6 +1096,126 @@ export function objectIntersectsSelection(
     }
 
     /*
+     * ========================================================
+     * THE FLUIDS SCHEMATIC FEATURES
+     * ========================================================
+     *
+     * Every one of these is drawn from a MODEL rather than from a stored start
+     * and end, so the generic fallback below - "is one of its DEFINING POINTS
+     * inside the rectangle?" - misses the ink a student actually sees. A
+     * reservoir dragged round its middle, a profile graph swept across its
+     * frame, a pump caught by its circle, a section trace crossed in the middle
+     * of its span, a reducer boxed over its taper: each was reachable by a
+     * click but NOT by a selection rectangle, which reads as the feature being
+     * unselectable.
+     *
+     * So each asks the same model the renderer draws from, and the rectangle is
+     * tested against THAT geometry - the walls, the frame, the symbol's own
+     * box, the taper's outline, the trace and its arrows.
+     */
+
+    if (enggVessel.isVesselType(object.type)) {
+        return vesselIntersectsSelection(object, selectionBox);
+    }
+
+    if (
+        object.type === "pressure-profile" ||
+        object.type === "flow-profile"
+    ) {
+        const frame = enggProfileFrame.profileFrame(object);
+
+        if (!frame) {
+            return false;
+        }
+
+        return rectangleFrameIntersectsSelection(
+            {
+                left: frame.position.x,
+                right: frame.position.x + frame.width,
+                bottom: frame.position.y,
+                top: frame.position.y + frame.height
+            },
+            selectionBox
+        );
+    }
+
+    if (enggEquipment.isEquipmentType(object.type)) {
+        return equipmentIntersectsSelection(object, selectionBox);
+    }
+
+    if (enggReducer.isReducerType(object.type)) {
+        return polygonIntersectsSelection(
+            enggReducer.outlineOf(object, drawingState.objects),
+            selectionBox
+        );
+    }
+
+    if (enggSectionPlane.isSectionPlaneType(object.type)) {
+        const span = enggSectionPlane.sectionSpan(object);
+
+        if (!span) {
+            return false;
+        }
+
+        return (
+            segmentIntersectsSelection(span.start, span.end, selectionBox) ||
+            enggSectionPlane
+                .sectionArrows(object)
+                .some((arrow) =>
+                    segmentIntersectsSelection(arrow.start, arrow.end, selectionBox)
+                )
+        );
+    }
+
+    if (enggFluidLevel.isFluidLevelType(object.type)) {
+        const segment = enggFluidLevel.levelSegment(object, drawingState.objects);
+
+        return Boolean(
+            segment &&
+                segmentIntersectsSelection(segment.start, segment.end, selectionBox)
+        );
+    }
+
+    if (enggFlowArrows.isFreeFlowArrowType(object.type)) {
+        return flowArrowIntersectsSelection(object, selectionBox);
+    }
+
+    if (enggFlowArrows.isFlowDirectionType(object.type)) {
+        return enggFlowArrows
+            .directionArrowShapes(object, drawingState.objects)
+            .some((shape) =>
+                segmentIntersectsSelection(shape.start, shape.end, selectionBox)
+            );
+    }
+
+    /*
+     * A PIPE / DUCT RUN is two walls offset from its centreline, and an ELBOW
+     * is an arc between two tangent points. Testing the centreline alone leaves
+     * a box drawn over the MIDDLE of a long run catching nothing, because the
+     * run's own ends are both outside it.
+     */
+    if (enggPipeDuct.isPipeDuctType(object.type)) {
+        return pipeRunIntersectsSelection(object, selectionBox);
+    }
+
+    if (object.type === "elbow") {
+        const ends = enggPipeDuct.elbowEnds(object);
+
+        if (ends.length === 2) {
+            return segmentIntersectsSelection(
+                ends[0].point,
+                ends[1].point,
+                selectionBox
+            );
+        }
+
+        return Boolean(
+            geometry.position &&
+                pointInsideSelection(geometry.position, selectionBox)
+        );
+    }
+
+    /*
      * Anything else: it is selected if any of the points the
      * object is drawn through is in the rectangle. That is the
      * same generous test the Feature Tree relies on, and it is
@@ -1541,4 +1670,186 @@ function dimensionSegments(graphics) {
         );
 
     return segments;
+}
+
+/* ============================================================
+ * THE FLUIDS HELPERS THE DISPATCHER READS
+ * ============================================================
+ *
+ * Each one turns a feature into the INK it is drawn from - through the same
+ * model functions the renderer uses - and then asks the rectangle whether it
+ * meets any of it. Nothing here measures a stored anchor: a feature is selected
+ * when any part of what is drawn on the sheet falls inside or across the box.
+ */
+
+/*
+ * A VESSEL: ITS WALLS, ITS LEVEL AND THE PIPES CROSSING IT.
+ *
+ * The walls are tested as separate segments and as a closed outline, so a box
+ * drawn entirely INSIDE a large tank - which is how a student grabs one - still
+ * finds it: the outline test covers "the box is inside the feature", the
+ * corner test covers "the feature is inside the box", and the segment test
+ * covers "they cross".
+ */
+function vesselIntersectsSelection(vessel, selectionBox) {
+    const rect = enggVessel.vesselRect(vessel);
+
+    if (!rect) {
+        return false;
+    }
+
+    const outline = enggVessel.vesselOutline(vessel);
+
+    if (outline.length >= 3) {
+        /* The rectangle inside the vessel, or the vessel inside the rectangle. */
+        if (outline.every((corner) => pointInsideSelection(corner, selectionBox))) {
+            return true;
+        }
+
+        const boxCorners = [
+            { x: selectionBox.minX, y: selectionBox.minY },
+            { x: selectionBox.maxX, y: selectionBox.minY },
+            { x: selectionBox.maxX, y: selectionBox.maxY },
+            { x: selectionBox.minX, y: selectionBox.maxY }
+        ];
+
+        if (boxCorners.every((corner) => polygonContainsPoint(corner, outline))) {
+            return true;
+        }
+
+        /* Any wall crossing the rectangle either way. */
+        if (
+            enggVessel
+                .vesselSegments(vessel)
+                .some((side) =>
+                    segmentIntersectsSelection(side.start, side.end, selectionBox)
+                )
+        ) {
+            return true;
+        }
+    }
+
+    /* The liquid surface, which is drawn inside the vessel and is part of it. */
+    const level = enggVessel.fluidLevelSegment(vessel);
+
+    return Boolean(
+        level && segmentIntersectsSelection(level.start, level.end, selectionBox)
+    );
+}
+
+/* A point inside a closed polygon (even-odd), for the outline containment test. */
+function polygonContainsPoint(point, polygon) {
+    let inside = false;
+
+    for (
+        let index = 0, previous = polygon.length - 1;
+        index < polygon.length;
+        previous = index, index += 1
+    ) {
+        const a = polygon[index];
+        const b = polygon[previous];
+
+        const crosses = a.y > point.y !== b.y > point.y;
+
+        if (
+            crosses &&
+            point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y || 1e-12) + a.x
+        ) {
+            inside = !inside;
+        }
+    }
+
+    return inside;
+}
+
+/*
+ * AN INLINE SYMBOL: its own box, from the model's bounds.
+ *
+ * A symbol is drawn about a centre and rotated, so its box is not axis-aligned;
+ * `equipmentBounds` already reports the axis-aligned box that encloses it. The
+ * box is tested both ways round, so a small rectangle inside a big symbol and
+ * a symbol inside a big rectangle both count.
+ */
+function equipmentIntersectsSelection(object, selectionBox) {
+    const bounds = enggEquipment.equipmentBounds(object);
+
+    if (!bounds) {
+        return false;
+    }
+
+    return rectangleFrameIntersectsSelection(
+        { left: bounds.minX, right: bounds.maxX, bottom: bounds.minY, top: bounds.maxY },
+        selectionBox
+    );
+}
+
+/*
+ * TWO AXIS-ALIGNED BOXES: do they overlap?
+ *
+ * Deliberately generous in both directions - a box wholly inside the other
+ * still overlaps it - because "any part of the feature is within the selection
+ * box" has to hold for the feature drawn at a POINT as well as one drawn across
+ * the sheet.
+ */
+function rectangleFrameIntersectsSelection(frame, selectionBox) {
+    return !(
+        frame.right < selectionBox.minX ||
+        frame.left > selectionBox.maxX ||
+        frame.top < selectionBox.minY ||
+        frame.bottom > selectionBox.maxY
+    );
+}
+
+/*
+ * A PIPE / DUCT RUN: its centreline and both walls.
+ *
+ * The walls are what a student sees, and they sit either side of the
+ * centreline; the centreline is what the run IS. Testing both means a box
+ * across the middle of a long run takes it, and so does a box over one wall.
+ */
+function pipeRunIntersectsSelection(object, selectionBox) {
+    const geometry = object.geometry || {};
+
+    if (
+        geometry.start &&
+        geometry.end &&
+        segmentIntersectsSelection(geometry.start, geometry.end, selectionBox)
+    ) {
+        return true;
+    }
+
+    return enggPipeDuct
+        .boundaryLinesOf(object)
+        .some((wall) =>
+            segmentIntersectsSelection(wall.start, wall.end, selectionBox)
+        );
+}
+
+/*
+ * A FLOW ARROW: its shaft, its head and - for the free arrow - its span.
+ *
+ * `flowArrowShape` is the one description the preview and the renderer share,
+ * so the tested ink is the drawn ink. A direction annotation has no shape of
+ * its own until it is read from its host, which the dispatcher does separately.
+ */
+function flowArrowIntersectsSelection(object, selectionBox) {
+    const shape = enggFlowArrow.flowArrowShape(object);
+
+    if (!shape) {
+        /* A free arrow with no shape of its own is still a span. */
+        const start = object?.geometry?.start;
+        const end = object?.geometry?.end;
+
+        return Boolean(
+            start && end && segmentIntersectsSelection(start, end, selectionBox)
+        );
+    }
+
+    return (
+        segmentIntersectsSelection(shape.shaft.start, shape.shaft.end, selectionBox) ||
+        polygonIntersectsSelection(
+            [shape.tip, shape.barbFirst, shape.barbSecond],
+            selectionBox
+        )
+    );
 }

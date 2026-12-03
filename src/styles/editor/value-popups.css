@@ -1,5 +1,5 @@
 ﻿/*
- * The value popup (a load's or force's number and unit) and the note editor's dialog shell.
+ * The value popup (a load's or force's number and unit).
  *
  * Part of editor.css, which imports these files in order. The order is the
  * cascade: a later file wins where two rules are equally specific.
@@ -17,43 +17,12 @@
  */
 
 /* ==========================================================================
-   DIALOG BUTTON ROW
+   DIALOG BUTTON ROW (RETIRED)
 
-   The Cancel / OK row of a modal dialog (the note editor). The class name is
-   left from the retired Set Drawing Scale dialog that first used it.
+   `.drawing-scale-dialog-actions` was the Cancel / OK row of the note editor's
+   modal. There is no modal any more - a note is written in a text box on the
+   drawing - so the class is declared nowhere and built nowhere.
    ========================================================================== */
-
-.drawing-scale-dialog-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-}
-
-.drawing-scale-dialog-actions button {
-    min-width: 96px;
-    padding: 7px 14px;
-    border: 1px solid var(--datum-border);
-    border-radius: 3px;
-    background: var(--datum-surface);
-    color: var(--datum-ink);
-    font-family: Arial, sans-serif;
-    font-size: 13px;
-    cursor: pointer;
-}
-
-.drawing-scale-dialog-actions button.primary {
-    border-color: var(--datum-green);
-    background: var(--datum-green);
-    color: var(--datum-surface);
-}
-
-.drawing-scale-dialog-actions button:hover {
-    background: var(--datum-panel);
-}
-
-.drawing-scale-dialog-actions button.primary:hover {
-    background: var(--datum-green-hover);
-}
 
 /* ==========================================================================
    VALUE POPUP
@@ -344,60 +313,15 @@
     display: none;
 }
 
-/* ==========================================================================
-   MODAL DIALOG SHELL
-
-   The full-screen shell, title and field label of the note editor's FALLBACK
-   - a feature's text edited where there is no node to point at. The class names
-   are left from the retired Edit Dimension dialog (a dimension now edits
-   through the value popup).
-   ========================================================================== */
-
-.drawing-dimension-dialog {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-
-    background: rgba(255, 255, 255, 0.86);
-    font-family: Arial, sans-serif;
-    font-size: 13px;
-    color: var(--datum-ink);
-}
-
-.drawing-dimension-dialog-title {
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: 10px;
-}
-
-.drawing-dimension-dialog-label {
-    display: block;
-    margin-bottom: 3px;
-    font-size: 11px;
-    color: var(--datum-ink);
-}
-
 /*
- * THE FALLBACK'S FIELD KEEPS ITS OWN SIZE.
+ * THE DIALOG SHELL IS RETIRED.
  *
- * A note is multi-line, so its box is taller than a label's - but not the 300px
- * a document `textarea` gets from base.css, which would make the dialog a full
- * page for two lines of text.
+ * The note editor's modal fallback was removed with the popup: text that
+ * appears on the drawing is typed in a text box ON the drawing, so there is no
+ * full-screen shell, no title and no Apply/Cancel row left to style. The
+ * classes `.drawing-dimension-dialog` and `.drawing-scale-dialog-actions` are
+ * therefore declared nowhere, and nothing builds them.
  */
-.drawing-dimension-dialog .drawing-note-dialog-text {
-    height: auto;
-    min-height: 64px;
-    max-height: 40vh;
-}
-
-.drawing-dimension-dialog input.drawing-property-input {
-    width: min(420px, 80vw);
-}
 
 /*
  * THE FIELD ITSELF IS THE NOTE WHILE IT IS BEING WRITTEN.
@@ -595,19 +519,27 @@
 
    A note is written IN THE DRAWING - at its own position, in its own font,
    size, weight and colour, aligned the way the finished note will be. It is
-   not a popup: there is no card, no title, no hint and no background, so what
-   the student sees while typing is what lands on the sheet.
+   not a popup: no card, no title, no hint, no shadow and no floating panel. It
+   is a TEXT BOX sitting on the sheet, so what the student sees while typing is
+   what lands on the drawing.
 
-   The box is sized by the editor from the note's own type (`--note-width` /
-   `--note-height`), and the typography comes from the feature through the
-   `--note-*` values it writes.
+   The box is sized and typeset by the editor from the note's own type (the
+   `--note-*` values it writes: width, height, font, size, weight, style,
+   line height, alignment, indent and colour), so nothing here invents a size or
+   a colour of its own - the note stylesheet and the note being written are the
+   same text by construction.
+
+   THE DIMENSIONS ARE ALWAYS VISIBLE. A text box states where its edges are:
+   an empty note is outlined so it can be found and clicked, and the note being
+   edited carries a faint frame that is removed with the field. A written note
+   that is NOT open has no frame - the words are its box.
    ========================================================================== */
 
 .drawing-note-entry {
     position: fixed;
     z-index: 1000;
     display: block;
-    box-sizing: border-box;
+    box-sizing: content-box;
     width: var(--note-width, 120px);
     min-width: 32px;
     max-width: none;
@@ -615,14 +547,28 @@
     padding: 0;
     margin: 0;
     background: transparent;
-    border: 0;
-    border-radius: 0;
+    border: 1px dashed color-mix(in srgb, var(--note-colour, currentColor) 40%, transparent);
+    border-radius: 1px;
     box-shadow: none;
-    font-family: var(--note-font-family), Arial, sans-serif;
+    font-family: var(--note-font-family, var(--datum-font));
     font-size: var(--note-font-size, 16px);
     font-weight: var(--note-font-weight, 400);
     font-style: var(--note-font-style, normal);
-    color: inherit;
+    color: var(--note-colour, inherit);
+}
+
+/*
+ * THE LAYER THE NOTE'S TEXT BOX LIVES IN.
+ *
+ * It fills the canvas, so a box positioned in the canvas's own pixel frame is
+ * in exactly the same place inside it. It takes no pointer events of its own -
+ * the box inside it is the only interactive part - so it cannot intercept a
+ * click meant for the drawing.
+ */
+.drawing-note-entry-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
 }
 
 /*
@@ -632,14 +578,34 @@
 .drawing-note-entry.drawing-note-entry-on-canvas {
     position: absolute;
     z-index: 5;
+    pointer-events: auto;
 }
 
 /*
- * THE FIELD IS THE WORDS. It fills the box exactly, wraps at the box's edge the
- * way the drawn note does, and keeps the note's alignment - so a line that wraps
- * on screen wraps in the same place once it is committed.
+ * THE FRAME WHILE EDITED: a faint solid outline in the note's own colour, which
+ * marks the text box the words are going into and goes when the field does.
+ * An empty box keeps its dashed outline, because an empty box has nothing else
+ * to say where it is.
  */
-.drawing-note-entry textarea.drawing-note-entry-input {
+.drawing-note-entry[data-empty="false"],
+.drawing-note-entry:focus-within {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--note-colour, currentColor) 55%, transparent);
+}
+
+/*
+ * THE FIELD IS THE WORDS. It fills the box exactly, keeps the note's alignment
+ * and indent, and lays its lines out the way the drawing does - each line on
+ * its own centre, one advance apart. So the box under the student's hands is
+ * the text that will be committed, in the same place and the same size.
+ *
+ * NO WRAPPING. The drawn note breaks only where the student pressed Enter, and
+ * the box is measured from those same line breaks - so a soft wrap here would
+ * put words on a line the drawing never has, and the box would be the wrong
+ * width for its own contents.
+ */
+.drawing-note-entry textarea.drawing-note-entry-input,
+.drawing-note-entry input.drawing-note-entry-input {
     display: block;
     box-sizing: border-box;
     width: 100%;
@@ -659,30 +625,33 @@
     font-size: inherit;
     font-weight: inherit;
     font-style: inherit;
+    text-decoration: var(--note-text-decoration, none);
     line-height: var(--note-line-height, 20px);
     letter-spacing: 0;
     text-align: var(--note-align, left);
-    text-indent: var(--note-indent, 0);
+    text-indent: var(--note-indent-px, 0);
     resize: none;
     overflow: hidden;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: pre;
+    overflow-wrap: normal;
     field-sizing: fixed;
 }
 
 /*
- * THE ONLY MARK WHILE EDITED IS A FAINT OUTLINE, and only until something is
- * typed - the drawing itself carries no box around a note.
+ * ONE LINE, ON ITS OWN CENTRE.
+ *
+ * The drawing draws a note with `dominant-baseline: middle`, so the note's own
+ * point is the MIDDLE of its first line. The box is placed with that line's
+ * centre on its TOP edge, and the field's first line is centred in its own line
+ * box here - which is the same place, to the pixel.
  */
-.drawing-note-entry[data-empty="true"] textarea.drawing-note-entry-input {
-    outline: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
-    outline-offset: 2px;
+.drawing-note-entry textarea.drawing-note-entry-input {
+    vertical-align: middle;
 }
 
-.drawing-note-entry textarea.drawing-note-entry-input:focus,
-.drawing-note-entry textarea.drawing-note-entry-input:focus-visible {
-    outline: 1px solid color-mix(in srgb, currentColor 55%, transparent);
-    outline-offset: 2px;
+.drawing-note-entry textarea.drawing-note-entry-input::placeholder,
+.drawing-note-entry input.drawing-note-entry-input::placeholder {
+    color: color-mix(in srgb, currentColor 45%, transparent);
 }
 
 /*

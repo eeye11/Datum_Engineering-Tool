@@ -30,7 +30,8 @@ import { isSupportType } from "../../../shared/model/feature-types.js";
 import { applyStaticsValue, readStaticsValue } from "../../../shared/ui/editors/load-value-popup.js";
 import { openPlacementValueField } from "../../../shared/ui/editors/placement-value-field.js";
 import { ROUTE_PHASE, ELBOW_PHASE, routeInstruction, routeSegmentPreview, elbowGesturePreview, elbowInstruction } from "../interaction/pipe-duct-tool.js";
-import { inlinePreviewAt } from "../interaction/fluids-schematic-tool.js";
+import { inlinePreviewAt, schematicPreviewAt } from "../interaction/fluids-schematic-tool.js";
+import { SCHEMATIC_CLICK_TOOL_IDS } from "../interaction/schematic-tools.js";
 import { createDynamicsPreview } from "../dynamics/dynamics-model.js";
 import { DYNAMICS_BOX_TOOLS, DYNAMICS_SPAN_TOOLS, dynamicsInstruction } from "../dynamics/dynamics-tools.js";
 import { RIGID_BODY_HEIGHT, RIGID_BODY_WIDTH } from "../constants.js";
@@ -139,6 +140,49 @@ export function updatePreview(
         return;
     }
 
+    /*
+     * ========================================================
+     * EVERY SCHEMATIC CLICK TOOL PREVIEWS WHAT IT WILL PLACE
+     * ========================================================
+     *
+     * A pump, a valve, a flow meter, a reducer, a fluid level and a set of
+     * flow-direction arrows commit on the PRESS, so the pointer moving over the
+     * sheet is the only moment a preview can be shown - and it is also how the
+     * student sees which pipe a symbol would be inserted into.
+     *
+     * Handled here, ahead of the phase machine, because these tools keep their
+     * own phase (`inline-place`, `fluid-level-construct`, ...) and have no start
+     * point: the generic branches below would either skip them for having no
+     * anchor or draw a plain line between two points they do not have.
+     *
+     * `schematicPreviewAt` is the SAME dispatch the drag session uses, and each
+     * branch builds the object with the factory the commit uses - so what is
+     * shown under the pointer is what the click creates. A null answer means
+     * there is genuinely nothing to place there (a level with no vessel under
+     * the cursor, an arrow with no pipe), which is honest rather than a mark in
+     * the wrong place.
+     */
+    if (SCHEMATIC_CLICK_TOOL_IDS.includes(drawingState.activeTool)) {
+        const at = resolution.effectiveConstructionPoint || resolution.rawPointerPoint;
+
+        interaction.preview = schematicPreviewAt(
+            drawingState.activeTool,
+            { start: null },
+            at
+        );
+
+        /*
+         * A REDUCER THAT WOULD NOT FIT SAYS SO, in the same words the
+         * insertion path uses - a preview the student cannot see, with no
+         * explanation, reads as the tool having missed the pipe.
+         */
+        if (interaction.preview?.invalid) {
+            setToolMessage("Not enough room or incompatible pipe ends");
+        }
+
+        return;
+    }
+
     if (interaction.phase === "point-force-value") {
         return;
     }
@@ -214,10 +258,7 @@ export function updatePreview(
         return;
     }
 
-    if (
-        interaction.phase ===
-            "moment-radius"
-    ) {
+    if (drawingState.interaction.phase === "moment-radius") {
         const centre =
             interaction.startPoint;
 

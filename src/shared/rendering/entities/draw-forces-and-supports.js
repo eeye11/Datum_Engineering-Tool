@@ -386,23 +386,50 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
                     entity.type,
 
                     /*
-                     * The symbol is turned to point AWAY from the
-                     * body, along the body's own normal - so a support
-                     * on a diagonal beam is rotated with it instead of
-                     * hanging straight down beside it. Derived, never
-                     * typed: there is no orientation for a student to
-                     * set wrongly.
+                     * THE SYMBOL POINTS AWAY FROM THE MEMBER.
+                     *
+                     * A NON-FIXED support uses the frame's outward angle - the
+                     * direction the member's normal points, on the side the
+                     * symbol hangs.
+                     *
+                     * THE FIXED SUPPORT USED `-placement.orientation`, which is
+                     * the member's TANGENT turned by a quarter: on a level beam
+                     * that is straight sideways, so the wall was drawn along the
+                     * member instead of across it and the fixed end looked
+                     * rotated into its own beam. Its wall runs PERPENDICULAR to
+                     * the member at its end, which is a direction across the
+                     * body, not along it - so it takes the same outward angle as
+                     * every other support, and the wall below is drawn ACROSS
+                     * that direction.
                      */
-                    entity.type === "fixed-support" && placement
-                        ? -placement.orientation
-                        : frame
+                    frame
                         ? enggBodyFrames.supportAngle(
                             frame,
                             flipped
                         )
                         : Number(geometry.orientation) || 0,
 
-                    stroke
+                    stroke,
+
+                    /*
+                     * THE SIZE THE STUDENT CHOSE. An unresized support has no
+                     * stored size and is drawn at the conventional one, so this
+                     * changes nothing about a support that was never resized.
+                     */
+                    geometry.supportSize,
+
+                    /*
+                     * THE APEX STEPS BACK BY THE CLEARANCE ONLY.
+                     *
+                     * The projected anchor is the placement's render point: the
+                     * member's half depth PLUS a clearance out from the
+                     * centreline. The tip has to sit on the FACE, so it steps
+                     * back exactly that clearance - not the clearance plus the
+                     * half depth as well, which cancelled the half depth and put
+                     * the whole symbol inside the beam. A free support has no
+                     * member and no clearance to step back through.
+                     */
+                    frame ? enggBodyFrames.SUPPORT_CLEARANCE : 0
                 );
 
                 /*

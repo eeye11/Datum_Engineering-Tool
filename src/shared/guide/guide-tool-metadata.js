@@ -149,8 +149,9 @@ function entriesOfGroups(reg, groups) {
 }
 
 /*
- * The four registries that are a LIST OF GROUPS, plus the two flat categories
- * (Mechanical Design and Controls) whose entries live in `engineeringTools`.
+ * The registries that are a LIST OF GROUPS - every discipline the toolbar
+ * organises under Select, Create, Analysis and Reference headings. A category
+ * that is not one of them is read from `engineeringTools` as a flat list.
  */
 function groupsFor(reg, category) {
   switch (category) {
@@ -170,6 +171,8 @@ function groupsFor(reg, category) {
       return reg.toolbar.disciplineToolGroups["HEAT TRANSFER"];
     case "SOLID MECHANICS":
       return reg.toolbar.disciplineToolGroups["SOLID MECHANICS"];
+    case "CONTROLS":
+      return reg.toolbar.disciplineToolGroups.CONTROLS;
     case "MATH / ANALYSIS":
       return reg.math.MATH_TOOL_GROUPS;
     default:

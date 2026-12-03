@@ -34,6 +34,20 @@
   background: var(--datum-overlay);
 }
 
+/*
+ * THE GRAPH EDITORS RISE OFF THE OVERLAY, NOT OFF A NEARLY-THE-SAME SURFACE.
+ *
+ * `--datum-surface` is the white sheet in the light theme, so a dialog painted
+ * in it and the sketch canvas inside it (also white) would read as one flat
+ * area with a hairline between them. The dialog takes `--datum-raised`, the
+ * palette's next step, so the paper inside it sits ON a panel rather than in
+ * it - the same relationship every other floating surface in DAETUM has.
+ */
+.drawing-graph-sketch .sketch-app,
+.drawing-graph-plot .sketch-app {
+  background: var(--datum-raised);
+}
+
 .drawing-graph-sketch .sketch-app {
   display: flex;
   flex-direction: column;
@@ -301,7 +315,17 @@
   width: 100%;
   height: 100%;
 
-  background: var(--datum-canvas);
+  /*
+   * THE SHEET IS THE DRAWING SURFACE, NOT A PANEL.
+   *
+   * `--canvas-background` is the token the grid and axes were designed against:
+   * white paper in the light palette, the deep teal-charcoal sheet in the dark
+   * one. Using the PANEL colour here made the graph sit on the editor's own
+   * chrome, so the plotted area read as a hole in the toolbar rather than as
+   * paper - and in dark mode the faint grid on a panel at the same brightness
+   * nearly vanished.
+   */
+  background: var(--canvas-background);
   border: 1px solid var(--datum-border);
   border-radius: 4px;
   overflow: hidden;

@@ -130,8 +130,23 @@ const camera = (zoom = 1, panX = 0, panY = 0) => ({ zoom, panX, panY });
 const projectionFor = (view = camera()) =>
   entry.createProjection(view, { width: CANVAS.width, height: CANVAS.height }, BASE);
 
-const openPrompts = () => dom.window.document.querySelectorAll(".drawing-inline-entry");
+/*
+ * THE TEXT BOXES ON THE SHEET.
+ *
+ * A NOTE is `.drawing-note-entry` - a text box at the note's own place, in its
+ * own type. A LABEL keeps its no-frame presentation (`.drawing-label-entry`),
+ * which is a line of type rather than a box. Both are one editor; the two class
+ * names are two presentations of it.
+ */
+const openPrompts = () =>
+  dom.window.document.querySelectorAll(
+    ".drawing-note-entry, .drawing-label-entry",
+  );
 
+/*
+ * A NOTE HAS ONE BOX AND NO PREVIEW. Its field IS the note at its own point, so
+ * nothing is drawn twice - `previews()` stays empty throughout.
+ */
 const previews = () => dom.window.document.querySelectorAll(".drawing-inline-entry-preview");
 
 const modal = () => dom.window.document.querySelector(".drawing-dimension-dialog");
@@ -320,62 +335,57 @@ console.log("-----------------------------------------------------");
    * pulled back onto it, which moves its centre and is what keeps it over the
    * drawing rather than hanging off the edge.
    */
-  const boxWidth = Number.parseFloat(prompt.style.getPropertyValue("--entry-box-width"));
-  const boxHeight = Number.parseFloat(prompt.style.getPropertyValue("--entry-box-height"));
-  const paddingX = Number.parseFloat(prompt.style.getPropertyValue("--entry-padding-x"));
+  const boxWidth = Number.parseFloat(prompt.style.getPropertyValue("--note-width"));
+  const boxHeight = Number.parseFloat(prompt.style.getPropertyValue("--note-height"));
+  const fontSize = Number.parseFloat(prompt.style.getPropertyValue("--note-font-size"));
 
   /*
-   * THE BOX IS CENTRED ON THE NODE, AND THE NODE IS THE CANVAS CENTRE HERE.
+   * THE BOX STARTS AT THE NOTE'S OWN POINT, AS A LEFT-ALIGNED NOTE IS DRAWN.
    *
-   * A note at the drawing's origin projects to the canvas's centre, and the box
-   * grows from that point in both directions - so its own centre is that point.
+   * The drawing anchors a note's text at its position and grows the block to the
+   * right of it, so the box's LEFT edge is the anchor - not its centre. Vertically
+   * the anchor is the MIDDLE of the first line (`dominant-baseline: middle`), so
+   * the box's top is half a line above it. Both are the figures the committed
+   * note is drawn with, which is what makes the editing text stay where it is put.
+   *
+   * THE BOX IS PINNED TO THE WINDOW, so the comparison is in window pixels: the
+   * anchor's canvas point plus the canvas's own position in the page.
    */
-  check(
-    "the box is centred on the node (the canvas centre here), not at a screen corner",
-    Math.abs(left + boxWidth / 2 - localCentreX) < 1 &&
-      Math.abs(top + boxHeight / 2 - localCentreY) < 1,
-    `centre ${centreX},${centreY} (local ${localCentreX},${localCentreY}) / left ${left}, top ${top}, box ${boxWidth}x${boxHeight}`,
-  );
+  const lineHeight = Number.parseFloat(prompt.style.getPropertyValue("--note-line-height"));
 
-  /*
-   * AND IT IS THE DEFINED BOX - 200 x 36 pt, from the drawing's own units, with
-   * the same figures the source states. The editor writes them onto the host,
-   * scaled through the camera, so they are readable here whatever CSS says.
-   */
-  /*
-   * PT TO DRAWING UNITS: one drawing unit is a millimetre of paper, which is
-   * `72.27 / 25.4` points, so a length in points is `pt / POINTS_PER_MM` units -
-   * and the overlay paints a unit at `BASE` pixels at 100%. Dividing by the whole
-   * of that (not multiplying back through it) is what reads a drawn size in
-   * points.
-   */
-  const POINTS_PER_MM = 72.27 / 25.4;
-  const at100 = (px) => Math.round((px / BASE) * POINTS_PER_MM * 100) / 100;
+  const anchorX = localCentreX + canvasBox.left;
+  const anchorY = localCentreY + canvasBox.top;
 
   check(
-    "the box is the defined 200 x 36 pt, with 8 pt of padding",
-    at100(boxWidth) === TEXT_ENTRY_BOX_PT.width &&
-      at100(boxHeight) === TEXT_ENTRY_BOX_PT.height &&
-      at100(paddingX) === TEXT_ENTRY_BOX_PT.paddingX,
-    `${boxWidth} x ${boxHeight}, padding ${paddingX}`,
+    "the box sits where the note's own text is drawn - at its anchor, not beside it",
+    Math.abs(left - anchorX) < 1 &&
+      Math.abs(top + lineHeight / 2 - anchorY) < 1,
+    `centre ${centreX},${centreY} (anchor ${anchorX},${anchorY}) / left ${left}, top ${top}, line ${lineHeight}`,
   );
 
   check(
-    "and its type is the defined 14 pt",
-    Math.round(Number.parseFloat(prompt.querySelector("#noteText").style.fontSize)) === 14,
-    prompt.querySelector("#noteText").style.fontSize,
+    "the box is as wide as the note and typed at its own size",
+    boxWidth > 0 && boxHeight === lineHeight && fontSize === 12,
+    `${boxWidth} x ${boxHeight}, type ${fontSize}px, line ${lineHeight}px`,
+  );
+
+  check(
+    "the box takes its colour from the note",
+    prompt.style.getPropertyValue("--note-colour") === "#193335",
+    prompt.style.getPropertyValue("--note-colour"),
   );
 
   check(
     "the drawing canvas is still in the page and not covered by a shell",
     Boolean(dom.window.document.querySelector(".drawing-canvas")) &&
-      prompt.classList.contains("drawing-inline-entry"),
+      prompt.classList.contains("drawing-note-entry"),
   );
 
   check(
-    "it is a compact field, not a form: one field and no dialog title",
+    "it is a text box, not a form: one field, no title and no hint",
     Boolean(prompt.querySelector("#noteText")) &&
-      !prompt.querySelector(".drawing-dimension-dialog-title") &&
+      !prompt.querySelector(".drawing-inline-entry-label") &&
+      !prompt.querySelector(".drawing-inline-entry-hint") &&
       !prompt.querySelector("[data-note-apply]"),
   );
 
@@ -383,23 +393,26 @@ console.log("-----------------------------------------------------");
 
   check("the field has focus the moment it opens", dom.window.document.activeElement === field);
 
-  /* Typing is previewed at the node; nothing has been committed. */
+  /*
+   * TYPING IS THE NOTE. The field IS the box at the note's own place, so there is
+   * no second preview element to keep in step with it - the box grows as the
+   * words are typed, and nothing has been committed.
+   */
   typeInto(field, "Assume no slip");
 
-  const preview = previews()[0];
-
   check(
-    "typing is previewed at the node",
-    Boolean(preview) && preview.textContent === "Assume no slip" && preview.hidden === false,
-    preview && preview.textContent,
+    "typing grows the text box, and nothing is previewed twice",
+    Number.parseFloat(prompt.style.getPropertyValue("--note-width")) > boxWidth &&
+      previews().length === 0,
+    prompt.style.getPropertyValue("--note-width"),
   );
-  check("the preview is not stored on the feature", applied === null);
+  check("and it is not stored on the feature", applied === null);
 
   keydown(field, "Enter");
 
   check("Enter commits the typed text", applied === "Assume no slip", JSON.stringify(applied));
   check("the prompt closes", openPrompts().length === 0 && modal() === null);
-  check("and the preview goes with it", previews().length === 0);
+  check("and the box goes with it", previews().length === 0);
 }
 
 {
@@ -536,16 +549,22 @@ editor.open({
 {
   const prompt = openPrompts()[0];
   const left = Number.parseFloat(prompt.style.left);
-  const right = left + PROMPT_SIZE.width;
+  const width = Number.parseFloat(prompt.style.getPropertyValue("--note-width"));
+  const right = left + width;
 
+  /*
+   * THE BOX IS PINNED TO THE WINDOW, so its limits are the WINDOW's: a field
+   * near the right edge is pulled fully back into the page rather than hanging
+   * off it.
+   */
   check(
-    "a prompt at the right edge is pulled fully into the window",
+    "a text box at the right edge is pulled fully into the window",
     right <= VIEWPORT.width,
     `right ${right} vs window ${VIEWPORT.width}`,
   );
   check(
-    "and it is still beside the node rather than at the far side of the screen",
-    left < rightEdge.x,
+    "and it is still at its node rather than at the far side of the screen",
+    left <= rightEdge.x + 1,
     `${left} vs ${rightEdge.x}`,
   );
 }
@@ -574,30 +593,20 @@ editor.close();
   const top = Number.parseFloat(prompt.style.top);
 
   /*
-   * THE FIELD AND THE NODE ARE IN ONE FRAME.
-   *
-   * The field is mounted ON the canvas when its anchor is a canvas point, so
-   * `style.top` is in the canvas's own frame - and the node's screen position is
-   * the window's. Subtracting the canvas's origin is what puts the two numbers
-   * in the same frame, and therefore what this comparison means.
+   * THE FIELD AND THE NODE ARE IN ONE FRAME: the window's. The box is pinned to
+   * the page, so its `style.top` is a window coordinate - which is what
+   * `clientPointForObject` already returns.
    */
-  const canvasTop =
-    prompt.dataset.mountedOn === "canvas" ? entry.canvasBounds().rect.top : 0;
-  const nodeTop = bottom.y - canvasTop;
+  const nodeTop = bottom.y;
 
   /*
-   * THE FIELD IS IN THE SAME FRAME AS THE MEASUREMENT.
-   *
-   * It is a child of whichever element it was mounted on, so `style.top` is in
-   * THAT element's frame. A field on the page is in the window's, and its limit
-   * is the sheet's bottom edge - the canvas's - so it must fit there and open
-   * above a node that sits at or below that edge. A value hung beside its node
-   * has no anchor to be on, so it may also be further down.
+   * AND IT IS KEPT ON SCREEN. A node at or below the bottom of the window has no
+   * room beneath it, so the box is pulled up until it fits - never off the page.
    */
   check(
-    "a prompt at the bottom opens above its node, fully on screen",
+    "a prompt at the bottom is kept fully on screen, above its node",
     top + PROMPT_SIZE.height <= bottom.y && top < nodeTop,
-    `top ${top}, node ${nodeTop} (canvas origin ${canvasTop})`,
+    `top ${top}, node ${nodeTop}`,
   );
 
   editor.close();
@@ -686,8 +695,8 @@ console.log("-----------------------------------------------");
   editor.open({ text: "", multiline: false, object, camera: camera(1) });
 
   check(
-    "reopening after a cancel opens exactly one prompt",
-    openPrompts().length === 1 && previews().length === 1,
+    "reopening after a cancel opens exactly one box",
+    openPrompts().length === 1 && editor.isOpen() === true,
   );
 
   const again = dom.window.document.querySelector("#noteText");
@@ -695,9 +704,8 @@ console.log("-----------------------------------------------");
   keydown(again, "Escape");
 
   check(
-    "and closing it leaves no prompt, no preview and no stray node",
+    "and closing it leaves no box and no stray node",
     openPrompts().length === 0 &&
-      previews().length === 0 &&
       !dom.window.document.body.textContent.includes("typed but not committed"),
   );
 }
@@ -707,7 +715,7 @@ console.log("-----------------------------------------------");
   editor.open({ text: "", multiline: false, object: note(), camera: camera(1) });
   editor.open({ text: "", multiline: false, object: note({ id: "annotate-002" }), camera: camera(1) });
 
-  check("two opens in a row leave one prompt", openPrompts().length === 1 && previews().length === 1);
+  check("two opens in a row leave one box", openPrompts().length === 1);
 
   editor.close();
 }

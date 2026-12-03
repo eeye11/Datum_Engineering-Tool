@@ -293,28 +293,17 @@ const DISCIPLINES = [
     ],
   },
   {
-    key: "MECHANICAL DESIGN",
-    title: "Mechanical Design",
-    groups: null,
-    terms: [
-      "machine design",
-      "gear",
-      "fastener",
-      "hole",
-      "part",
-      "section view",
-    ],
-  },
-  {
     key: "CONTROLS",
     title: "Controls",
-    groups: null,
+    groups: disciplineToolGroups.CONTROLS,
     terms: [
       "control systems",
       "block diagram",
       "feedback",
       "plant",
       "signal",
+      "reference",
+      "coordinate system",
     ],
   },
   {
@@ -1574,11 +1563,6 @@ const ALIASES = {
     "boundary-stress": ["boundary stress", "plate stress"],
     support: ["support", "supports"],
     load: ["load", "loads"],
-    part: ["part"],
-    hole: ["hole"],
-    gear: ["gear", "cog"],
-    fastener: ["fastener", "bolt", "screw"],
-    "section-view": ["section view", "cutaway"],
     plant: ["plant", "process"],
     block: ["block"],
     "signal-line": ["signal line", "signal"],
@@ -2092,7 +2076,7 @@ export default {
  *
  * 1. FLAT DISCIPLINES.
  *
- * Heat Transfer, Mechanical Design, Controls and Math / Analysis have no
+ * Heat Transfer, Controls and Math / Analysis have no
  * section list: the toolbar renders `engineeringTools[key]` as one flat list.
  * Their rows are built from that same list (`flatToolEntries`), so a label the
  * toolbar stops showing stops being a result.

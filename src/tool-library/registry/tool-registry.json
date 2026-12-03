@@ -815,63 +815,6 @@
       ]
     },
     {
-      "id": "mechanical-design",
-      "label": "Mechanical Design",
-      "libraryPath": "src/tool-library/mechanical-design",
-      "groups": [
-        {
-          "id": "mechanical-design-create",
-          "label": "Create",
-          "kind": "group",
-          "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create",
-          "tools": [
-            {
-              "id": "mechanical-design.mechanical-design-create.part",
-              "label": "Part",
-              "parentId": "mechanical-design",
-              "kind": "tool",
-              "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create/part"
-            },
-            {
-              "id": "mechanical-design.mechanical-design-create.hole",
-              "label": "Hole",
-              "parentId": "mechanical-design",
-              "kind": "tool",
-              "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create/hole"
-            },
-            {
-              "id": "mechanical-design.mechanical-design-create.shaft",
-              "label": "Shaft",
-              "parentId": "mechanical-design",
-              "kind": "tool",
-              "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create/shaft"
-            },
-            {
-              "id": "mechanical-design.mechanical-design-create.gear",
-              "label": "Gear",
-              "parentId": "mechanical-design",
-              "kind": "tool",
-              "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create/gear"
-            },
-            {
-              "id": "mechanical-design.mechanical-design-create.fastener",
-              "label": "Fastener",
-              "parentId": "mechanical-design",
-              "kind": "tool",
-              "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create/fastener"
-            },
-            {
-              "id": "mechanical-design.mechanical-design-create.section-view",
-              "label": "Section View",
-              "parentId": "mechanical-design",
-              "kind": "tool",
-              "libraryPath": "src/tool-library/mechanical-design/mechanical-design-create/section-view"
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "controls",
       "label": "Controls",
       "libraryPath": "src/tool-library/controls",

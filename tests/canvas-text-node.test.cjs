@@ -89,16 +89,15 @@ function click(event) {
 }
 
 /*
- * THE ONE INLINE EDITOR.
+ * THE ONE TEXT BOX.
  *
- * The note's field is the shared on-canvas label field - the same box a label, a
- * callout, an equation and a Heat notation use - so that is what this suite
- * looks for. The old `.drawing-canvas-text-editor` was a second editor beside
- * it; it is gone.
+ * A note is edited in `.drawing-note-entry` - a text box that is a CHILD of the
+ * canvas, placed and typeset from the note's own style. A label keeps its
+ * separate no-frame presentation (`.drawing-label-entry`), which this suite does
+ * not exercise. The old `.drawing-canvas-text-editor` was a second editor beside
+ * them; it is gone.
  */
-const editorBox = () =>
-  document.querySelector(".drawing-label-entry") ||
-  document.querySelector(".drawing-inline-entry");
+const editorBox = () => document.querySelector(".drawing-note-entry");
 
 const textNodes = () =>
   state.objects.filter(
@@ -131,11 +130,34 @@ test("the Note tool creates an empty node with a box on the canvas", async () =>
   const box = editorBox();
 
   assert.ok(box, "a text box is open");
-  assert.equal(box.parentElement, canvas, "the box is a child of the canvas");
+  /*
+   * THE BOX IS PINNED TO THE WINDOW, OVER THE SHEET.
+   *
+   * It must stay put through a redraw, and the canvas's own children do not - a
+   * zoom rebuilds the sheet's layers. So the box is a page-level element, placed
+   * by converting the note's canvas point into window pixels.
+   */
+  assert.equal(box.parentElement, document.body, "the box is pinned to the window");
+  assert.equal(box.dataset.mountedOn, "body", "and says so");
   assert.equal(box.style.position || "", "", "positioned by the stylesheet");
   assert.ok(
     box.querySelector("textarea"),
     "the box holds the editable field",
+  );
+
+  /*
+   * THE BOX IS THE NOTE'S OWN TYPE, at the note's own size - the editor writes
+   * it from the object's style, so it cannot be a panel with its own type.
+   */
+  assert.equal(
+    box.style.getPropertyValue("--note-font-size"),
+    `${lastNote().style.fontSize}px`,
+    "the box is typed at the note's own size",
+  );
+  assert.equal(
+    box.style.getPropertyValue("--note-colour"),
+    lastNote().style.stroke,
+    "and in the note's own colour",
   );
   assert.equal(
     document.activeElement,
@@ -143,13 +165,38 @@ test("the Note tool creates an empty node with a box on the canvas", async () =>
     "the caret is in the box",
   );
 
-  /* The box is placed in the canvas's own frame, at the node. */
+  /* The box is placed in the window's frame, at the note's own point. */
   assert.ok(parseFloat(box.style.left) > 0, box.style.left);
   assert.ok(parseFloat(box.style.top) > 0, box.style.top);
   assert.ok(
-    parseFloat(box.style.left) < CANVAS.width &&
-      parseFloat(box.style.top) < CANVAS.height,
-    "and inside the canvas",
+    parseFloat(box.style.left) < window.innerWidth &&
+      parseFloat(box.style.top) < window.innerHeight,
+    "and inside the window",
+  );
+
+  /*
+   * AND WHERE THE DRAWN NOTE WILL SIT: a left-aligned note is drawn FROM its own
+   * stored placement, so the box's left edge is that anchor's x and its first
+   * line is centred on its y.
+   *
+   * THE NOTE'S OWN POSITION IS READ, not the point that was clicked: a note
+   * placed by a click SNAPS to the grid or to a feature, so the click's raw
+   * point is not where the note ends up.
+   */
+  const placed = lastNote().geometry.position;
+  const anchor = model.engineeringToScreen(placed, CANVAS, state);
+
+  const origin = canvas.getBoundingClientRect();
+  const anchorX = anchor.x + origin.left;
+  const anchorY = anchor.y + origin.top;
+
+  assert.ok(
+    Math.abs(parseFloat(box.style.left) - anchorX) < 1.5,
+    `box left ${box.style.left} vs anchor ${anchorX}`,
+  );
+  assert.ok(
+    Math.abs(parseFloat(box.style.top) + 9.6 - anchorY) < 1.5,
+    `box centre ${parseFloat(box.style.top)} vs anchor ${anchorY}`,
   );
 });
 
@@ -230,6 +277,109 @@ test("double-click reopens the box, and Escape restores the committed text", asy
   assert.equal(textNodes().length, 1, "the node itself was not removed");
 });
 
+test("the editing box is the note's own placement and type", async () => {
+  /*
+   * THE BOX IS THE FINAL NOTE, NOT A PANEL NEAR IT.
+   *
+   * What the student types must sit exactly where the drawing will put it, in
+   * the same type - so this compares the field against the glyphs the RENDERER
+   * draws for the same object, rather than against a second idea of where a note
+   * goes.
+   */
+  const clicks = require(locate("canvas-click.js"));
+  const renderer = require(locate("renderer.js")).default;
+
+  const note = lastNote();
+
+  /* The note's text is left as it was found, so the later source check still
+   * reads the text it committed. */
+  const originalText = note.text;
+
+  note.text = "Note placed";
+
+  clicks.openNoteEditorFor(note);
+
+  const box = editorBox();
+
+  assert.ok(box, "the note opens a text box");
+
+  /* The rendered glyphs, at the same camera the box was placed at. */
+  const host = document.createElement("div");
+
+  document.body.append(host);
+
+  Object.defineProperties(host, {
+    clientWidth: { value: CANVAS.width },
+    clientHeight: { value: CANVAS.height },
+  });
+
+  host.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: CANVAS.width,
+    height: CANVAS.height,
+  });
+
+  renderer.renderDrawing(state, host);
+
+  const drawn = [...host.querySelectorAll("text")].find((element) =>
+    element.textContent.includes("Note placed"),
+  );
+
+  assert.ok(drawn, "the note is drawn");
+
+  const drawnX = Number(drawn.getAttribute("x"));
+  const drawnY = Number(drawn.getAttribute("y"));
+  const drawnSize = Number.parseFloat(drawn.getAttribute("font-size"));
+
+  const boxFontSize = Number.parseFloat(
+    box.style.getPropertyValue("--note-font-size"),
+  );
+  const boxLineHeight = Number.parseFloat(
+    box.style.getPropertyValue("--note-line-height"),
+  );
+
+  /*
+   * LEFT-ALIGNED TEXT IS DRAWN FROM ITS ANCHOR, so the box's left edge IS that
+   * anchor; the anchor is the MIDDLE of the first line, so the box's top is half
+   * a line above it.
+   */
+  assert.ok(
+    Math.abs(parseFloat(box.style.left) - drawnX) < 1.5,
+    `box left ${box.style.left} vs drawn ${drawnX}`,
+  );
+  assert.ok(
+    Math.abs(parseFloat(box.style.top) + boxLineHeight / 2 - drawnY) < 1.5,
+    `box top ${box.style.top} (line ${boxLineHeight}) vs drawn ${drawnY}`,
+  );
+
+  assert.equal(boxFontSize, drawnSize, "and it is typed at the note's own size");
+  assert.equal(
+    box.style.getPropertyValue("--note-font-family").split(",")[0].trim(),
+    drawn.getAttribute("font-family").split(",")[0].trim(),
+    "in the note's own family",
+  );
+  assert.equal(
+    box.style.getPropertyValue("--note-colour"),
+    drawn.getAttribute("fill"),
+    "and in the note's own colour",
+  );
+
+  host.remove();
+
+  editorBox()
+    .querySelector("textarea")
+    .dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+  note.text = originalText;
+});
+
 test("Escape on a just-placed, never-written node removes it", async () => {
   const clicks = require(locate("canvas-click.js"));
   const before = textNodes().length;
@@ -264,4 +414,103 @@ test("the committed text reaches the source", () => {
     String(written || "").includes("Line one"),
     "the source states the written text",
   );
+});
+
+/*
+ * THE WORDS MUST NOT LEAVE THEIR BOX.
+ *
+ * The box is pinned to a point on the SHEET, so a zoom moves where that point
+ * is on screen. It used to keep the pixel it was opened at, and the note slid
+ * out from under it on the first zoom. This opens a note AWAY from the canvas
+ * centre - where a zoom genuinely moves it - zooms in, announces the camera the
+ * way a real draw does, and checks the box is still on the drawn anchor.
+ */
+test("the box follows its note when the camera zooms", () => {
+  const { __testAnnounceCamera } = require(locate("canvas-render.js"));
+  const clicks = require(locate("canvas-click.js"));
+  const renderer = require(locate("renderer.js")).default;
+
+  state.camera.zoom = 1;
+  state.camera.panX = 0;
+  state.camera.panY = 0;
+  state.selection.selectedObjectIds = [];
+
+  const previous = model.snapshotDrawing(state);
+
+  const far = model.addObject(
+    state,
+    model.geometryFactories.annotate({
+      kind: "note",
+      text: "Zoom me",
+      position: { x: 40, y: -20 },
+    }),
+  );
+
+  model.commitDrawingChange(state, previous);
+  model.setActiveTool(state, "note");
+
+  clicks.openNoteEditorFor(far);
+
+  const box = editorBox();
+
+  assert.ok(box, "the box is open");
+
+  const boxLeftAt = () => parseFloat(box.style.left);
+
+  const before = boxLeftAt();
+
+  /* Twice the magnification: the note's own point doubles its distance out. */
+  state.camera.zoom = 2;
+  __testAnnounceCamera();
+
+  const after = boxLeftAt();
+
+  assert.notEqual(after, before, "the box moved with the camera");
+
+  /* Where the note is DRAWN at this zoom, read from the renderer itself. */
+  const host = document.createElement("div");
+  document.body.append(host);
+  Object.defineProperties(host, {
+    clientWidth: { value: CANVAS.width },
+    clientHeight: { value: CANVAS.height },
+  });
+  host.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: CANVAS.width,
+    height: CANVAS.height,
+  });
+
+  renderer.renderDrawing(state, host);
+
+  const drawn = [...host.querySelectorAll("text")].find((el) =>
+    (el.textContent || "").includes("Zoom me"),
+  );
+
+  assert.ok(drawn, "the note is drawn at this zoom");
+
+  const drawnX = Number(drawn.getAttribute("x"));
+
+  /* The box is in window pixels, so the drawn anchor is shifted by the canvas. */
+  const origin = canvas.getBoundingClientRect();
+
+  assert.ok(
+    Math.abs(after - (drawnX + origin.left)) < 1.5,
+    `box left ${after} vs drawn ${drawnX + origin.left} (was ${before} at 100%)`,
+  );
+
+  host.remove();
+
+  box
+    .querySelector("textarea")
+    .dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+  state.camera.zoom = 1;
+  model.setActiveTool(state, "select");
 });

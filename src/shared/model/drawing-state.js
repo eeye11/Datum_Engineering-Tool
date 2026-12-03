@@ -35,8 +35,36 @@ import { deepClone } from "../util/clone.js";
  * screen pixels changes, so an existing drawing is neither rewritten nor
  * stretched - it is shown at the new, larger scale, exactly like its
  * neighbours.
+ *
+ * ============================================================
+ * WHY IT IS NOW ONE MILLIMETRE, IN POINTS
+ * ============================================================
+ *
+ * IT USED TO BE 3.6, AND 3.6 IS NOT A UNIT. One drawing unit is one paper
+ * MILLIMETRE - the source writers state `[x=1mm, y=1mm]`, so a 9-unit support
+ * compiles to 9 mm = 25.61 pt. The canvas drew that same 9 units as 3.6 x 9 =
+ * 32.4 px, which is 26% larger, and every position drifted by the same ratio:
+ * the drawing space and its own source could never line up, and a support was
+ * visibly a different size from the one the generated code draws.
+ *
+ * 3.6 was chosen to make 150 units measure 360 px - a PIXEL arithmetic, not a
+ * physical one. A drawing unit is a length on paper, so the ratio has to be a
+ * length on paper, and the only one that makes "what the source says" and "what
+ * the sheet shows" the same drawing is the millimetre in CSS pixels:
+ *
+ *     POINTS_PER_MM = 72.27 / 25.4 = 2.845275...
+ *     CSS_PX_PER_POINT = 96 / 72 = 4 / 3
+ *     ONE UNIT = ONE MM = 2.845275 x 4/3 = 3.779... px
+ *
+ * At 100% zoom, 10 units is then 37.79 px on screen and 28.45 pt in the
+ * compiled picture - the same length of paper, measured twice. This is the ONE
+ * place the ratio is stated; `canvas-typography.js` re-exports it and a test
+ * asserts the two are equal.
  */
-const BASE_PIXELS_PER_UNIT = 3.6;
+const POINTS_PER_MM = 72.27 / 25.4;
+const CSS_PX_PER_POINT = 96 / 72;
+
+const BASE_PIXELS_PER_UNIT = POINTS_PER_MM * CSS_PX_PER_POINT;
 
 /*
  * Vertices of a regular polygon, derived from its

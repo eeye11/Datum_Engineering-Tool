@@ -118,7 +118,8 @@ import {
     commitProfileDrag,
     commitFlowProfileDrag,
     commitSectionDrag,
-    schematicPreviewAt
+    schematicPreviewAt,
+    vesselStyleSetting
 } from "./fluids-schematic-tool.js";
 
 void LEVEL_PHASE;
@@ -1103,13 +1104,48 @@ export function beginCreationDrag(
             schematicTool: drawingState.activeTool,
             phase: SCHEMATIC_DRAG_TOOLS[drawingState.activeTool],
             start: pressPoint ? { x: pressPoint.x, y: pressPoint.y } : null,
+            currentPoint: pressPoint ? { x: pressPoint.x, y: pressPoint.y } : null,
             style: { ...(drawingState.styleDefaults || {}) },
+
+            /*
+             * THE TOOL'S OWN CONFIGURATION TRAVELS WITH THE GESTURE.
+             *
+             * A Reservoir / Tank previews what its settings will create, and the
+             * open-or-closed choice lives on the tool, not on the drag. Read
+             * here, once, at the press - so the preview under the pointer is a
+             * Tank when a Tank is being drawn, and the drag cannot drift from the
+             * tool if the setting changes mid-gesture.
+             */
+            vesselStyle: vesselStyleSetting(drawingState.activeTool),
             startScreen: {
                 x: event.clientX,
                 y: event.clientY
             },
             moved: false
         };
+
+        /*
+         * THE FIRST FRAME IS DRAWN AT ONCE.
+         *
+         * The preview used to appear only on the first pointer MOVE, so a press
+         * that had not yet moved showed nothing at all. Publishing the preview
+         * for the press point means the smallest possible vessel is under the
+         * pointer from the moment the button goes down, and it grows as it is
+         * dragged - which is what tells the student the tool is armed on THIS
+         * gesture rather than waiting for them to press again.
+         */
+        if (pressPoint) {
+            enggDrawingState.setInteraction(drawingState, {
+                fluidsTool: drawingState.activeTool,
+                phase: SCHEMATIC_DRAG_TOOLS[drawingState.activeTool],
+                preview: schematicPreviewAt(
+                    drawingState.activeTool,
+                    editorState.creationDrag,
+                    pressPoint
+                ),
+                snapGeometry: []
+            });
+        }
 
         return true;
     }

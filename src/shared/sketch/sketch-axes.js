@@ -35,8 +35,8 @@ import {
   formatTick,
   gridRenderable,
   gridValues,
-  minorSpacing,
   normaliseGrid,
+  tickIntervalFor,
 } from "./sketch-grid.js";
 import {
   AUXILIARY_FONT_PX,
@@ -131,7 +131,7 @@ export function drawAxesAndGrid(
   layer,
   grid,
   viewport,
-  { className = "sketch", include = null, skip = null, toScreen = null, zoom = 1, fontFamily = null } = {},
+  { className = "sketch", include = null, skip = null, toScreen = null, zoom = 1, fontFamily = null, colours = null } = {},
 ) {
   if (!layer) {
     return { drawn: [], suppressed: [] };
@@ -140,6 +140,28 @@ export function drawAxesAndGrid(
   const settings = normaliseGrid(grid);
   const visible = visibleOf(viewport);
   const renderable = gridRenderable(settings, viewport);
+
+  /*
+   * ONE INTERVAL PER AXIS, USED BY EVERY LAYER.
+   *
+   * The minor grid, the major grid, the ticks and the numbers are all placed at
+   * multiples of these two numbers, so a grid line, the tick that marks it and
+   * the number beside that tick are at the SAME coordinate. Reading the stored
+   * interval directly for one layer and a derived one for another is how a
+   * grid came to disagree with its own labels.
+   */
+  const spanX = visible.xMax - visible.xMin;
+  const spanY = visible.yMax - visible.yMin;
+
+  const step = {
+    x: tickIntervalFor(spanX, settings.majorX),
+    y: tickIntervalFor(spanY, settings.majorY),
+  };
+
+  const spacing = {
+    x: step.x / settings.minorDivisions,
+    y: step.y / settings.minorDivisions,
+  };
 
   const mapPoint = toScreen || defaultToScreen(viewport);
 
@@ -154,6 +176,26 @@ export function drawAxesAndGrid(
    */
   const view = Number(zoom) > 0 ? Number(zoom) : 1;
   const transform = view === 1 ? null : `scale(${Math.round((1 / view) * 1e6) / 1e6})`;
+
+  /*
+   * THE SAME RESOLVED-OR-TOKEN RULE FOR TEXT. A tick number and an axis name
+   * take their fill from the theme's own text token, so a dark theme's numbers
+   * are pale on the charcoal sheet rather than light mode's grey.
+   */
+  const labelFill = (kind) =>
+    typeof palette[kind] === "string" && palette[kind]
+      ? palette[kind]
+      : kind === "axis"
+        ? "var(--datum-axis, rgba(0, 0, 0, 0.58))"
+        : "var(--datum-muted, rgba(0, 0, 0, 0.55))";
+
+  /*
+   * THE ANCHORED CAMERA COMPENSATION.
+   *
+   * `translate(anchor) scale(1/zoom)` is the shared `textTransform` applied with
+   * the label's own point as the anchor, written out here so this painter stays
+   * independent of the renderer's text node. At 1:1 there is no transform.
+   */
   const axisTransform = (at) =>
     `translate(${at.x} ${at.y}) scale(${Math.round((1 / view) * 1e6) / 1e6})`;
 
@@ -184,21 +226,31 @@ export function drawAxesAndGrid(
    *
    * The editor's canvas styles `sketch-grid-major` from CSS, and the sheet's
    * canvas does not - it paints strokes as ATTRIBUTES and styles only what the
-   * renderer emits. Emitting both means one painter serves both surfaces: the
-   * attribute is what the sheet shows, and the class is what a theme may still
-   * override.
+   * renderer emits. Emitting both means one painter serves both surfaces.
    *
-   * Without the attribute a placed graph's grid was stroke="none" - eighty
-   * elements in the DOM and nothing on the sheet.
+   * THE SHEET CANNOT RESOLVE A CSS VARIABLE, SO IT IS TOLD WHICH VALUE.
+   *
+   * `var(--datum-grid-major)` is the theme's own token and is correct on any
+   * surface the DOM paints - the editors included - because the browser
+   * resolves it against the element's cascade. A drawing written to a
+   * standalone SVG, or read by a test with no stylesheet, has no cascade to
+   * resolve it against, so `colours` lets a caller state the resolved values for
+   * the active theme instead. Either way each theme's own palette is what is
+   * used; nothing here hard-codes a light or a dark value.
    */
+  const palette = colours || {};
+  const themeStroke = (kind, fallback) =>
+    typeof palette[kind] === "string" && palette[kind] ? palette[kind] : fallback;
+
   const strokeFor = (kind) =>
     kind.startsWith("grid-minor")
-      ? "var(--datum-grid-minor, rgba(0, 0, 0, 0.05))"
+      ? themeStroke("minorGrid", "var(--datum-grid-minor, rgba(0, 0, 0, 0.06))")
       : kind.startsWith("grid-major")
-        ? "var(--datum-grid-major, rgba(0, 0, 0, 0.09))"
-        : "var(--datum-axis, rgba(0, 0, 0, 0.45))";
+        ? themeStroke("majorGrid", "var(--datum-grid-major, rgba(0, 0, 0, 0.13))")
+        : themeStroke("axis", "var(--datum-axis, rgba(0, 0, 0, 0.58))");
 
-  const widthFor = (kind) => (kind.startsWith("axis") ? 1.2 : 1);
+  const widthFor = (kind) =>
+    kind.startsWith("axis") ? 1.4 : 1;
 
   const line = (from, to, kind, { dash = null, opacity = null } = {}) => {
     const a = mapPoint(from);
@@ -219,8 +271,6 @@ export function drawAxesAndGrid(
       }),
     );
   };
-
-  const spacing = minorSpacing(settings);
 
   /* ---- minor grid ------------------------------------------------------ */
   if (settings.showMinorGrid && wanted("minorGrid")) {
@@ -256,7 +306,7 @@ export function drawAxesAndGrid(
     if (renderable.major) {
       const dash = dashFor(settings.majorStyle);
 
-      gridValues(visible.xMin, visible.xMax, settings.majorX).forEach(
+      gridValues(visible.xMin, visible.xMax, step.x).forEach(
         (value) => {
           line(
             { x: value, y: visible.yMin },
@@ -267,7 +317,7 @@ export function drawAxesAndGrid(
         },
       );
 
-      gridValues(visible.yMin, visible.yMax, settings.majorY).forEach(
+      gridValues(visible.yMin, visible.yMax, step.y).forEach(
         (value) => {
           line(
             { x: visible.xMin, y: value },
@@ -289,10 +339,26 @@ export function drawAxesAndGrid(
    *
    * A graph of y = 2..8 has no y = 0 in it, so its x-axis is not inside the
    * plotting area and is not drawn - rather than being pushed onto an edge,
-   * which would claim the value exists there.
+   * which would claim the value exists there. Its TICKS AND NUMBERS still are
+   * drawn, on the nearest edge (see "tick marks" below).
    */
   const xAxisInView = visible.yMin <= 0 && visible.yMax >= 0;
   const yAxisInView = visible.xMin <= 0 && visible.xMax >= 0;
+
+  /*
+   * WHERE A TICK STANDS WHEN ITS AXIS IS OUT OF VIEW.
+   *
+   * The ticks of x are placed along y = 0 when zero is visible, and otherwise
+   * along whichever horizontal edge is nearest the values they stand for - the
+   * bottom when the range lies above zero, the top when it lies below. That is
+   * the axis's honest place here: it would be outside the frame, so its scale
+   * is drawn on the frame's edge rather than the value being moved to one.
+   */
+  const xTickAt = () =>
+    xAxisInView ? 0 : visible.yMin > 0 ? visible.yMin : visible.yMax;
+
+  const yTickAt = () =>
+    yAxisInView ? 0 : visible.xMin > 0 ? visible.xMin : visible.xMax;
 
   if (settings.showXAxis && wanted("xAxis")) {
     if (xAxisInView) {
@@ -344,11 +410,16 @@ export function drawAxesAndGrid(
     /*
      * A TICK IS A HAND LENGTH, so it is measured in PIXELS from the axis and
      * not in model units. `inside`, `outside` and `both` choose which side of
-     * the axis it stands on; the mark always straddles the axis line itself.
+     * the axis it stands on.
+     *
+     * A MARK THAT SITS ON A FRAME EDGE GROWS INWARD ONLY. On an axis that is out
+     * of view the mark stands on the nearest edge of the plotting area, and
+     * half of an outside tick there would fall off it - so the three directions
+     * are the same on that edge, and differ on a real axis.
      */
     const spanFor = (axis) => {
       if (direction === "inside") {
-        return axis === "x" ? [0, length * 2] : [0, -length * 2];
+        return [-length, 0];
       }
 
       if (direction === "both") {
@@ -358,52 +429,56 @@ export function drawAxesAndGrid(
       return [-length, length];
     };
 
-    if (settings.showXAxis && xAxisInView) {
+    /*
+     * AN AXIS THAT IS NOT IN VIEW STILL NEEDS A MARK ON EVERY TICK, WHERE ITS
+     * NUMBERS ARE - so the ticks of a positive-only graph are drawn along its
+     * bottom edge rather than disappearing with the axis they belong to.
+     */
+
+    if (settings.showXAxis) {
       const [low, high] = spanFor("x");
 
-      gridValues(visible.xMin, visible.xMax, settings.majorX).forEach(
-        (value) => {
-          const at = mapPoint({ x: value, y: 0 });
+      gridValues(visible.xMin, visible.xMax, step.x).forEach((value) => {
+        const at = mapPoint({ x: value, y: xTickAt() });
 
-          push(
-            createSvgElement("line", {
-              x1: at.x,
-              y1: at.y + low,
-              x2: at.x,
-              y2: at.y + high,
-              class: `${className}-tick`,
-              stroke: strokeFor("tick"),
-              "stroke-width": widthFor("tick"),
-              "vector-effect": "non-scaling-stroke",
-            }),
-          );
-        },
-      );
+        push(
+          createSvgElement("line", {
+            x1: at.x,
+            y1: at.y + low,
+            x2: at.x,
+            y2: at.y + high,
+            class: `${className}-tick`,
+            stroke: strokeFor("tick"),
+            "stroke-width": widthFor("tick"),
+            "vector-effect": "non-scaling-stroke",
+          }),
+        );
+      });
 
       drawn.push("ticks");
     }
 
-    if (settings.showYAxis && yAxisInView) {
+    if (settings.showYAxis) {
       const [low, high] = spanFor("y");
 
-      gridValues(visible.yMin, visible.yMax, settings.majorY).forEach(
-        (value) => {
-          const at = mapPoint({ x: 0, y: value });
+      gridValues(visible.yMin, visible.yMax, step.y).forEach((value) => {
+        const at = mapPoint({ x: yTickAt(), y: value });
 
-          push(
-            createSvgElement("line", {
-              x1: at.x - high,
-              y1: at.y,
-              x2: at.x - low,
-              y2: at.y,
-              class: `${className}-tick`,
-              stroke: strokeFor("tick"),
-              "stroke-width": widthFor("tick"),
-              "vector-effect": "non-scaling-stroke",
-            }),
-          );
-        },
-      );
+        push(
+          createSvgElement("line", {
+            x1: at.x - high,
+            y1: at.y,
+            x2: at.x - low,
+            y2: at.y,
+            class: `${className}-tick`,
+            stroke: strokeFor("tick"),
+            "stroke-width": widthFor("tick"),
+            "vector-effect": "non-scaling-stroke",
+          }),
+        );
+      });
+
+      drawn.push("ticks");
     }
   }
 
@@ -427,11 +502,11 @@ export function drawAxesAndGrid(
         y,
         class: `${className}-tick-label`,
         "text-anchor": anchor,
+        "dominant-baseline": CANVAS_BASELINE,
         /* A fill attribute, for the same reason the lines have a stroke. */
-        fill: "var(--datum-muted, rgba(0, 0, 0, 0.55))",
+        fill: labelFill("tick"),
         "font-size": Math.round(AUXILIARY_FONT_PX * view * 1000) / 1000,
         "font-family": fontFamily || CANVAS_FONT_STACK,
-        "dominant-baseline": CANVAS_BASELINE,
         ...(transform ? { transform } : {}),
       });
 
@@ -442,53 +517,68 @@ export function drawAxesAndGrid(
       push(element);
     };
 
-    if (xAxisInView) {
-      gridValues(visible.xMin, visible.xMax, settings.majorX).forEach(
-        (value) => {
-          if (value === 0) {
-            return;
-          }
+    if (settings.showXAxis) {
+      /* Numbers sit under the axis, or above a top edge that carries them. */
+      const below = xAxisInView || visible.yMin > 0;
 
-          const at = mapPoint({ x: value, y: 0 });
+      gridValues(visible.xMin, visible.xMax, step.x).forEach((value) => {
+        if (value === 0 && xAxisInView && yAxisInView) {
+          return;
+        }
 
-          label(at.x, at.y + 14, formatTick(value, settings), "middle");
-        },
-      );
+        const at = mapPoint({ x: value, y: xTickAt() });
+
+        label(at.x, below ? at.y + 14 : at.y - 10, formatTick(value, settings), "middle");
+      });
     }
 
-    if (yAxisInView) {
-      gridValues(visible.yMin, visible.yMax, settings.majorY).forEach(
-        (value) => {
-          if (value === 0) {
-            return;
-          }
+    if (settings.showYAxis) {
+      /* Numbers sit to the left of the axis, or to the right of a left edge. */
+      const toLeft = yAxisInView || visible.xMin > 0;
 
-          const at = mapPoint({ x: 0, y: value });
+      gridValues(visible.yMin, visible.yMax, step.y).forEach((value) => {
+        if (value === 0 && xAxisInView && yAxisInView) {
+          return;
+        }
 
-          label(at.x - 8, at.y + 4, formatTick(value, settings), "end");
-        },
-      );
+        const at = mapPoint({ x: yTickAt(), y: value });
+
+        label(
+          toLeft ? at.x - 8 : at.x + 8,
+          at.y + 4,
+          formatTick(value, settings),
+          toLeft ? "end" : "start",
+        );
+      });
     }
 
     drawn.push("tickLabels");
   }
 
   /* ---- axis labels ------------------------------------------------------ */
+  /*
+   * AN AXIS NAME SITS INSIDE THE PLOT, JUST BACK FROM THE END OF ITS AXIS, so
+   * it is never clipped by the frame and never collides with the tick numbers
+   * - which hang the OTHER side of the axis. The name follows its axis when the
+   * axis is out of view: the x name goes to the horizontal edge that carries
+   * the numbers, and the y name to the vertical one.
+   */
   if (settings.showAxisLabels && wanted("axisLabels")) {
-    if (xAxisInView) {
-      const at = mapPoint({ x: visible.xMax, y: 0 });
-      const anchorAt = { x: at.x - 4, y: at.y - 6 };
+    if (settings.showXAxis && String(settings.xAxisLabel ?? "").trim()) {
+      const at = mapPoint({ x: visible.xMax, y: xTickAt() });
+      const below = xAxisInView || visible.yMin > 0;
+      const anchorAt = { x: at.x - 4, y: below ? at.y - 6 : at.y + 12 };
 
       const element = createSvgElement("text", {
         x: anchorAt.x,
         y: anchorAt.y,
         class: `${className}-axis-label`,
         "text-anchor": "end",
-        fill: strokeFor("axis"),
+        "dominant-baseline": CANVAS_BASELINE,
+        fill: labelFill("axis"),
         "font-size": Math.round(SECONDARY_FONT_PX * view * 1000) / 1000,
         "font-style": "italic",
         "font-family": MATH_FONT_STACK,
-        "dominant-baseline": CANVAS_BASELINE,
         ...(axisTransform ? { transform: axisTransform(anchorAt) } : {}),
       });
 
@@ -499,20 +589,21 @@ export function drawAxesAndGrid(
       push(element);
     }
 
-    if (yAxisInView) {
-      const at = mapPoint({ x: 0, y: visible.yMax });
-      const anchorAt = { x: at.x + 8, y: at.y + 4 };
+    if (settings.showYAxis && String(settings.yAxisLabel ?? "").trim()) {
+      const at = mapPoint({ x: yTickAt(), y: visible.yMax });
+      const toLeft = yAxisInView || visible.xMin > 0;
+      const anchorAt = { x: toLeft ? at.x + 8 : at.x - 8, y: at.y + 4 };
 
       const element = createSvgElement("text", {
         x: anchorAt.x,
         y: anchorAt.y,
         class: `${className}-axis-label`,
-        "text-anchor": "start",
-        fill: strokeFor("axis"),
+        "text-anchor": toLeft ? "start" : "end",
+        "dominant-baseline": CANVAS_BASELINE,
+        fill: labelFill("axis"),
         "font-size": Math.round(SECONDARY_FONT_PX * view * 1000) / 1000,
         "font-style": "italic",
         "font-family": MATH_FONT_STACK,
-        "dominant-baseline": CANVAS_BASELINE,
         ...(axisTransform ? { transform: axisTransform(anchorAt) } : {}),
       });
 

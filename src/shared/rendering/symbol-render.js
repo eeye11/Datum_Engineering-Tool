@@ -7,6 +7,7 @@
 import enggFeatureGeometry from "../geometry/feature-geometry.js";
 import enggDrawingState from "../model/drawing-state.js";
 import { applyStyle, createSvgElement, scaledStrokeWidth, worldLength, zoomedFontHere } from "./svg-primitives.js";
+import { SUPPORT_DEFAULT_SIZE, SUPPORT_FACE_CLEARANCE, SUPPORT_PROPORTIONS } from "./latex/symbol-sizes.js";
 
 /*
  * A SYMBOL'S PEN.
@@ -54,13 +55,23 @@ function penWidth(lineWidth) {
      * The convention is kept exactly as it was: a symbol is drawn with
      * its apex against the body and its ground further out, so "out"
      * is the direction the ground faces.
+     * AND THE SIZE IS THE STUDENT'S.
+     *
+     * Every offset below is in the triangle's own proportions, so they are
+     * scaled by the size the support stores (`geometry.supportSize`, the same
+     * value the source writer reads). An unresized support has no stored size
+     * and is drawn exactly as it always was - 9 units, the conventional
+     * triangle - so this changes nothing about a drawing that never touched the
+     * size handle.
      */
     function appendSupportSymbol(
         svg,
         anchor,
         type,
         orientation,
-        stroke
+        stroke,
+        supportSize = SUPPORT_DEFAULT_SIZE,
+        halfDepth = 0
     ) {
         /*
          * A SUPPORT'S SYMBOL IS THE DRAWING'S, SO IT SCALES WITH THE CAMERA.
@@ -77,8 +88,18 @@ function penWidth(lineWidth) {
          * pixels the overlay needs, so the support keeps its proportion to its
          * member at every zoom - and matches the compiled picture beside it.
          */
-        const size = worldLength(9);
-        const ground = worldLength(26);
+        const stored = Number(supportSize);
+
+        /*
+         * `size` IS THE SYMBOL'S SIZE, in world units: the distance from its
+         * apex (the point on the member) to its base. Every other length below
+         * is a fraction of it (`SUPPORT_PROPORTIONS`), so the shape is the
+         * conventional support and only its size changes - and the source
+         * writer reads the SAME table, so sheet and code are one symbol.
+         */
+        const size = worldLength(
+            Number.isFinite(stored) && stored > 0 ? stored : SUPPORT_DEFAULT_SIZE
+        );
 
         /*
          * The symbol's own axes, from the angle the caller derived
@@ -138,31 +159,9 @@ function penWidth(lineWidth) {
         };
 
         if (type === "fixed-support") {
-            /*
-             * ========================================================
-             * A WALL AT THE BODY'S END, WITH THE HATCHING BEHIND IT
-             * ========================================================
-             *
-             * WHAT A FIXED SUPPORT IS: the member ends AT a wall. So the wall's
-             * LINE belongs at the attachment point - the end of the body -
-             * running perpendicular to the member, and the hatch strokes stand
-             * BEHIND that line, on the side the body is NOT on.
-             *
-             * WHAT IT USED TO BE: the wall was drawn where the OTHER supports'
-             * symbols are drawn - at the standoff, a short way off the body's
-             * face - which put the line floating beside the member instead of
-             * at its end. The member then appeared to pass THROUGH the wall
-             * rather than to stop at it, and the hatch strokes started ON the
-             * line rather than behind it, so the two overlapped.
-             *
-             * THE HATCHING IS ON `out`, WHICH IS AWAY FROM THE BODY. `at`
-             * measures along the body's own normal, and `out` for this symbol
-             * is the direction its ground faces - away from the member. So
-             * offsets with a POSITIVE first component are on the far side of
-             * the wall from the body, which is exactly where the strokes
-             * belong.
-             */
-            const wall = worldLength(16);
+            const wall = size * SUPPORT_PROPORTIONS.wallHalfWidth;
+            const hatch = size * SUPPORT_PROPORTIONS.wallHatchDrop;
+            const step = size * SUPPORT_PROPORTIONS.hatchStep;
 
             /* The wall line, ACROSS the member, at the attachment point. */
             line(
@@ -174,7 +173,7 @@ function penWidth(lineWidth) {
             for (
                 let offset = -wall;
                 offset <= wall + 1e-9;
-                offset += worldLength(5)
+                offset += step
             ) {
                 /*
                  * FROM THE WALL BACKWARD, never across it: every stroke
@@ -183,7 +182,7 @@ function penWidth(lineWidth) {
                  */
                 line(
                     at(0, offset),
-                    at(worldLength(9), offset + worldLength(5)),
+                    at(hatch, offset + step),
                     0.4
                 );
             }
@@ -196,13 +195,16 @@ function penWidth(lineWidth) {
              * A rounded contact with its normal reaction, which
              * is what distinguishes a smooth support.
              */
-            const centre = at(worldLength(4));
+            const radius = size * SUPPORT_PROPORTIONS.smoothRadius;
+            const centre = at(radius);
+            const stem = size * SUPPORT_PROPORTIONS.smoothStem;
+            const halfGround = (size * SUPPORT_PROPORTIONS.ground) / 2;
 
             const contact =
                 createSvgElement("circle", {
                     cx: centre.x,
                     cy: centre.y,
-                    r: worldLength(4),
+                    r: radius,
                     fill: "none",
                     stroke,
                     "stroke-width": penWidth(0.6)
@@ -215,27 +217,56 @@ function penWidth(lineWidth) {
 
             svg.appendChild(contact);
 
-            line(at(0), at(worldLength(16)), 0.6);
-            line(at(-worldLength(2), -ground / 2), at(-worldLength(2), ground / 2), 0.6);
+            line(at(0), at(stem), 0.6);
+            line(at(-radius, -halfGround), at(-radius, halfGround), 0.6);
 
             return;
         }
 
         /*
-         * Pin and roller share the triangle body; the roller
-         * adds the rollers beneath it.
+         * PIN AND ROLLER SHARE THE TRIANGLE; THE ROLLER ADDS ITS WHEELS.
+         *
+         * THE APEX SITS ON THE MEMBER'S FACE. The anchor the caller projects is
+         * the FACE point - the member's centreline plus its half depth and a
+         * clearance - so the symbol stands out from there, clear of the drawn
+         * bar. A support's tip must still visibly TOUCH the member, so the apex
+         * is pulled `face` back along `out` to land on the face itself.
+         *
+         * The triangle used to be centred on the anchor (`-size` to `+size`),
+         * with BOTH ends wrong: the apex was buried `size` inside the member, so
+         * the bar appeared to grow out of the middle of its own support.
          */
         const rollers = type === "roller-support";
 
-        const apex = at(-size);
-        const base = at(size);
+        const halfWidth = size * SUPPORT_PROPORTIONS.halfWidth;
+        const halfGround = (size * SUPPORT_PROPORTIONS.ground) / 2;
+        const drop = size * SUPPORT_PROPORTIONS.rollerDrop;
+        const wheelRadius = size * SUPPORT_PROPORTIONS.rollerRadius;
+
+        /*
+         * HOW FAR TO PULL THE APEX BACK, in the same world units.
+         *
+         * `anchor` is already the placement's render point - the member's half
+         * depth PLUS a clearance out from the centreline - so the tip steps back
+         * exactly that clearance to land on the FACE.
+         *
+         * IT USED TO STEP BACK CLEARANCE + HALF DEPTH, which cancelled the half
+         * depth and put the tip on the member's CENTRELINE: the whole support was
+         * drawn inside the beam rather than under it. A fixed support took no
+         * step at all, which put its wall a clearance beyond the end.
+         */
+        const face = SUPPORT_FACE_CLEARANCE + halfDepth;
+
+        const apex = at(-face);
+        const left = at(-face + size, halfWidth);
+        const right = at(-face + size, -halfWidth);
 
         const triangle =
             createSvgElement("polygon", {
                 points: [
                     `${apex.x},${apex.y}`,
-                    `${base.x + size},${base.y}`,
-                    `${base.x - size},${base.y}`
+                    `${left.x},${left.y}`,
+                    `${right.x},${right.y}`
                 ].join(" "),
                 fill: "none",
                 stroke,
@@ -250,14 +281,14 @@ function penWidth(lineWidth) {
         svg.appendChild(triangle);
 
         if (rollers) {
-            [-5, 5].forEach(offset => {
-                const centre = at(size + worldLength(3), worldLength(offset));
+            [-halfWidth / 2, halfWidth / 2].forEach(offset => {
+                const centre = at(-face + size + drop / 2, offset);
 
                 const roller =
                     createSvgElement("circle", {
                         cx: centre.x,
                         cy: centre.y,
-                        r: worldLength(3),
+                        r: wheelRadius,
                         fill: "none",
                         stroke,
                         "stroke-width": penWidth(0.5)
@@ -272,14 +303,14 @@ function penWidth(lineWidth) {
             });
 
             line(
-                at(size + worldLength(7), -ground / 2),
-                at(size + worldLength(7), ground / 2),
+                at(-face + size + drop, -halfGround),
+                at(-face + size + drop, halfGround),
                 0.6
             );
         } else {
             line(
-                at(size, -ground / 2),
-                at(size, ground / 2),
+                at(-face + size, -halfGround),
+                at(-face + size, halfGround),
                 0.6
             );
         }

@@ -14,7 +14,6 @@ Implement DAETUM's global Features tab as the universal editing panel for select
 - Thermodynamics
 - Heat Transfer
 - Solid Mechanics
-- Mechanical Design
 - Controls
 - Math / Analysis
 
@@ -43,7 +42,7 @@ Every object row must contain:
 - The existing object name or label, where available.
 - A selection highlight when selected.
 
-Use recognisable, consistent icons for Geometry shapes, annotations, statics objects, dynamics objects, fluid-system objects, thermal objects, solid-mechanics objects, mechanical-design objects, control-system objects, mathematical objects, and other supported object types.
+Use recognisable, consistent icons for Geometry shapes, annotations, statics objects, dynamics objects, fluid-system objects, thermal objects, solid-mechanics objects, control-system objects, mathematical objects, and other supported object types.
 
 Use the appropriate existing object identity and type information. Do not give every object the same generic icon.
 
@@ -573,7 +572,7 @@ Do not add numerical ticks, coordinate inputs, units, grid intervals, or scale f
 
 ## 7. Other tool categories
 
-The Features tab must continue supporting the properties of objects created by Annotate, Statics, Dynamics, Fluids, Thermodynamics, Heat Transfer, Solid Mechanics, Mechanical Design, Controls, Math / Analysis, and every other existing tool category.
+The Features tab must continue supporting the properties of objects created by Annotate, Statics, Dynamics, Fluids, Thermodynamics, Heat Transfer, Solid Mechanics, Controls, Math / Analysis, and every other existing tool category.
 
 Do not replace those categories' feature schemas with Geometry properties.
 

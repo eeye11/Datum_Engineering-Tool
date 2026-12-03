@@ -74,7 +74,14 @@ import enggDiagramEquations from "../../../../features/workspace/model/analysis/
 import bodyFrames from "../../../geometry/body-frames.js";
 import { COMPONENT_COLOURS } from "../../component-colours.js";
 import { MOMENT_DEFAULT_RADIUS } from "../symbol-sizes.js";
-import { BEAM_HALF_DEPTH, TRUSS_DEPTH } from "../symbol-sizes.js";
+import {
+  BEAM_HALF_DEPTH,
+  TRUSS_DEPTH,
+} from "../symbol-sizes.js";
+import {
+  SUPPORT_FACE_CLEARANCE,
+  supportSymbol,
+} from "../support-symbol.js";
 
 
 /* ============================================================
@@ -549,6 +556,22 @@ function barOutline(start, end, halfDepth) {
     { x: end.x - normal.x * halfDepth, y: end.y - normal.y * halfDepth },
     { x: start.x - normal.x * halfDepth, y: start.y - normal.y * halfDepth },
   ];
+}
+
+/*
+ * HOW DEEP A MEMBER IS DRAWN, as a half-depth - THE ONE RULE.
+ *
+ * `body-frames.js` reads it to place a support on the member's FACE and the
+ * canvas reads it to draw the bar; the writer must therefore read the same rule
+ * or a support ends up standing off a face that does not exist. It is stated
+ * here as a plain expression rather than imported from the body-frame module,
+ * which cannot be loaded outside the browser, and the constant it falls back to
+ * comes from the shared table.
+ */
+function memberHalfDepth(geometry) {
+  const depth = Number(geometry?.depth);
+
+  return Number.isFinite(depth) && depth > 0 ? depth / 2 : BEAM_HALF_DEPTH;
 }
 
 /*
@@ -1078,124 +1101,217 @@ function serializeMoment(entity, object) {
  * (along it), so a support on a sloping member turns with it rather than
  * hanging straight down. Orientation is stored in radians, which is what the
  * object model and the canvas both carry.
+ *
+ * THE NUMBERS ARE THE SYMBOL'S PROPORTIONS, kept as ratios of the size the
+ * student chose (`SUPPORT_PROPORTIONS` in `symbol-sizes.js`) rather than as
+ * absolute lengths: a support drawn twice as large is twice as large in every
+ * one of them, so its proportions cannot drift apart as it is resized.
  */
-const SUPPORT_SIZE = 4;
-const SUPPORT_GROUND = 9;
 
 function supportFrame(geometry) {
-  const angle = finite(geometry.orientation);
-  const out = { x: Math.cos(angle), y: Math.sin(angle) };
+  /*
+   * THE OUTWARD DIRECTION, IN WORLD TERMS.
+   *
+   * A body-attached support is given `supportOut` - the member's normal, on the
+   * side the symbol hangs - because that is a world vector and the stored
+   * `orientation` is a SCREEN angle. A FREE support has no member, so its
+   * angle is all there is and it is read as the world direction it was drawn
+   * at.
+   */
+  const stated = geometry.supportOut;
+
+  const out =
+    stated && Number.isFinite(stated.x) && Number.isFinite(stated.y)
+      ? { x: stated.x, y: stated.y }
+      : (() => {
+          const angle = finite(geometry.orientation);
+          return { x: Math.cos(angle), y: Math.sin(angle) };
+        })();
+
   const across = { x: -out.y, y: out.x };
 
   const anchor = pointOf(geometry.position);
 
   /*
-   * A SYMBOL'S SIZE IS DRAWN SIZE, so every offset is reduced by the export
-   * factor - at the ONE place the offset is applied, so the triangle, the
-   * rollers, the wall and the hatching all shrink together and none of them is
-   * reduced twice. The anchor itself is geometry, and `point` reduces it.
+   * THE FRAME IS IN MODEL UNITS, AND AN EXPORTED FIGURE IS REDUCED.
+   *
+   * When a transform is in effect the FIGURE is drawn at a reduced factor, so
+   * every symbol length must be reduced with it - that is what keeps a support
+   * in proportion to the beam beside it. The CONTENT of the drawing is
+   * unaffected: `supportFrame` returns model coordinates, and the anchors are
+   * the ones the model states.
    */
   const factor = Number(currentExportTransform()?.factor);
   const drawn = Number.isFinite(factor) && factor > 0 ? factor : 1;
 
+  /*
+   * THE CONTACT POINT IS PULLED BACK ONTO THE MEMBER'S FACE.
+   *
+   * `position` is the placement's render point - half the member's depth plus a
+   * clearance out from its centreline - so the symbol's own origin (u = 0) has
+   * to step back by that clearance to touch the face. Offset by the inset here,
+   * once, so every shape of every support is placed from the same contact point.
+   */
+  const inset = Number(geometry.contactInset) || 0;
+
+  const origin = {
+    x: anchor.x - out.x * inset,
+    y: anchor.y - out.y * inset,
+  };
+
   return {
-    anchor,
+    anchor: origin,
     out,
     across,
     at: (outward, sideways = 0) => ({
-      x: anchor.x + (out.x * outward + across.x * sideways) * drawn,
-      y: anchor.y + (out.y * outward + across.y * sideways) * drawn,
+      x: origin.x + (out.x * outward + across.x * sideways) * drawn,
+      y: origin.y + (out.y * outward + across.y * sideways) * drawn,
     }),
   };
 }
 
+/*
+ * ============================================================
+ * THE SUPPORT'S SYMBOL, IN THE STUDENT'S SIZE
+ * ============================================================
+ *
+ * THE APEX IS THE ANCHOR. That is the one geometric fact this whole function
+ * turns on: the point that touches the member is `geometry.position`, and the
+ * triangle stands OUT from it by `size`. It used to stand from `-size` to
+ * `+size` about the anchor, so its apex was buried `size` inside the member and
+ * the symbol read as if the beam grew out of the middle of it.
+ *
+ * EVERY OTHER LENGTH IS A FRACTION OF `size` (`SUPPORT_PROPORTIONS`), so the
+ * shape is the conventional support at 9 units and only its size changes. The
+ * canvas reads the same table, so the sheet and the generated code are the same
+ * symbol - they were not, before: the writer drew a triangle 8 units tall where
+ * the canvas drew 18, and neither apex was on the member.
+ *
+ * The anchor is in MODEL units and `point()` applies the export transform to it;
+ * offsets are model lengths and travel the same way. Radii are lengths with no
+ * origin, so they go through `symbolSize`, which applies the factor once.
+ */
 function serializeSupport(entity, object) {
-  let geometry = object.geometry || {};
-  if (entity.type === "fixed-support" && object.parentId) {
-    const parent = entity.__generationOptions?.state?.objects?.find(item => item.id === object.parentId);
+  let geometry = { ...(object.geometry || {}) };
+
+  /*
+   * THE CONTACT POINT AND THE OUTWARD DIRECTION, IN WORLD TERMS.
+   *
+   * A body-attached support is placed from its ATTACHMENT - a fraction along
+   * the member's centreline - not from its stored `position`, so moving or
+   * rotating the member carries the support with it here exactly as it does on
+   * the canvas.
+   *
+   * `supportOut` is the member's NORMAL, multiplied by `side` - the side the
+   * symbol hangs, already resolved against the member's attitude and the
+   * student's Flip. It is NOT the stored `orientation`: that field holds the
+   * symbol's angle in SCREEN space (`supportAngle`), where y grows downward, and
+   * feeding it to cos/sin here treated a screen angle as a world one - which is
+   * exactly the quarter-turn that drew every triangle sideways.
+   *
+   * A FREE support has no member: it keeps its stored point and its stored
+   * angle, read as the world direction it was placed at.
+   */
+  if (object.parentId) {
+    const parent = entity.__generationOptions?.state?.objects?.find((item) => item.id === object.parentId);
     const bodyFrame = parent && bodyFrames.frameOf(parent);
     const attachment = bodyFrame && bodyFrames.attachmentPoint(bodyFrame, geometry.attachment);
-    const placement = attachment && bodyFrames.supportPlacement(parent, attachment, false, { fixed: true });
-    if (placement) geometry = { ...geometry, position: placement.render, orientation: placement.orientation };
+
+    const placement = attachment && bodyFrames.supportPlacement(
+      parent,
+      attachment,
+      geometry.flipped === true,
+      { fixed: entity.type === "fixed-support" },
+    );
+
+    if (placement) {
+      geometry.position = placement.render;
+
+      /*
+       * THE OUTWARD DIRECTION, IN WORLD TERMS.
+       *
+       * A FIXED SUPPORT HANGS ALONG THE MEMBER, NOT ACROSS IT. Its wall stands
+       * at the member's END, so "outward" is the direction the member does not
+       * continue in - the member's TANGENT, pointed away from the body. Its
+       * hatching then falls on the far side of that wall, which is outside the
+       * structure. `placement.orientation` is exactly that direction, computed
+       * from the frame's tangent and the end the support is at, so it is used
+       * as the world angle it already is.
+       *
+       * EVERY OTHER SUPPORT hangs ACROSS the member - under it - so its outward
+       * direction is the member's normal on the side it is placed.
+       */
+      if (entity.type === "fixed-support" && Number.isFinite(placement.orientation)) {
+        geometry.supportOut = {
+          x: Math.cos(placement.orientation),
+          y: Math.sin(placement.orientation),
+        };
+      } else {
+        geometry.supportOut = {
+          x: placement.frame.normal.x * placement.side,
+          y: placement.frame.normal.y * placement.side,
+        };
+      }
+
+      /*
+       * THE APEX STEPS BACK ONTO THE FACE. `render` is the member's half depth
+       * plus a clearance out from the centreline, so the contact point is that
+       * clearance closer in - which is the member's own face, not its centre.
+       * A fixed support's wall already sits ON the face at the member's end, so
+       * it takes no step.
+       */
+      geometry.contactInset =
+        entity.type === "fixed-support" ? 0 : bodyFrames.SUPPORT_CLEARANCE;
+    }
   }
+
   const frame = supportFrame(geometry);
   const options = styleOptions(object.style);
 
-  const commands = [];
-
   /*
-   * THE HATCHING KEEPS THE OBJECT'S OWN PEN.
-   *
-   * It used to append a literal `line width=0.35pt` to the object's options, so
-   * every support command carried TWO widths:
-   *
-   *     \draw[draw=..., line width=0.28pt, line width=0.35pt] ...
-   *
-   * TeX silently used the last one, which meant the hatching and the triangle
-   * were finely drawn at a weight the Features panel never showed. A command has
-   * ONE width and it is the object's.
+   * THE SYMBOL ITSELF, from the ONE definition the canvas also draws - see
+   * `latex/support-symbol.js`. A list of lines, polygons and circles in the
+   * support's own local frame; this function's whole job is to put that list
+   * into the generated code.
    */
+  const symbol = supportSymbol(entity.type, geometry.supportSize);
+
+  /* The hatching's pen is thinner, as a fraction of the object's own width. */
   const hatchOptions = splitOptions(options).options;
 
-  const hatched = (from, to) => commands.push(seg(from, to, hatchOptions));
+  const commands = [];
 
-  if (entity.type === "fixed-support") {
-    /*
-     * THE WALL, ACROSS THE MEMBER, WITH ITS HATCHING BEHIND IT. A member fixed
-     * into a wall ends AT the wall, so the wall's line is drawn at the
-     * attachment and the hatch strokes run away from the body.
-     */
-    const wall = 8;
+  symbol.lines.forEach((line) => {
+    const thin = line.weight !== undefined && line.weight < 1;
 
-    commands.push(seg(frame.at(0, -wall), frame.at(0, wall), options));
+    commands.push(
+      seg(
+        frame.at(line.from.u, line.from.v),
+        frame.at(line.to.u, line.to.v),
+        thin ? hatchOptions : options,
+      ),
+    );
+  });
 
-    for (let offset = -wall; offset <= wall; offset += 2.5) {
-      hatched(frame.at(0, offset), frame.at(4, offset + 2.5));
-    }
+  symbol.polygons.forEach((polygon) => {
+    commands.push(
+      drawPath(
+        polygon.points.map((entry) => frame.at(entry.u, entry.v)),
+        options,
+        { cycle: polygon.closed !== false },
+      ),
+    );
+  });
 
-    return commands.join("\n");
-  }
+  symbol.circles.forEach((circle) => {
+    const centre = frame.at(circle.centre.u, circle.centre.v);
 
-  if (entity.type === "smooth-support") {
-    /* The rounded contact, its normal and the ground it rests on. */
-    const centre = frame.at(2);
+    commands.push(
+      draws(options, `${point(centre.x, centre.y)} circle[radius=${num(symbolSize(circle.radius))}]`),
+    );
+  });
 
-    commands.push(draws(options, `${point(centre.x, centre.y)} circle[radius=${num(symbolSize(2))}]`));
-    hatched(frame.at(0), frame.at(8));
-    hatched(frame.at(-1, -SUPPORT_GROUND / 2), frame.at(-1, SUPPORT_GROUND / 2));
-
-    return commands.join("\n");
-  }
-
-  /* Pin and roller share the triangle; the roller adds its rollers and rail. */
-  const apex = frame.at(-SUPPORT_SIZE);
-  const base = frame.at(SUPPORT_SIZE);
-
-  commands.push(
-    drawPath(
-      [
-        apex,
-        { x: base.x + frame.across.x * SUPPORT_SIZE, y: base.y + frame.across.y * SUPPORT_SIZE },
-        { x: base.x - frame.across.x * SUPPORT_SIZE, y: base.y - frame.across.y * SUPPORT_SIZE },
-      ],
-      options,
-      { cycle: true },
-    ),
-  );
-
-  if (entity.type === "roller-support") {
-    [-2.5, 2.5].forEach((offset) => {
-      const wheel = frame.at(SUPPORT_SIZE + 1.5, offset);
-
-      commands.push(draws(options, `${point(wheel.x, wheel.y)} circle[radius=${num(symbolSize(1.5))}]`));
-    });
-
-    hatched(frame.at(SUPPORT_SIZE + 3.5, -SUPPORT_GROUND / 2), frame.at(SUPPORT_SIZE + 3.5, SUPPORT_GROUND / 2));
-  } else {
-    hatched(frame.at(SUPPORT_SIZE, -SUPPORT_GROUND / 2), frame.at(SUPPORT_SIZE, SUPPORT_GROUND / 2));
-  }
-
-  return commands.join("\n");
+  return commands.filter(Boolean).join("\n");
 }
 
 /* ============================================================

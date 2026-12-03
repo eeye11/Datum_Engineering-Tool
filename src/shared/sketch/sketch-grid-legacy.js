@@ -141,10 +141,15 @@ export function gridFromGeometry(geometry) {
     showMinorGrid: showMinorGrid && showGrid,
 
     /*
-     * THE OLD GRID WAS ALWAYS A LIGHT DASHED LINE. Reproducing it is what
-     * keeps a reopened drawing looking like the one that was saved.
+     * THE OLD GRID WAS A LIGHT DASHED LINE. It is read as the OLD EDITOR's
+     * DEFAULT, not as a choice: the field was never presented to the student,
+     * and a dashed major grid reads as a subdivision of the axes - which is
+     * exactly what a major grid must not look like. So the major grid is
+     * SOLID, and the minor grid (where a graph shows one) is the faint dotted
+     * layer beneath it. A graph that stores its own grid keeps whatever style
+     * it states - this only decides what an un-migrated graph is read as.
      */
-    majorStyle: "dashed",
+    majorStyle: "solid",
     minorStyle: "dotted",
 
     /*

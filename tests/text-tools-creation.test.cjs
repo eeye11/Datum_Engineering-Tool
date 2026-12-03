@@ -82,10 +82,7 @@ const requireModule = (name) => require(modulePath(name));
     String(opened),
   );
 
-  check(
-    "and nothing is left on the page",
-    editorsOnPage() === editorsBefore,
-  );
+  check("and nothing is left on the page", editorsOnPage() === editorsBefore);
 
   /* ------------------------------------------------------------------ */
 
@@ -147,10 +144,7 @@ const requireModule = (name) => require(modulePath(name));
 
   drawing.objects.push(note);
 
-  check(
-    "in Annotate it does",
-    canvasClick.openNoteEditorFor(note) === true,
-  );
+  check("in Annotate it does", canvasClick.openNoteEditorFor(note) === true);
 
   /* ------------------------------------------------------------------ */
 

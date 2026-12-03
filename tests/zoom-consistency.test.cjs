@@ -232,11 +232,37 @@ process.on("uncaughtException", (error) => {
   });
 
   strokeRows.forEach((row) => {
-    const expected = Math.max(0.5, row.weight * 2.4);
-
+    /*
+     * A PEN IS A DRAWING LENGTH, LIKE EVERY OTHER LENGTH ON THE SHEET.
+     *
+     * `lineWidth` used to be converted by a flat 2.4 PIXELS per unit - a pixel
+     * figure - so a 1-unit pen was 2.4 px on the canvas while the source stated
+     * 1 mm (2.845 pt) for the same line. The sheet and its own generated code
+     * therefore drew different weights.
+     *
+     * The pen now goes through the SAME scale as every coordinate
+     * (`BASE_PIXELS_PER_UNIT`), so it is stated in the one unit the drawing uses
+     * - millimetres of paper - and keeps its proportion to the geometry at every
+     * magnification. The expected value is therefore the constant, not a
+     * literal, so this test cannot check a ratio the renderer no longer uses.
+     */
+    /*
+     * A PEN IS A DRAWING LENGTH, AND THE CAMERA CARRIES IT ONCE.
+     *
+     * `stroke-width` is emitted in DRAWING pixels, so the browser paints it
+     * `zoom` times over - exactly as it paints the coordinates. The width in the
+     * attribute is therefore CONSTANT at every zoom, and the width on the SCREEN
+     * grows with the drawing, which is what keeps a line's proportion to the
+     * geometry it outlines unchanged.
+     *
+     * The assertion is the one that matters: the weight is identical at 25%, at
+     * 100% and at 400%. It used to be divided by the zoom, which made a line
+     * thinner as the student zoomed IN - and before that it came from a flat 2.4
+     * pixels, which disagreed with the source's own unit.
+     */
     check(
-      `weight ${row.weight} at ${row.zoom}x paints ${expected.toFixed(2)} px`,
-      Math.abs(row.screenWidth - expected) < 0.35,
+      `weight ${row.weight} at ${row.zoom}x paints ${(row.weight * model.BASE_PIXELS_PER_UNIT * row.zoom).toFixed(2)} px`,
+      Math.abs(row.screenWidth - row.weight * model.BASE_PIXELS_PER_UNIT * row.zoom) < 0.35,
       `painted ${row.screenWidth}`,
     );
   });

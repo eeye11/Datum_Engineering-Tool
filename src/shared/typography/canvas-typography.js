@@ -174,8 +174,14 @@ export const LINE_SPACING = 1.2;
  * camera transforms actually use. It is restated here because the canvas font
  * sizing needs the ratio before the model is loaded - and a test asserts the two
  * are equal, so it cannot silently drift.
+ *
+ * IT IS ONE PAPER MILLIMETRE IN CSS PIXELS - see the full reasoning in
+ * `drawing-state.js`. One drawing unit is one mm, the source writers state
+ * `[x=1mm, y=1mm]`, and this is that millimetre measured in the pixels a
+ * browser draws with. It used to be 3.6, a flat pixel figure, which made the
+ * drawing space 26% larger than the source it was drawing.
  */
-export const BASE_PIXELS_PER_UNIT = 3.6;
+export const BASE_PIXELS_PER_UNIT = (72.27 / 25.4) * (96 / 72);
 
 /* ============================================================
  * VALIDATION

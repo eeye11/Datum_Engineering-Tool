@@ -1107,8 +1107,8 @@ export function installCanvasEvents() {
             }
 
             /*
-             * Clicks inside the Features panel or a popup are
-             * part of the operation, not a cancellation.
+             * Clicks inside the Features panel, a popup, or the text box being
+             * typed into are part of the operation, not a cancellation.
              *
              * THE PANEL IS MATCHED BY ITS CONTAINER, not by the element the
              * old property page lived in: that element no longer exists, and
@@ -1116,10 +1116,17 @@ export function installCanvasEvents() {
              * outside click. The inspector as a whole is the thing to test -
              * clicking Objects, Features or Source is never a reason to cancel
              * the tool the student is holding.
+             *
+             * AND THE ON-DRAWING TEXT BOX COUNTS. A note's field is a child of
+             * the canvas, so a press in it is `drawingCanvas.contains(target)`
+             * and is already spared above - but a field mounted on the page (no
+             * canvas, or an anchor with no canvas frame) would otherwise cancel
+             * the very tool that just opened it.
              */
             if (
                 target.closest?.(
-                    ".drawing-inspector, .drawing-polygon-prompt"
+                    ".drawing-inspector, .drawing-polygon-prompt, " +
+                    ".drawing-note-entry, .drawing-label-entry, .drawing-inline-entry"
                 )
             ) {
                 return;

@@ -92,7 +92,7 @@ const TOOLS = [
     ["FLUIDS", "fluids-flow-paths", "pipe-duct", null, ["d:0.35,0.5,0.6,0.5", "Enter"]],
     ["THERMODYNAMICS", "control-volume"],
     ["HEAT TRANSFER", "wall-slab", null, null, ["d:0.3,0.55,0.6,0.55"]], ["SOLID MECHANICS", "stress-element", null, null, ["d:0.3,0.55,0.6,0.55"]],
-    ["MECHANICAL DESIGN", "gear"], ["CONTROLS", "block"],
+    ["CONTROLS", "block"],
     /* The Math / Analysis tools are its current ids - a graph tool with a
        sketch/expression mode pair, not the retired "function" entry. */
     ["MATH / ANALYSIS", "math-point"], ["MATH / ANALYSIS", "math-plot", "Sketch"],
@@ -429,9 +429,9 @@ async function main() {
         }
         /*
          * The trailing Enter used to confirm the old creation popup. It must
-         * only be sent when something is actually waiting for it: on an idle
-         * canvas Enter now places a text node, which would leave a phantom
-         * empty note behind a tool that has already finished.
+         * only be sent when something is actually waiting for it - a field or a
+         * dialog on the sheet - because a stray Enter on an idle canvas belongs
+         * to whatever the application does with that key, not to this harness.
          */
         const waiting = await page.evaluate(() => {
             const shown = el => el && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0;

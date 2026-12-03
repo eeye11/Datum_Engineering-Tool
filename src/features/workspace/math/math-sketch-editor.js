@@ -441,31 +441,20 @@ export function openSketchEditor(graph, options = {}) {
   /*
    * THE ONE PROJECTION: graph coordinate -> canvas pixel.
    *
-   * The whole canvas is the plane. There is no inset and no second scale: xMin
-   * is pixel 0, xMax is the right edge, yMax is pixel 0 and yMin is the bottom
-   * edge. The curves, the markers, the pointer, the snap and the hit test all go
-   * through this pair and its exact inverse - no coordinate system is painted.
+   * ONE UNIT IS ONE LENGTH ON BOTH AXES.
+   *
+   * The canvas is the plotting area, and a graph is drawn on ONE scale: a
+   * circle is a circle and a 45° line is 45°. Stretching x and y to fill the
+   * canvas independently made a stroke a DIFFERENT angle in graph coordinates
+   * from the one the student drew - so what Apply committed (which is mapped
+   * at one scale, see `graphMapping`) was not what the canvas showed. The
+   * scale is the smaller of the two that would fit, and the leftover room is
+   * split evenly about the centre, so the origin stays where zero is.
+   *
+   * IT FOLLOWS THE CANVAS. `scale` is recomputed from the measured box on every
+   * call, so a resize re-fits the same coordinates rather than distorting them.
    */
-  function toScreen(point) {
-    const box = canvasBox();
-
-    if (!box) {
-      return { x: 0, y: 0 };
-    }
-
-    const bounds = currentBounds();
-
-    const spanX = Math.max(bounds.xMax - bounds.xMin, 1e-12);
-    const spanY = Math.max(bounds.yMax - bounds.yMin, 1e-12);
-
-    return {
-      x: ((Number(point.x) - bounds.xMin) / spanX) * box.width,
-      y: ((bounds.yMax - Number(point.y)) / spanY) * box.height,
-    };
-  }
-
-  /* A canvas position, in graph coordinates - the exact inverse of `toScreen`. */
-  function screenToGraphAt(x, y) {
+  function projection() {
     const box = canvasBox();
 
     if (!box) {
@@ -477,9 +466,43 @@ export function openSketchEditor(graph, options = {}) {
     const spanX = Math.max(bounds.xMax - bounds.xMin, 1e-12);
     const spanY = Math.max(bounds.yMax - bounds.yMin, 1e-12);
 
+    const scale = Math.min(box.width / spanX, box.height / spanY);
+
     return {
-      x: bounds.xMin + (x / box.width) * spanX,
-      y: bounds.yMax - (y / box.height) * spanY,
+      box,
+      bounds,
+      spanX,
+      spanY,
+      scale,
+      offsetX: (box.width - spanX * scale) / 2,
+      offsetY: (box.height - spanY * scale) / 2,
+    };
+  }
+
+  function toScreen(point) {
+    const view = projection();
+
+    if (!view) {
+      return { x: 0, y: 0 };
+    }
+
+    return {
+      x: view.offsetX + (Number(point.x) - view.bounds.xMin) * view.scale,
+      y: view.offsetY + (view.bounds.yMax - Number(point.y)) * view.scale,
+    };
+  }
+
+  /* A canvas position, in graph coordinates - the exact inverse of `toScreen`. */
+  function screenToGraphAt(x, y) {
+    const view = projection();
+
+    if (!view) {
+      return null;
+    }
+
+    return {
+      x: view.bounds.xMin + (x - view.offsetX) / view.scale,
+      y: view.bounds.yMax - (y - view.offsetY) / view.scale,
       screen: { x, y },
     };
   }
@@ -504,9 +527,9 @@ export function openSketchEditor(graph, options = {}) {
    * student can aim at on the axis where units are densest.
    */
   function unitsForPixels(pixels) {
-    const box = canvasBox();
+    const view = projection();
 
-    if (!box) {
+    if (!view) {
       return pixels;
     }
 
@@ -515,12 +538,7 @@ export function openSketchEditor(graph, options = {}) {
      * correction, which `refitBounds` calls, so reading the stored range
      * directly keeps the two from calling each other forever.
      */
-    const bounds = settledBounds;
-
-    const perPixelX = (bounds.xMax - bounds.xMin) / Math.max(box.width, 1e-9);
-    const perPixelY = (bounds.yMax - bounds.yMin) / Math.max(box.height, 1e-9);
-
-    return pixels * Math.max(perPixelX, perPixelY);
+    return pixels / Math.max(view.scale, 1e-12);
   }
 
   /* The origin's place on the canvas - the same mapping everything else uses. */
@@ -529,15 +547,13 @@ export function openSketchEditor(graph, options = {}) {
   }
 
   function mappingSummary() {
-    const box = canvasBox();
-    const bounds = currentBounds();
+    const view = projection();
 
-    if (!box) {
+    if (!view) {
       return null;
     }
 
-    const spanX = Math.max(bounds.xMax - bounds.xMin, 1e-12);
-    const spanY = Math.max(bounds.yMax - bounds.yMin, 1e-12);
+    const { box, bounds, scale } = view;
 
     return {
       /* THE CANVAS IS THE PLOT AREA - the full box, no inset. */
@@ -547,9 +563,23 @@ export function openSketchEditor(graph, options = {}) {
       top: 0,
       width: box.width,
       height: box.height,
-      scaleX: box.width / spanX,
-      scaleY: box.height / spanY,
-      equal: Math.abs(box.width / spanX - box.height / spanY) < 1e-6,
+      /*
+       * THE PLOT AREA THE LIMITS MAP ONTO, which is smaller than the canvas on
+       * one axis: the leftover room is the margin the equal scale leaves.
+       */
+      plot: {
+        left: view.offsetX,
+        right: view.offsetX + view.spanX * scale,
+        bottom: view.offsetY + view.spanY * scale,
+        top: view.offsetY,
+      },
+      scaleX: scale,
+      scaleY: scale,
+      /* INVERTED PIXELS PER UNIT, and the writer wants units per pixel. */
+      unitsPerPixelX: 1 / scale,
+      unitsPerPixelY: 1 / scale,
+      scale,
+      equal: true,
       limits: { ...bounds },
       origin: mappingOrigin(),
     };
@@ -787,7 +817,7 @@ export function openSketchEditor(graph, options = {}) {
     /* The tolerance keeps an axis visible on the very edge, not off it. */
     const epsilon = 0.5;
 
-    const stroke = { stroke: "var(--datum-border-strong)", "stroke-width": 1.2 };
+    const stroke = { stroke: "var(--datum-axis, rgba(0, 0, 0, 0.58))", "stroke-width": 1.4 };
 
     const horizontal =
       at.y >= -epsilon && at.y <= box.height + epsilon;

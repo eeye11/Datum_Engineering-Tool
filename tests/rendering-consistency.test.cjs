@@ -121,20 +121,25 @@ test("a support symbol is the drawing's size, not the window's", () => {
 
   /*
    * A SUPPORT'S SIZES GO THROUGH THE ONE CONVERSION, `worldLength`, so they are
-   * the drawing's size rather than a fixed number of screen pixels. The test used
-   * to look for a literal `* zoom`, which is the same idea written per painter -
-   * and six painters writing it six ways is exactly what was fixed.
+   * the drawing's size rather than a fixed number of screen pixels.
+   *
+   * AND THE SIZE IS THE STUDENT'S. Every part of the symbol is a fraction of
+   * `size` - the body's `geometry.supportSize`, or the conventional default -
+   * read from `SUPPORT_PROPORTIONS`, so a support drawn twice as large is twice
+   * as large in every part. The SOURCE WRITER reads the same table, so the sheet
+   * and the generated code are one symbol; they were not, before: the writer drew
+   * a triangle 8 units tall where the canvas drew 18.
    */
   assert.match(
     body,
-    /const size = worldLength\(9\)/,
-    "a support sized in bare pixels stays the same size while its beam grows",
+    /const size = worldLength\([\s\S]{0,120}?SUPPORT_DEFAULT_SIZE/,
+    "a support's size is a world size, from the student's own value or the default",
   );
 
   assert.match(
     body,
-    /const ground = worldLength\(26\)/,
-    "the ground line is the drawing's too",
+    /SUPPORT_PROPORTIONS\.halfWidth/,
+    "the triangle's spread is a proportion of the size, as the source writer's is",
   );
 
   /*

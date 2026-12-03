@@ -273,6 +273,47 @@ export function minorSpacing(grid) {
   };
 }
 
+/* How many numbered cells an axis should show, at most and at least. */
+const TICK_CELLS_MAX = 10;
+const TICK_CELLS_MIN = 4;
+
+/*
+ * THE INTERVAL AN AXIS ACTUALLY DRAWS, FOR A SPAN.
+ *
+ * A stored interval is a SUGGESTION; the span is the fact. An interval of 1
+ * over -5..5 is seven numbered ticks - readable. The same interval over
+ * -500..500 is a wall of numbers, and over -0.05..0.05 it is a single tick on
+ * an otherwise blank axis. So the stored interval is honoured only while it
+ * gives the span a readable number of cells; otherwise the step is the nice
+ * 1/2/5 x 10^n nearest the span's own size.
+ *
+ * DERIVED FROM THE SPAN ALONE - never from a container's pixel size - so the
+ * ticks are the same ticks when the graph is resized, zoomed or panned, and
+ * a tick's number is always the value at its own position.
+ */
+export function tickIntervalFor(span, stored) {
+  const magnitude = Math.abs(Number(span));
+
+  if (!(magnitude > 0) || !Number.isFinite(magnitude)) {
+    return niceStep(1, TICK_CELLS_MAX);
+  }
+
+  const ideal = magnitude / TICK_CELLS_MAX;
+  const minimum = magnitude / TICK_CELLS_MIN;
+
+  const candidate = Number(stored);
+
+  if (
+    Number.isFinite(candidate) &&
+    candidate >= ideal * 0.999999 &&
+    candidate <= minimum * 1.000001
+  ) {
+    return candidate;
+  }
+
+  return niceStep(magnitude, TICK_CELLS_MAX);
+}
+
 /*
  * THE MODEL VALUES OF THE GRID LINES IN A RANGE.
  *
@@ -614,17 +655,32 @@ export function gridRenderable(grid, viewport, { minimumSpacingPx = 6 } = {}) {
     return { major: false, minor: false };
   }
 
-  const minor = minorSpacing(settings);
+  /*
+   * THE INTERVAL READABILITY IS JUDGED ON IS THE ONE THAT WILL BE DRAWN.
+   *
+   * Testing the stored interval would hide a grid whose drawn step (derived
+   * from a span the stored one is absurd for) is perfectly readable - a graph
+   * of -500..500 carries a stored 1-unit interval, draws 100-unit lines, and
+   * was wrongly suppressed as a wash.
+   */
+  const visible = viewport.visible || viewport.bounds || null;
 
-  const majorPx = Math.min(
-    settings.majorX * viewport.scaleX,
-    settings.majorY * viewport.scaleY,
-  );
+  const spanX = visible ? Math.abs(visible.xMax - visible.xMin) : 0;
+  const spanY = visible ? Math.abs(visible.yMax - visible.yMin) : 0;
 
-  const minorPx = Math.min(
-    minor.x * viewport.scaleX,
-    minor.y * viewport.scaleY,
-  );
+  const major = {
+    x: spanX > 0 ? tickIntervalFor(spanX, settings.majorX) : settings.majorX,
+    y: spanY > 0 ? tickIntervalFor(spanY, settings.majorY) : settings.majorY,
+  };
+
+  const minor = {
+    x: major.x / settings.minorDivisions,
+    y: major.y / settings.minorDivisions,
+  };
+
+  const majorPx = Math.min(major.x * viewport.scaleX, major.y * viewport.scaleY);
+
+  const minorPx = Math.min(minor.x * viewport.scaleX, minor.y * viewport.scaleY);
 
   return {
     major: majorPx >= minimumSpacingPx,
@@ -638,6 +694,7 @@ export default {
   SKETCH_GRID_DEFAULTS,
   normaliseGrid,
   minorSpacing,
+  tickIntervalFor,
   gridValues,
   formatTick,
   snapPoint,

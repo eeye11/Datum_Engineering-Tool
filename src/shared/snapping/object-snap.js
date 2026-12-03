@@ -2040,6 +2040,61 @@ function addObjectCandidates(
             }
         );
     }
+
+    /*
+     * A RESERVOIR / TANK SNAPS ON ITS OWN CORNERS AND ITS LEVEL.
+     *
+     * A vessel is drawn by dragging a box, so the places a student needs to land
+     * on are the four corners - a tank bracketed against the one above it, or
+     * lined up with the base of what stands beside it - the midpoints of its
+     * sides, and the fluid-level grip inside it. Without these the vessel was the
+     * one feature on the sheet that offered no snap targets at all, so a tank
+     * could not be lined up with another tank even by eye.
+     *
+     * The candidates are DERIVED from the vessel's own rectangle through the model,
+     * so a resize, a rotation and a moved level carry them - there is no stored
+     * copy to fall out of step. The type is asked here rather than imported so this
+     * module keeps its one dependency on the drawing state.
+     */
+    if (object.type === "reservoir-tank") {
+        const position = geometry.position;
+        const width = Math.abs(Number(geometry.width));
+        const height = Math.abs(Number(geometry.height));
+
+        if (
+            !Number.isFinite(position?.x) ||
+            !Number.isFinite(position?.y) ||
+            !(width > 0) ||
+            !(height > 0)
+        ) {
+            return;
+        }
+
+        const rotation = Number(geometry.rotation) || 0;
+        const cos = Math.cos(rotation);
+        const sin = Math.sin(rotation);
+
+        /* A local point (0,0 at the floor-left corner) in the drawing. */
+        const place = (x, y) => ({
+            x: position.x + x * cos - y * sin,
+            y: position.y + x * sin + y * cos
+        });
+
+        [
+            [0, 0],
+            [width, 0],
+            [width, height],
+            [0, height]
+        ].forEach(([x, y]) => addCandidate(candidates, "endpoint", object.id, place(x, y)));
+
+        /* The middle of each side, where a wall is resized from. */
+        [
+            [width / 2, 0],
+            [width, height / 2],
+            [width / 2, height],
+            [0, height / 2]
+        ].forEach(([x, y]) => addCandidate(candidates, "midpoint", object.id, place(x, y)));
+    }
 }
 
 function objectSegments(

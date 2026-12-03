@@ -316,6 +316,40 @@ function colourMarkup(key, label, state) {
     );
 }
 
+/*
+ * ============================================================
+ * A MOMENT'S DIRECTION
+ * ============================================================
+ *
+ * ONE BUTTON THAT REVERSES, AND A READOUT THAT SAYS WHICH WAY IT TURNS.
+ *
+ * The value is the model's own word - "CCW" or "CW" - so the button does not
+ * carry a second copy of the direction anywhere: it asks the schema to flip
+ * the stored word, and the model, the canvas and the source all follow it.
+ *
+ * MIXED MEANS NO STATED DIRECTION. Two moments turning opposite ways have no
+ * single direction to show, so the readout says so and the button stays
+ * usable - pressing it sets BOTH to the same sense rather than guessing which
+ * one the student meant.
+ */
+function momentDirectionMarkup(key, label, state) {
+    const spoken = state.mixed
+        ? "mixed"
+        : state.value === "CW"
+            ? "clockwise"
+            : "anticlockwise";
+
+    return (
+        `<span class="dfp-direction${state.mixed ? " is-mixed" : ""}">` +
+        `<button type="button" class="dfp-button dfp-direction-toggle" data-feature-toggle="${escapeHtml(key)}" ` +
+        `aria-label="Reverse Direction" title="Reverse Direction"` +
+        (state.mixed ? ' data-mixed="true"' : "") +
+        `>Reverse Direction</button>` +
+        `<span class="dfp-direction-state" aria-live="polite">${escapeHtml(spoken)}</span>` +
+        `</span>`
+    );
+}
+
 function toggleMarkup(key, label, state) {
     /*
      * MIXED IS INDETERMINATE, not "off". `indeterminate` is the platform's own
@@ -488,6 +522,10 @@ function fieldMarkup(key, definition, objects) {
         return rowMarkup(label, segmentedMarkup(key, label, definition.options || [], state), options);
     }
 
+    if (definition.kind === "momentDirection") {
+        return rowMarkup(label, momentDirectionMarkup(key, label, state), options);
+    }
+
     if (definition.kind === "choice") {
         /*
          * THE OPTIONS MAY DEPEND ON THE OBJECT. Most choices are a fixed list;
@@ -627,6 +665,17 @@ function definitionsOf(keys, objects) {
 
     return found;
 }
+/*
+ * IS THIS A NOTE?
+ *
+ * A note's words are its CONTENT (`text`), written on the drawing, so it is the
+ * one written kind whose Features tab carries no Label row - see the row build
+ * below. Every other text-bearing kind still labels itself through that row.
+ */
+function isNote(object) {
+    return object?.type === "annotate" && object.annotateKind === "note";
+}
+
 function textFormattingMarkup(objects) {
     if (!objects.length || !objects.every(hasDisplayedText)) {
         return "";
@@ -1005,6 +1054,24 @@ export function featuresMarkupForSelection(objects = selectedObjects()) {
         const rows = [...fields.entries()]
             .map(([key, definition]) => {
                 const row = fieldMarkup(key, definition, objects);
+
+                /*
+                 * A NOTE HAS NO LABEL ROW.
+                 *
+                 * A note's words ARE its content, and they are written ON the
+                 * drawing - its double-click opens the text box there. The
+                 * Label row showed the same string in the panel as a second,
+                 * equivalent way to type it, which is two editing paths for one
+                 * property and invites the two views to disagree about what the
+                 * note says.
+                 *
+                 * THE FORMATTING SECTION STAYS. It hangs off this row in the
+                 * markup order, so it is emitted in the Label row's place rather
+                 * than disappearing with it.
+                 */
+                if (key === "label" && objects.every(isNote)) {
+                    return textFormattingMarkup(objects);
+                }
 
                 return key === "label" ? row + textFormattingMarkup(objects) : row;
             })
@@ -1553,6 +1620,50 @@ function applySegmentedChoice(button) {
     }
 }
 
+/*
+ * ============================================================
+ * REVERSING A MOMENT'S DIRECTION
+ * ============================================================
+ *
+ * THE SCHEMA OWNS THE RULE, THE PANE ONLY ASKS FOR THE OTHER VALUE.
+ *
+ * The button reads the selection's CURRENT direction through the same
+ * `fieldState`/`commitField` path every other row uses and writes the opposite
+ * word, so the stored `geometry.direction` - the value the renderer, the hit
+ * test and the source writer already read - is the only thing that changes.
+ * Nothing here touches the magnitude, the radius, the position or a rotation,
+ * and pressing twice returns every compatible object exactly where it was.
+ *
+ * A MIXED SELECTION IS REVERSED, NOT GUESSED. Two moments turning opposite
+ * ways have no current direction, so the first press sets them all to one
+ * sense rather than flipping each - pressing again then reverses them all
+ * together.
+ */
+function reverseMomentDirection(key) {
+    const objects = selectedObjects();
+    const decisions = objects
+        .map((object) => ({ object, current: readField(object, key) }))
+        .filter((entry) => entry.current !== undefined);
+
+    if (!decisions.length) {
+        return;
+    }
+
+    const every = (value) => decisions.every((entry) => entry.current === value);
+
+    /*
+     * ALL CLOCKWISE becomes anticlockwise; EVERYTHING ELSE (all anticlockwise,
+     * or a selection that disagrees) becomes clockwise. That is a single
+     * consistent rule, so the same press always produces the opposite of one
+     * stated sense and a mixed selection is brought to one.
+     */
+    const next = decisions.length && every("CW") ? "CCW" : "CW";
+
+    if (commitField(key, next)) {
+        refreshFeatures();
+    }
+}
+
 /* ============================================================
  * TRANSFORM CONTROLS
  * ============================================================
@@ -1810,6 +1921,19 @@ export function installFeaturesPane() {
 
         if (choice) {
             applySegmentedChoice(choice);
+
+            return;
+        }
+
+        /*
+         * THE MOMENT'S REVERSE BUTTON. It is a command, not a value: it reads
+         * the stored direction and writes the other one, so the row's control
+         * never carries a second copy of the model's word.
+         */
+        const direction = event.target.closest?.("[data-feature-toggle]");
+
+        if (direction) {
+            reverseMomentDirection(direction.dataset.featureToggle);
 
             return;
         }

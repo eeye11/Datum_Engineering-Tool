@@ -61,7 +61,7 @@
  * Kept for the CANVAS (and for tool templates that size a stroke on screen); the
  * writers do not use it.
  */
-export const STROKE_SCALE = 2.4;
+export const STROKE_SCALE = 0.1 * (72.27 / 25.4);
 
 /* The colour a drawing is made of when the student has not chosen one. */
 export const DEFAULT_STROKE = "#000000";
@@ -83,25 +83,28 @@ export const DEFAULT_LINE_WIDTH = "thin";
 /*
  * WHAT ONE UNIT OF `lineWidth` IS IN POINTS.
  *
- * THE ONE CALIBRATION BETWEEN THE CANVAS AND THE SOURCE.
+ * ============================================================
+ * ONE CALIBRATION, AND IT IS A LENGTH OF PAPER
+ * ============================================================
  *
- * The canvas draws a stroke at `lineWidth x SCREEN_PIXELS_PER_LINE_WIDTH`
- * screen pixels (2.4 - see `canvas-stroke-constants.js`, which owns that
- * constant). To make the printed stroke weigh the SAME as the one on the sheet,
- * a model width of `w` must be written as `w x 2.4` POINTS:
+ * This used to be a separate `2.4` here and another `2.4` in
+ * `canvas-stroke-constants.js` - two copies of one decision. The copies had
+ * drifted from the drawing's own unit, so the sheet and its source disagreed.
+ *
+ * The canvas now takes the SAME number from that module, and both convert a
+ * line weight through the drawing's unit - a tenth of a millimetre of ink:
  *
  *     print pt = model lineWidth x POINTS_PER_LINE_WIDTH
+ *     screen px = that x 96/72
  *
- * Writing the model number through unconverted (`line width=0.5pt` for a 0.5
- * stroke, which the canvas paints 1.2 px wide) is what produced hairlines in
- * every external renderer. At 96 CSS px per inch, 1.2 px is 0.9 pt, so a 0.5
- * stroke that the sheet draws visibly was written 1.8x too thin.
+ * So one `lineWidth` means one width of ink everywhere: on the sheet, in the
+ * generated source, and in every external renderer.
  *
  * The number answers "how many points is one unit of the model's width?" - it is
  * not a preset multiplier and not a per-tool tweak. It is applied HERE, once, to
  * every object of every tool, and then multiplied by the export factor.
  */
-export const POINTS_PER_LINE_WIDTH = 2.4;
+export const POINTS_PER_LINE_WIDTH = 0.1 * (72.27 / 25.4);
 
 /*
  * ============================================================

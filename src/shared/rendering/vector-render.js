@@ -876,17 +876,15 @@ import { arrowHeadSize } from "./dimension-render.js";
      * an older drawing would silently become anticlockwise the moment
      * it was opened: a direction change nobody asked for and nobody
      * can see.
+     *
+     * THE CONVERSION ITSELF LIVES BESIDE THE ARC (`rotational-arrow.js`), so
+     * the renderer, the hit test and the Features panel share one answer and
+     * this function only names it where the drawing already asks.
      */
     function momentIsClockwise(
         geometry
     ) {
-        if (
-            geometry?.direction != null
-        ) {
-            return String(geometry.direction) === "CW";
-        }
-
-        return geometry?.clockwise === true;
+        return enggDrawingRotationalArrow.momentIsClockwise(geometry);
     }
 
 export {

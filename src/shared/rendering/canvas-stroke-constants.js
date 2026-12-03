@@ -3,25 +3,39 @@
  * HOW WIDE A STROKE IS SHOWN, AND HOW WIDE IT IS WRITTEN
  * ============================================================
  *
- * The Drawing Space paints the COMPILED picture, and the compiled picture's
- * stroke widths are print widths in points. To make a drawn line readable on a
- * screen it rescales every stroke to the width the model renderer always used:
+ * ============================================================
+ * ONE NUMBER, IN ONE UNIT: A POINT OF PAPER
+ * ============================================================
  *
- *     screen pixels = lineWidth x SCREEN_PIXELS_PER_LINE_WIDTH
- *                   = lineWidth x 2.4
+ * These two constants used to disagree with the drawing's own unit. The canvas
+ * converted a line weight with a flat 2.4 PIXELS per unit, and the generator
+ * wrote 2.4 POINTS per unit - two different lengths, chosen by eye - so a line
+ * was one weight on the sheet and another in its own source. One unit of
+ * `lineWidth` is now ONE TENTH OF A MILLIMETRE of ink, and both sides convert
+ * it the same way:
  *
- * and keeps it that size at any zoom (`vector-effect: non-scaling-stroke`).
+ *     points = lineWidth x POINTS_PER_LINE_WIDTH        (the source)
+ *     pixels = points x 96/72                           (one CSS pixel per 0.75 pt)
  *
- * THESE NUMBERS ARE THE CONTRACT BETWEEN THE CANVAS AND THE GENERATOR.
+ * `POINTS_PER_LINE_WIDTH` is therefore a LENGTH OF PAPER, not a screen figure -
+ * which is what makes the sheet and the compiled picture the same drawing.
  *
- * The canvas already inverts them to recover the model's `lineWidth` from a
- * compiled picture. The generator has to produce a width that inverts to the
- * SAME `lineWidth`, or the sheet is drawn at one weight in DAETUM and another in
- * every external renderer. It used to use 0.56 points per line width, so the
- * compiled stroke inverted to 0.23 of the configured width - 4.3 times thinner
- * than the canvas drew it, which is why every generated diagram arrived with
- * hairlines.
+ * `tikz-style.js` imports the same value, so there is one statement of it.
+ */
+export const POINTS_PER_LINE_WIDTH = 0.1 * (72.27 / 25.4);
+
+/*
+ * THE CANVAS'S PIXEL WIDTH FOR ONE UNIT OF `lineWidth`.
  *
+ * A CSS pixel is 1/96 inch and a point is 1/72, so there are 4/3 of them per
+ * point. This is that conversion of the paper width above.
+ */
+export const SCREEN_PIXELS_PER_LINE_WIDTH = POINTS_PER_LINE_WIDTH * (96 / 72);
+
+/* The smallest stroke the sheet paints, so a hairline is still visible. */
+export const MIN_SCREEN_STROKE_PX = 0.5;
+
+/*
  * So the constants live in this leaf module, which both sides import:
  *
  *     screen-side   `canvas-render.js`   - print points -> screen pixels
@@ -32,11 +46,8 @@
  * would drag the whole renderer - and its DOM - with them.
  */
 
-/* The model's screen scale: one unit of `lineWidth` is 2.4 screen pixels. */
-export const SCREEN_PIXELS_PER_LINE_WIDTH = 2.4;
-
-/* The smallest stroke the sheet paints, so a hairline is still visible. */
-export const MIN_SCREEN_STROKE_PX = 0.5;
+/* The model's screen scale: one unit of `lineWidth`, in drawing units. */
+/* (kept as a named export so callers can compare the two scales) */
 
 /*
  * The print width, in points, that the canvas shows at the given screen width.

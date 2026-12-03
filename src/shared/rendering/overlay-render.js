@@ -703,6 +703,26 @@ import {
                 svg.appendChild(createSvgElement("rect", { x: screen.x-3.8, y: screen.y-3.8, width: 7.6, height: 7.6, class: `drawing-manipulation-handle ${kind}` }));
                 return;
             }
+            /*
+             * THE FLUID LEVEL'S GRIP IS A HORIZONTAL BAR.
+             *
+             * It sits on the surface line, at the middle of the vessel, and the
+             * one thing it does is move the surface up or down - so it is drawn
+             * as a bar across the line rather than as another round vertex. A
+             * circle there would read as a corner of the vessel and invite a
+             * resize; the bar says "slide me vertically".
+             */
+            if (kind === "vessel-level") {
+                svg.appendChild(createSvgElement("rect", {
+                    x: screen.x - 7,
+                    y: screen.y - 2.6,
+                    width: 14,
+                    height: 5.2,
+                    rx: 2.6,
+                    class: `drawing-manipulation-handle ${kind}`
+                }));
+                return;
+            }
             svg.appendChild(createSvgElement("circle", {
                 cx: screen.x,
                 cy: screen.y,

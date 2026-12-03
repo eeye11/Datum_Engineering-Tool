@@ -141,16 +141,30 @@ export function beginVesselToolSession() {
 	 * Reading the setting through the shared store means the arm-time value and
 	 * the tool's declared default cannot disagree.
 	 */
-	const configured = toolSetting("reservoir-tank", "vesselStyle");
-
 	arm("reservoir-tank", {
 		phase: VESSEL_PHASE,
-		vesselStyle: configured === enggVessel.VESSEL_STYLES.closed ? enggVessel.VESSEL_STYLES.closed : enggVessel.VESSEL_STYLES.open
+		vesselStyle: vesselStyleSetting("reservoir-tank")
 	});
 
 	setToolMessage("Drag to draw the Reservoir / Tank");
 
 	refresh();
+}
+
+/*
+ * THE OPEN-OR-CLOSED CHOICE THE TOOL WILL DRAW.
+ *
+ * One reader for the two places that need it - arming the tool, and the drag
+ * that previews its object - so the preview cannot be an open reservoir while
+ * the commit is a closed tank. An unknown or absent setting is the Reservoir,
+ * which is the tool's declared default.
+ */
+export function vesselStyleSetting(toolId = "reservoir-tank") {
+	const configured = toolSetting(toolId, "vesselStyle");
+
+	return configured === enggVessel.VESSEL_STYLES.closed
+		? enggVessel.VESSEL_STYLES.closed
+		: enggVessel.VESSEL_STYLES.open;
 }
 
 export function beginFluidLevelToolSession() {
@@ -787,6 +801,7 @@ const enggFluidsSchematicTool = {
 	SECTION_PHASE,
 	beginInlineToolSession,
 	beginVesselToolSession,
+	vesselStyleSetting,
 	beginFluidLevelToolSession,
 	beginFlowDirectionToolSession,
 	beginPressureProfileToolSession,

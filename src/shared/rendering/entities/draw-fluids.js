@@ -778,17 +778,40 @@ export function drawVessel({ svg, parentSvg, entity, toScreen }) {
     const liquid = enggVessel.fluidLevelRegion(entity);
 
     /*
-     * THE FILL IS THE LIQUID, NOT THE WHOLE BOX.
+     * ============================================================
+     * A WALL THAT A PIPE ENDS ON IS OPEN
+     * ============================================================
      *
-     * The Appearance tab's Fill is the fluid's colour: it paints the region
-     * BELOW the surface and nothing above it. A vessel whose fill mode is
-     * "none" therefore still shows its liquid - in the drawing's own default
-     * ink - because every vessel carries a level; a chosen colour simply says
-     * what that liquid looks like.
+     * A pipe whose mouth is drawn AT the vessel is attached to it before this
+     * runs (`reconcileFluidConnections`), and the mouth is seated exactly on the
+     * outline. The wall is then cut where that mouth meets it - so the two
+     * drawings TOUCH and the pipe reads as passing into the tank, not stopping
+     * against an unbroken side. The opening is derived from the run's stored
+     * mouth, so it moves with the pipe and closes when the pipe lets go.
+     *
+     * A pipe that arrived with the drawing rather than by a gesture - a reopened
+     * file, a source edit - has no attachment yet, so it is settled here first.
+     * That is what makes the relationship a fact about the drawings touching
+     * rather than about which code path created them.
      */
-    const liquidColour = style.fillMode === "solid" && style.fill ? style.fill : enggVessel.FLUID_LEVEL_DEFAULT_FILL;
+    if (!entity.locked) {
+        enggVessel.adoptTouchingPipes(entity, drawingState.objects);
+    }
 
-    if (liquid && liquid.points.length >= 3) {
+    /*
+     * NOTHING IS FILLED UNLESS THE STUDENT ASKED FOR IT.
+     *
+     * A new vessel has no fill: a Fluid schematic is an OUTLINE drawing, and a
+     * default wash inside every tank put a block of colour on a sheet that was
+     * meant to hold line work. The liquid is only painted when the Appearance
+     * tab's Fill is switched to a solid colour - which is also what states its
+     * colour and opacity, so the two features are one control instead of a
+     * default that cannot be turned off.
+     */
+    const liquidColour =
+        style.fillMode === "solid" && style.fill && style.fill !== "none" ? style.fill : null;
+
+    if (liquidColour && liquid && liquid.points.length >= 3) {
         const rect = enggVessel.vesselRect(entity);
 
         const fill = createSvgElement("polygon", {
@@ -846,7 +869,7 @@ export function drawVessel({ svg, parentSvg, entity, toScreen }) {
      * paints the vessel's interior, so the Appearance tab's Fill never appears
      * to do nothing.
      */
-    if (style.fillMode === "solid" && !(liquid && liquid.points.length >= 3)) {
+    if (liquidColour && !(liquid && liquid.points.length >= 3)) {
         const points = enggVessel
             .vesselOutline(entity)
             .map(toScreen)
@@ -855,12 +878,28 @@ export function drawVessel({ svg, parentSvg, entity, toScreen }) {
 
         svg.appendChild(createSvgElement("polygon", {
             points,
-            fill: paintColour(style.fill || stroke),
+            fill: paintColour(liquidColour || stroke),
             stroke: "none"
         }));
     }
 
-    segments.forEach((segment) => {
+    /*
+     * THE WALLS, WITH THE OPENINGS A PIPE HAS CUT IN THEM.
+     *
+     * A pipe that ends on the vessel is attached to it, and where it meets the
+     * wall the wall is OPEN - the pipe passes into the tank rather than stopping
+     * at an unbroken side. The pieces come from the vessel model, which derives
+     * them from the pipes on the live sheet, so a moved or deleted pipe takes its
+     * opening with it. A vessel with no pipes on it gets one piece per wall, so
+     * this draws exactly what it always did.
+     */
+    const walls = enggVessel.vesselWallsWithOpenings(entity, drawingState.objects);
+
+    const drawnWalls = walls.length
+        ? walls.flatMap((wall) => wall.pieces)
+        : segments;
+
+    drawnWalls.forEach((segment) => {
         const from = toScreen(segment.start);
         const to = toScreen(segment.end);
 
@@ -876,6 +915,41 @@ export function drawVessel({ svg, parentSvg, entity, toScreen }) {
             ...(dash ? { "stroke-dasharray": dash } : {})
         }));
     });
+
+    /*
+     * THE CONNECTION: THE PIPE REACHES THROUGH THE WALL IT MEETS.
+     *
+     * The pipe's walls stop ON the vessel's wall, at the point they were attached
+     * at - so the two drawings already touch, and the wall the vessel paints has
+     * a hole cut in it there (see `vesselWallsWithOpenings`). What is added here
+     * is the SHORT SLEEVE that makes the drawing read as one connection rather
+     * than a pipe abutting a hole: the pipe's two walls carry on a little INSIDE
+     * the vessel, so the pipe passes into the tank like a nozzle.
+     *
+     * IT DEPENDS ON THE VESSEL, NOT ON THE PIPE. The depth comes from the
+     * vessel's own size and the run's bore, and nothing is stored, so the sleeve
+     * follows a resize and disappears with the attachment.
+     */
+    const vessel = enggVessel.isVesselType(entity?.type) ? entity : null;
+
+    if (vessel) {
+        enggVessel.vesselNozzles(vessel, drawingState.objects).forEach((nozzle) => {
+            [nozzle.a, nozzle.b].forEach((point) => {
+                const from = toScreen(point.start);
+                const to = toScreen(point.end);
+
+                svg.appendChild(createSvgElement("line", {
+                    x1: from.x,
+                    y1: from.y,
+                    x2: to.x,
+                    y2: to.y,
+                    stroke,
+                    "stroke-width": Math.max(0.8, width * 0.8),
+                    "stroke-linecap": "round"
+                }));
+            });
+        });
+    }
 
     parentSvg.appendChild(svg);
     return true;

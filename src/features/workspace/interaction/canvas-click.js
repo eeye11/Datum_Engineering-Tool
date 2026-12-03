@@ -1127,6 +1127,19 @@ export function openNoteEditorFor(object, atPoint = null) {
         object,
         point: atPoint,
         state: drawingState,
+
+        /*
+         * THE BOX SUBSCRIBES TO THE CAMERA THROUGH THE FUNCTION.
+         *
+         * `cameraSignal` is a NAMED IMPORT of the renderer, so passing it bare
+         * hands the editor the FUNCTION itself - which is what
+         * `followCamera(subscribe, listener)` expects to call. This line used to
+         * pass the MODULE NAMESPACE, a plain object: the follower saw a
+         * non-function, returned a no-op unsubscribe without complaining, and
+         * the box never followed anything. On the first zoom the drawing moved
+         * and the text stayed behind, and the redraw that replaced the canvas's
+         * children removed the field outright.
+         */
         cameraSignal,
 
         onApply: (text) => {

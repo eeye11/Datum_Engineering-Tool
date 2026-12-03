@@ -1344,7 +1344,22 @@
     border: 0;
     cursor: pointer;
     display: flex;
-    font: inherit;
+    /*
+     * THE TOGGLE KEEPS THE SECTION HEADING'S TYPE.
+     *
+     * This is a `<button>`, and a button carries the browser's own type - a 16px
+     * regular face - so the panel has to override that. It must NOT state a size
+     * or a weight of its own, though: the button is also a `.dfp-section-heading`,
+     * and that rule is what gives a heading its 8px, bold, uppercase type.
+     *
+     * `font: inherit` was the defect. The shorthand reset the size and weight to
+     * the PAGE default, and `font-size: inherit` would be no better - `inherit`
+     * on this element takes the size of its PARENT section (16px), not the
+     * heading type declared on the element itself. So only the FAMILY is stated
+     * here, which the browser's button font would otherwise take from the UA
+     * stylesheet, and everything else falls through to the heading rule.
+     */
+    font-family: inherit;
     justify-content: space-between;
     margin-bottom: 0;
     padding: 0 2px;
@@ -1467,6 +1482,57 @@
 
 .dfp-row-control > .dfp-button:active {
     background: var(--datum-hover, var(--datum-input));
+}
+
+/*
+ * THE MOMENT'S DIRECTION: the Reverse button, and the sense it is set to.
+ *
+ * The button is shaped like the pane's other action buttons and takes the
+ * room; the readout beside it states which way the moment turns, in words a
+ * student reads - "anticlockwise"/"clockwise" - so the control says what it
+ * will do rather than only that it reverses something. A mixed selection shows
+ * "mixed" in the muted ink and a dashed outline, the same signal the pane's
+ * other mixed controls give.
+ */
+.dfp-row-control > .dfp-direction {
+    align-items: center;
+    display: flex;
+    flex: 1 1 auto;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dfp-direction-toggle {
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: var(--radius-sm);
+    color: var(--datum-ink);
+    cursor: pointer;
+    flex: 0 0 auto;
+    font: inherit;
+    font-size: 10px;
+    height: 20px;
+    line-height: 18px;
+    padding: 0 8px;
+}
+
+.dfp-direction-toggle:hover,
+.dfp-direction-toggle:focus-visible {
+    border-color: var(--datum-green);
+    color: var(--datum-green);
+    outline: none;
+}
+
+.dfp-direction-toggle[data-mixed="true"] {
+    border-style: dashed;
+}
+
+.dfp-direction-state {
+    color: var(--datum-muted);
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* ---------------------------------------------------------- controls */

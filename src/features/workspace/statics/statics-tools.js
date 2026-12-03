@@ -377,6 +377,41 @@ export function isFreeMomentTool(toolId) {
 }
 
 /*
+ * THE STATICS TOOLS THAT MAY BE PLACED WITH NO BODY AT ALL.
+ *
+ * A moment was the first of them - an applied moment is a moment at a point
+ * and is meaningful on a blank sheet. A SUPPORT and a CONNECTION are the
+ * others, for the same reason: a pin drawn under a joint the student has not
+ * built yet, or a link drawn between two points, is a perfectly ordinary
+ * teaching sketch. Refusing the click taught nothing and left the tool armed
+ * with an empty sheet.
+ *
+ * Membership means THE POINTER MAY CHOOSE THE POINT FREELY - so the pointer
+ * resolver keeps the click on the grid (or exactly where it was, with grid
+ * snap off) and never lets another object's geometry drag it away. A click
+ * that DOES land on a member still attaches: the body is found from the point
+ * itself, not from the snap candidate, so nothing about the attached case
+ * changes.
+ */
+const STATICS_FREE_PLACEMENT_TOOLS = [
+    "moment",
+    "pin-support",
+    "roller-support",
+    "fixed-support",
+    "smooth-support",
+    "pin-connection",
+    "fixed-connection",
+    "slider-connection"
+];
+
+export function isFreePlacementStaticsTool(toolId) {
+    return STATICS_FREE_PLACEMENT_TOOLS.includes(
+        toolId ??
+        drawingState.activeTool
+    );
+}
+
+/*
  * How many points a body-attached tool needs before it can be
  * confirmed.
  *
@@ -436,9 +471,22 @@ export function staticsBodyMessage(
         staticsToolPointCount(toolId);
 
     if (step === 0) {
-        return toolId === "moment"
-            ? "Click a body to apply to, or empty space for a free moment"
-            : "Select body";
+        /*
+         * A FREE MOMENT, SUPPORT OR CONNECTION SAYS SO. They can all be placed
+         * with no body under the click, so the opening wording must not ask for
+         * something that is optional - "Select body" would read as a
+         * prerequisite the click does not actually have.
+         */
+        if (
+            toolId === "moment" ||
+            isFreePlacementStaticsTool(toolId)
+        ) {
+            return toolId === "moment"
+                ? "Click a body to apply to, or empty space for a free moment"
+                : "Click a body to attach to, or empty space to place it freely";
+        }
+
+        return "Select body";
     }
 
     if (isConnectionType(

@@ -100,13 +100,13 @@ test('notes focus on canvas immediately, update while typing, and finish on Ente
  const created=commitAnnotate({kind:'note',position:{x:0,y:0}});
  await new Promise(resolve=>setTimeout(resolve,20));
  /*
-  * THE NOTE'S BOX IS THE ONE INLINE FIELD.
+  * THE NOTE'S BOX IS A TEXT BOX ON THE DRAWING SPACE.
   *
-  * It is the shared label field, on the drawing - not a second editor. That is
-  * what makes a note, a callout, an equation and a Heat notation all behave the
-  * same way, with the same caret, the same keys and the same commit.
+  * It is the shared note field, ON the drawing - not a popup and not a second
+  * editor - so a note opens the same text box wherever it is written, with the
+  * same caret, the same keys and the same commit.
   */
- const field=()=>document.querySelector('.drawing-label-entry')||document.querySelector('.drawing-inline-entry');
+ const field=()=>document.querySelector('.drawing-note-entry');
  let input=field().querySelector('#noteText');assert.ok(input);
  assert.equal(document.activeElement,input);
  /* The Note tool stays armed while its text is edited; Escape or empty canvas ends it. */

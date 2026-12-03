@@ -1836,10 +1836,11 @@ export const TOOL_NOTES = {
   },
   note: {
     usage:
-      "Click empty space to place a text box and type into it, or click a feature to attach writing to it. Enter ends the line.",
+      "Choose the Note tool and click empty space to place a text box, then type into it. To rewrite a note already on the drawing, double-click it.",
     properties: "The text, its size, alignment and where it sits.",
     tips: [
-      "With a note selected, Enter opens it for typing rather than creating another one.",
+      "Enter finishes typing and commits the note; Shift+Enter adds another line.",
+      "Enter on the drawing does not create a note - the Note tool does.",
     ],
   },
   label: {

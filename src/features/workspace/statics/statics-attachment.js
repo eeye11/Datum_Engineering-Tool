@@ -11,6 +11,7 @@ import { staticsForceLineWidth } from "../constants.js";
 import { drawingState } from "../editor-state.js";
 import { renderProperties } from "../../../components/layout/panels/feature-panel.js";
 import { isStaticsBody, trussJointHandles } from "../interaction/handles.js";
+import { clampSupportSize } from "../../../shared/rendering/latex/symbol-sizes.js";
 import { objectAtPoint } from "../interaction/hit-testing.js";
 import { beginMomentPlacement } from "../geometry/preview.js";
 import { STATICS_CHILD_TOOLS, STATICS_FEATURE_LABELS, staticsAttachmentId, staticsBodyMessage, staticsToolPointCount } from "./statics-tools.js";
@@ -210,6 +211,35 @@ export function applyStaticsManipulation(
 
             return;
         }
+
+        return;
+    }
+
+    /*
+     * A SUPPORT'S ONE HANDLE IS ITS SIZE.
+     *
+     * The drag is measured as the DISTANCE from the anchor to the pointer - the
+     * radius the symbol is drawn at - and stored on `geometry.supportSize`,
+     * which is the same field the Transform row and the source writer read. The
+     * anchor never moves, so resizing a support cannot slide it off its member,
+     * and a value outside the drawable range is clamped rather than refused (a
+     * drag is continuous; a refusal would feel like the handle had come off).
+     */
+    if (kind === "support-size") {
+        if (!g.position) {
+            return;
+        }
+
+        const radius = Math.hypot(
+            point.x - g.position.x,
+            point.y - g.position.y
+        );
+
+        if (!(radius > 0)) {
+            return;
+        }
+
+        g.supportSize = clampSupportSize(radius);
 
         return;
     }
@@ -439,7 +469,70 @@ export function beginStaticsAttachment(
               )
             : staticsBodyAtPoint(point);
 
+    /*
+     * ========================================================
+     * A FREE PLACEMENT IS STILL A PLACEMENT
+     * ========================================================
+     *
+     * A support or a connection does not NEED a body to exist. A pin
+     * support in free space is a perfectly ordinary teaching sketch - a
+     * reaction drawn at a joint the student has not drawn yet - and a
+     * connection between two points is the same. Requiring a body made the
+     * click do NOTHING at all, which is the one outcome that teaches the
+     * student nothing: the tool was armed, the instruction said "select a
+     * body", and the sheet stayed empty.
+     *
+     * So with no body under the click the feature is created AT THE POINT
+     * the snap resolved - on the grid, when grid snap is on, exactly as a
+     * Line's endpoint would be - and it is parented to nothing. That is
+     * the "outside of a body, without the parent/child system" case: the
+     * same object, the same semantics, no `parentId`.
+     *
+     * A BODY UNDER THE CLICK STILL TAKES IT. The attachment path below is
+     * unchanged, so a support dropped on a beam is still pinned to that
+     * beam and follows it when the beam moves.
+     */
     if (!body) {
+        if (
+            isSupportType(
+                STATICS_CHILD_TOOLS[
+                    drawingState.activeTool
+                ]?.type
+            ) ||
+            isConnectionType(
+                STATICS_CHILD_TOOLS[
+                    drawingState.activeTool
+                ]?.type
+            )
+        ) {
+            enggDrawingState.setInteraction(
+                drawingState,
+                {
+                    ...resolution,
+
+                    phase: "statics-attach",
+
+                    staticsTarget: null,
+
+                    attachmentTargets: [],
+
+                    attachmentPoints: [],
+
+                    points: []
+                }
+            );
+
+            continueStaticsAttachment({
+                ...resolution,
+
+                effectiveConstructionPoint: point,
+
+                snapCandidate: null
+            });
+
+            return;
+        }
+
         setToolMessage(
             "Select a body to attach to"
         );
@@ -688,7 +781,7 @@ function commitStaticsAttachment(
             enggDrawingState.geometryFactories.moment(
                 start,
                 50,
-                false,
+                "CCW",
                 staticsAttachedStyle(
                     toolId,
                     body
@@ -815,6 +908,12 @@ function commitStaticsAttachment(
              * disagree. Silence would leave a support somewhere they did
              * not put it, and the only clue would be an analysis that
              * does not match their own drawing.
+             *
+             * A FREE SUPPORT IS NOT SNAPPED TO ANY END - there is no body
+             * to take an end from - so the message is only ever shown when
+             * a member's end really was chosen (see
+             * `staticsPlacementMessage` below, which also has the last
+             * word because the commit can overwrite this one).
              */
             setToolMessage(
                 "A fixed support must be built into an end of the " +
@@ -925,14 +1024,48 @@ function commitStaticsAttachment(
      * does after a free one: a support or a connection is placed one at a time
      * and a member usually takes several. The new feature is selected; the tool
      * waits for the next placement until Escape, empty canvas or another tool.
+     *
+     * AN ORDINARY SUPPORT SAYS NOTHING HERE. It used to return without a
+     * message, which was fine while the wording came from the attachment path
+     * - but a FREE support's message has to be replaced by one that describes
+     * a free support, and a message set only on the attached path would leave
+     * the free one reading "select a body" after it had just been placed.
      */
     if (isSupportType(type)) {
+        setToolMessage(
+            staticsPlacementMessage(type, Boolean(body))
+        );
+
         renderProperties();
+        renderCurrentDrawing();
         return;
     }
 
     renderProperties();
     renderCurrentDrawing();
+}
+
+/*
+ * WHAT THE STATUS LINE SAYS AFTER A SUPPORT IS PLACED.
+ *
+ * Written from the ENGINEERING TYPE and whether it found a body, so the two
+ * placements are described as what they are: a support standing on a member, or
+ * a free support with nothing to attach to. A fixed support's end-snapping note
+ * is about a member and has no meaning without one.
+ */
+function staticsPlacementMessage(
+    type,
+    attached
+) {
+    if (!attached) {
+        return type === "fixed-support"
+            ? "Fixed support placed in free space"
+            : "Support placed in free space - click a member to attach the next one";
+    }
+
+    return type === "fixed-support"
+        ? "Fixed support placed at the nearest end of the body"
+        : "Support attached to the body - click again to place another";
 }
 
 /*

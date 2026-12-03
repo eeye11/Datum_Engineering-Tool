@@ -80,8 +80,26 @@ export const MOMENT_DEFAULT_RADIUS = 16;
  * The bounds module measures that SHAPE (outward from the anchor) rather than a
  * circle around it; these numbers exist so the two cannot drift.
  */
+/*
+ * A SUPPORT'S TRIANGLE-PROPORTION NUMBERS.
+ *
+ * THE HALF-EXTENT IS NOW THE `size` BELOW, and the ground line is `9` units
+ * from it. These two are the OLD fixed half-extent (4) and ground length (9),
+ * kept as NAMED CONSTANTS because the bounds module still measures a support's
+ * symbol from them - so a fitted view reserves the room the ink takes rather
+ * than a guess. The symbol itself scales from these figures rather than from
+ * these constants directly.
+ */
 export const SUPPORT_SIZE = 4;
 export const SUPPORT_GROUND = 9;
+
+/*
+ * A support's apex stands this far off the member's CENTRELINE, in model units:
+ * the member's half depth plus a small clearance. Both boundaries need the
+ * number - the model to place the symbol, the source writer to draw it - and the
+ * writer cannot import the body-frame module, so it is stated here once.
+ */
+export const SUPPORT_FACE_CLEARANCE = 2;
 
 /*
  * HOW FAR A LABEL REACHES FROM THE POINT IT IS ANCHORED TO, in model units.
@@ -102,13 +120,98 @@ export const LABEL_REACH = 6;
  */
 export const SHAFT_DEFAULT_RADIUS = 4;
 
+/*
+ * ============================================================
+ * A SUPPORT'S SYMBOL: ONE SET OF PROPORTIONS, ONE SIZE
+ * ============================================================
+ *
+ * THE TRIANGLE'S HEIGHT IS THE SIZE. `size` - what the student's Size row and
+ * the support's one handle state - is the distance from the SYMBOL'S APEX (the
+ * point that touches the member) to the BASE the triangle stands on. Everything
+ * else is a fixed fraction of it, so a support drawn twice as large is twice as
+ * large in every part and its shape never changes.
+ *
+ * These ratios are the CONVENTIONAL support at 9 units, which is what every
+ * support drew before sizes were editable:
+ *
+ *   apex           at(0)                    touches the member
+ *   base           at(size)                 the triangle's foot, `size` out
+ *   half-width     size * 4 / 9             the base spreads this either way
+ *   ground         size * 9 / 9 = size      the ground line's length
+ *   rollers        radius size * 1.5 / 9    a roller support's two wheels
+ *
+ * THE WRITER AND THE CANVAS READ THE SAME NUMBERS FROM HERE.
+ *
+ * That is the whole point of them being a table in a leaf module. They used to
+ * be written out twice - a 4-unit half-base in `statics.js` and a 9-unit
+ * half-extent in `symbol-render.js` - so the support on the sheet was LESS THAN
+ * HALF the size of the one in its own generated code, with its apex buried
+ * inside the member instead of on its face. One table, read by both, cannot
+ * do that.
+ */
+export const SUPPORT_DEFAULT_SIZE = 9;
+
+/* Every part of the symbol, as a fraction of its size. */
+export const SUPPORT_PROPORTIONS = Object.freeze({
+    /* The base spreads this far either side of the axis, at the default size. */
+    halfWidth: 4 / 9,
+
+    /* The ground line's length, at the default size. */
+    ground: 1,
+
+    /* A roller's wheel radius. */
+    rollerRadius: 1.5 / 9,
+
+    /* How far beyond the base the rollers and their rail sit. */
+    rollerDrop: 3.5 / 9,
+
+    /* A smooth support's contact circle, and the stem above it. */
+    smoothRadius: 4 / 9,
+    smoothStem: 16 / 9,
+
+    /* A fixed support's wall, either side of its end. */
+    wallHalfWidth: 16 / 9,
+    wallHatchDrop: 9 / 9,
+
+    /* The hatching's stroke spacing. */
+    hatchStep: 5 / 9,
+});
+
+/* The range a stored support size is held to, in model units. */
+export const SUPPORT_MIN_SIZE = 4;
+export const SUPPORT_MAX_SIZE = 40;
+
+/* A stored support's size, or the conventional one when it has none. */
+export function drawnSupportSize(value) {
+    const size = Number(value);
+
+    return Number.isFinite(size) && size > 0 ? size : SUPPORT_DEFAULT_SIZE;
+}
+
+/* Hold a size a student typed or dragged into the drawable range. */
+export function clampSupportSize(value) {
+    const size = Number(value);
+
+    if (!Number.isFinite(size) || size <= 0) {
+        return SUPPORT_DEFAULT_SIZE;
+    }
+
+    return Math.min(SUPPORT_MAX_SIZE, Math.max(SUPPORT_MIN_SIZE, size));
+}
+
 export default {
-  BEAM_HALF_DEPTH,
-  TRUSS_DEPTH,
-  PARTICLES_RADIUS,
-  MOMENT_DEFAULT_RADIUS,
-  SUPPORT_SIZE,
-  SUPPORT_GROUND,
-  LABEL_REACH,
-  SHAFT_DEFAULT_RADIUS,
+    BEAM_HALF_DEPTH,
+    TRUSS_DEPTH,
+    PARTICLES_RADIUS,
+    MOMENT_DEFAULT_RADIUS,
+    SUPPORT_SIZE,
+    SUPPORT_GROUND,
+    SUPPORT_DEFAULT_SIZE,
+    SUPPORT_PROPORTIONS,
+    SUPPORT_MIN_SIZE,
+    SUPPORT_MAX_SIZE,
+    LABEL_REACH,
+    SHAFT_DEFAULT_RADIUS,
+    clampSupportSize,
+    drawnSupportSize
 };

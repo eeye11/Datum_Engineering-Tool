@@ -277,3 +277,128 @@ console.log(`\n  ${pass} passed, ${fail} failed\n`);
 if (fail) {
   process.exitCode = 1;
 }
+/* ============================================================
+ * FLUIDS: EVERY FEATURE IS CAUGHT BY A RECTANGLE OVER ITS INK
+ * ============================================================ */
+/*
+ * These features are drawn from a MODEL - a vessel's rectangle, a profile's
+ * frame, a symbol's box, a taper's outline, a run's two walls, a trace and its
+ * arrows - rather than from a stored start and end. The generic fallback tests
+ * the points a feature is DEFINED by, which for several of these is a single
+ * centre; a rectangle over the body of the feature then found nothing, and the
+ * feature could be clicked but not swept up.
+ *
+ * So each is driven here through the one dispatcher that box selection calls.
+ */
+
+console.log("\n  the Fluids schematic features are selected on their drawn form\n");
+
+{
+  const tank = {
+    id: "tank-1",
+    type: "reservoir-tank",
+    geometry: { position: { x: 0, y: 0 }, width: 100, height: 80, rotation: 0 },
+    engineering: { vesselStyle: "closed" },
+    style: {},
+  };
+
+  check(
+    "a rectangle drawn inside a large vessel selects it",
+    box.objectIntersectsSelection(tank, rect(40, 30, 60, 50)) === true,
+    "the whole rectangle is inside the tank",
+  );
+
+  check(
+    "a rectangle across one side wall selects it",
+    box.objectIntersectsSelection(tank, rect(-10, 35, 10, 45)) === true,
+    "no corner or defining point is inside the box",
+  );
+
+  check(
+    "and one beside it selects nothing",
+    box.objectIntersectsSelection(tank, rect(200, 200, 260, 260)) === false,
+  );
+
+  /* A pump: a circle drawn about its centre. */
+  const pump = {
+    id: "pump-1",
+    type: "pump",
+    geometry: { position: { x: 300, y: 0 }, rotation: 0 },
+    engineering: { placement: "standalone", symbolSize: 10 },
+    style: {},
+  };
+
+  check(
+    "a pump is caught by a rectangle over the edge of its circle",
+    box.objectIntersectsSelection(pump, rect(306, -4, 312, 4)) === true,
+    "well away from its centre",
+  );
+
+  check(
+    "and one beside it selects nothing",
+    box.objectIntersectsSelection(pump, rect(330, 30, 340, 40)) === false,
+  );
+
+  /* A pressure profile: a frame the student draws. */
+  const profile = {
+    id: "profile-1",
+    type: "pressure-profile",
+    geometry: { position: { x: 0, y: 200 }, width: 90, height: 60 },
+    engineering: {},
+    style: {},
+  };
+
+  check(
+    "a profile graph is caught by a rectangle over its plot area",
+    box.objectIntersectsSelection(profile, rect(40, 225, 50, 235)) === true,
+    "the middle of the graph, where a student aims",
+  );
+
+  /* A reducer: a taper with two walls. */
+  const reducer = {
+    id: "reducer-1",
+    type: "reducer-expander",
+    geometry: { position: { x: 500, y: 0 }, direction: { x: 1, y: 0 } },
+    engineering: { mode: "reduce", transitionLength: 20 },
+    style: {},
+  };
+
+  check(
+    "a reducer is caught by a rectangle over its taper",
+    box.objectIntersectsSelection(reducer, rect(495, -2, 505, 2)) === true,
+  );
+
+  /* A section trace: a span with two viewing arrows. */
+  const section = {
+    id: "section-1",
+    type: "section-plane",
+    geometry: { start: { x: 700, y: 0 }, end: { x: 800, y: 0 } },
+    engineering: { direction: "forward" },
+    style: {},
+  };
+
+  check(
+    "a section trace is caught by a rectangle over the middle of its span",
+    box.objectIntersectsSelection(section, rect(745, -3, 755, 3)) === true,
+    "both ends lie outside the box",
+  );
+
+  /* A run of pipework: two walls either side of its centreline. */
+  const pipe = {
+    id: "pipe-1",
+    type: "pipe-duct",
+    geometry: {
+      start: { x: 0, y: 400 },
+      end: { x: 300, y: 400 },
+      span: { start: { x: 0, y: 400 }, end: { x: 300, y: 400 } },
+    },
+    engineering: {},
+    style: {},
+  };
+
+  check(
+    "a run is caught by a rectangle across the middle of its length",
+    box.objectIntersectsSelection(pipe, rect(140, 390, 160, 410)) === true,
+    "the run's own ends are both outside the box",
+  );
+}

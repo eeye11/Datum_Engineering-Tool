@@ -503,39 +503,15 @@ function openPlacedTextEditor(object, nodePoint) {
 
 /*
  * ========================================================
- * ENTER: A TEXT NODE WHERE THE POINTER LAST WAS
+ * ENTER NO LONGER PLACES TEXT
  * ========================================================
  *
- * Enter on an idle canvas opens a text box at the pointer, exactly as the Note
- * tool does when it is clicked - so a student can write a line beside what they
- * are drawing without leaving the tool they are using. It is ONE path:
- * `createAnnotateObject` makes the node, and `openNoteEditorFor` opens the same
- * editor a placed note opens, which is a box on the drawing space.
- *
- * NOTHING IS WRITTEN. The node starts with an empty string; the student types.
+ * Enter on an idle canvas used to create a note node here and open its editor.
+ * That made the key that finishes a construction, accepts a selection and
+ * commits a field ALSO conjure a note, so a stray Enter left an empty node on
+ * the sheet. Text has one way in now - the Note tool, or a double-click on a
+ * note - and nothing calls a placement from the keyboard.
  */
-export function beginTextNodeAt(point) {
-  if (
-    !point ||
-    !Number.isFinite(Number(point.x)) ||
-    !Number.isFinite(Number(point.y))
-  ) {
-    return null;
-  }
-
-  const object = commitAnnotate({
-    kind: "note",
-    position: { x: Number(point.x), y: Number(point.y) },
-  });
-
-  if (!object) {
-    return null;
-  }
-
-  setToolMessage("Text placed - type into the box; Ctrl+Enter commits, Esc cancels");
-
-  return object;
-}
 
 function annotatePlacedMessage(kind) {
   return (

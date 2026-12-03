@@ -18,6 +18,10 @@ import { renderDrawingSource } from "../../../shared/rendering/latex/rendering-a
 import { validateDrawingSource } from "../../../shared/rendering/latex/source-validation.js";
 import { AXIS_LABEL_FONT_PX } from "../../../shared/rendering/overlay-render.js";
 import {
+    paintThemedDrawing,
+    registerThemedPicture
+} from "./themed-drawing.js";
+import {
     AUXILIARY_FONT_PX,
     CANVAS_BASELINE,
     CANVAS_FONT_STACK,
@@ -703,6 +707,20 @@ function showPicture(svg) {
     const nodes = root ? [...root.childNodes] : [svg];
 
     nodes.forEach((node) => layer.appendChild(node.cloneNode(true)));
+
+    /*
+     * A COORDINATE SYSTEM QUOTES THE THEME'S TOKENS, SO THEY ARE RESOLVED HERE.
+     *
+     * A graph's grid and axes are painted in `var(--datum-grid-major)` and its
+     * relations, because that is the one statement that is true on every
+     * surface. A COMPILED picture is a static SVG: nothing in its cascade
+     * defines those names, so the element would be painted with no colour at
+     * all. The picture is the one place the tokens are turned into the colours
+     * of the active palette - and `registerThemedPicture` keeps the list the
+     * theme change repaints.
+     */
+    paintThemedDrawing(layer);
+    registerThemedPicture(layer);
 
     showStrokesAtScreenWidth(layer);
 

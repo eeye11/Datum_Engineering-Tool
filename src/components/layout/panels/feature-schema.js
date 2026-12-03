@@ -59,6 +59,9 @@ import enggSectionPlane from "../../../features/workspace/model/fluids/section-p
 import enggHeatModel from "../../../features/workspace/model/heat-transfer/heat-model.js";
 import enggQuantities from "../../../shared/units/quantities.js";
 import enggMathModel from "../../../features/workspace/math/math-model.js";
+import rotationalArrow from "../../../features/workspace/model/analysis/rotational-arrow.js";
+import rotationalArrowSupport from "../../../shared/rendering/latex/symbol-sizes.js";
+import { isSupportType } from "../../../shared/model/feature-types.js";
 
 const COORDINATE_SYSTEM = "coordinate-system-2d";
 
@@ -203,6 +206,46 @@ const STATICS_ANALYSIS_TYPES = Object.freeze([
  * drawing, so membership is decided by the Statics role recorded at creation
  * - see `isStaticsReference`. */
 const STATICS_REFERENCE_GEOMETRY = Object.freeze(["point", "line", "arc"]);
+
+/*
+ * THE APPLIED MOMENT IS A STATICS OBJECT IN EVERY SENSE BUT ONE: ITS LABEL.
+ *
+ * A moment's words ARE its name - the panel offers exactly one naming control
+ * for it, `name`, and nothing else writes text onto the sheet for it - so a
+ * separate Label row beside that Name would be a second door to the same
+ * nothing. The two Object field lists below are therefore stated ONCE, and the
+ * moment's own heading (in `staticsSectionsFor`) is the only one that leaves
+ * `label` out.
+ */
+const STATICS_LOAD_OBJECT_FIELDS = Object.freeze([
+    "name",
+    "label",
+    "fixed",
+    "staticsMagnitude",
+    "staticsDirection",
+    "staticsLoadUnit"
+]);
+
+const MOMENT_OBJECT_FIELDS = Object.freeze(
+    STATICS_LOAD_OBJECT_FIELDS.filter((key) => key !== "label")
+);
+
+/*
+ * THE APPLIED MOMENT'S OWN SECTION ORDER.
+ *
+ * Object, Appearance, Transform - the same three sections every Statics object
+ * shows - with TWO rows added to Transform: the symbol's SIZE and its
+ * DIRECTION. Both are the symbol's presentation about its application point,
+ * which is exactly what Transform is for, so neither gets a section of its
+ * own.
+ *
+ * THE ORDER IS THE SPECIFIED ONE: X Shift, Y Shift, Rotate, then Size, then
+ * Reverse Direction.
+ */
+const MOMENT_TRANSFORM_FIELDS = Object.freeze([
+    "momentSize",
+    "momentDirection"
+]);
 
 const STATICS_PANEL_TYPES = Object.freeze([
     ...STATICS_BODY_TYPES,
@@ -2803,6 +2846,95 @@ const FIELDS = {
         write: () => false
     },
 
+    /*
+     * ============================================================
+     * THE APPLIED MOMENT'S SIZE AND DIRECTION
+     * ============================================================
+     *
+     * TWO PROPERTIES OF THE SYMBOL, NOT OF THE MOMENT. A moment states a
+     * magnitude in N·m; these two say how BIG its curved arrow is drawn and
+     * which WAY it turns. None of the three is derived from another, and
+     * writing either of these never touches `geometry.magnitude`.
+     *
+     * SIZE IS `geometry.arcRadius`, the SAME FIELD THE SOURCE WRITER EMITS and
+     * the canvas, the hit test and the Fit bounds all already read. It is
+     * stored in DRAWING units - the length the arc is stated in - so it travels
+     * through the camera exactly as every other symbol's size does and a zoom
+     * or a pan cannot change it. A moment that has never been resized stores
+     * nothing and reads the shared `MOMENT_DEFAULT_RADIUS`, which is what the
+     * renderer falls back to; the row SHOWS that number, so the student edits
+     * the size they can see rather than an implicit one.
+     */
+    momentSize: {
+        kind: "number",
+        label: "Size",
+        applies: (object) => object?.type === "moment",
+        read: (object) =>
+            rotationalArrow.drawnArcRadius(object?.geometry?.arcRadius),
+        write: (object, value) => {
+            const radius = Number(value);
+
+            /*
+             * A SIZE IS A POSITIVE LENGTH. Zero would draw nothing and a
+             * negative one is not a symbol, so neither is stored - the same
+             * rule `clampArcRadius` applies to a radius read back from a file.
+             */
+            if (!Number.isFinite(radius) || radius <= 0) {
+                return false;
+            }
+
+            object.geometry = {
+                ...(object.geometry || {}),
+                arcRadius: rotationalArrow.clampArcRadius(radius)
+            };
+
+            return true;
+        },
+        min: rotationalArrow.MIN_ARC_RADIUS_PX,
+        max: rotationalArrow.MAX_ARC_RADIUS_PX,
+        step: 1
+    },
+
+    /*
+     * DIRECTION IS THE WORD THE MODEL ALREADY STORES.
+     *
+     * A moment's sense is `geometry.direction`, "CCW" or "CW" - the value the
+     * renderer, the hit test and the source writer all read through the one
+     * conversion (`momentIsClockwise`). This row changes THAT word and nothing
+     * else: not the magnitude, not the radius, not the application point, and
+     * not a rotation of the object. So reversing is a reversal, and it survives
+     * every other edit because it is the stored value rather than a display.
+     */
+    momentDirection: {
+        kind: "momentDirection",
+        label: "Direction",
+        applies: (object) => object?.type === "moment",
+        read: (object) =>
+            object?.geometry?.direction != null
+                ? String(object.geometry.direction)
+                : object?.geometry?.clockwise === true
+                    ? "CW"
+                    : "CCW",
+        write: (object, value) => {
+            const direction = String(value);
+
+            if (direction !== "CW" && direction !== "CCW") {
+                return false;
+            }
+
+            object.geometry = { ...(object.geometry || {}), direction };
+
+            /*
+             * THE OLD FLAG IS KEPT IN STEP, not left behind. A file that
+             * carried `clockwise` is read through it, and a later direction
+             * write must not leave the two disagreeing.
+             */
+            delete object.geometry.clockwise;
+
+            return true;
+        }
+    },
+
     fixed: {
         kind: "toggle",
         applies: isLockable,
@@ -2866,6 +2998,42 @@ const FIELDS = {
     },
 
     /* ------------------------------------------------- Universal */
+
+    /*
+     * ============================================================
+     * A SUPPORT'S SIZE
+     * ============================================================
+     *
+     * The ONE property its handle edits. `geometry.supportSize` is the triangle's
+     * half-extent in drawing units - the number the canvas and the source writer
+     * both scale the symbol by - so the row, the handle and the compiled figure
+     * are the same value. An unresized support has no stored size and reads the
+     * conventional default, so the row opens showing the symbol the student can
+     * see.
+     */
+    supportSize: {
+        kind: "number",
+        label: "Size",
+        applies: (object) => isSupportType(object?.type),
+        read: (object) => rotationalArrowSupport.drawnSupportSize(object?.geometry?.supportSize),
+        write: (object, value) => {
+            const size = Number(value);
+
+            if (!Number.isFinite(size) || size <= 0) {
+                return false;
+            }
+
+            object.geometry = {
+                ...(object.geometry || {}),
+                supportSize: rotationalArrowSupport.clampSupportSize(size)
+            };
+
+            return true;
+        },
+        min: rotationalArrowSupport.SUPPORT_MIN_SIZE,
+        max: rotationalArrowSupport.SUPPORT_MAX_SIZE,
+        step: 0.5
+    },
 
     /*
      * THE UNIVERSAL NAME.
@@ -3217,15 +3385,28 @@ export const GROUPS = [
  	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
+ 	    /*
+ 		     * THE MOMENT DOES NOT USE THIS SECTION. Its Object heading is built in
+ 		     * `staticsSectionsFor` from `MOMENT_OBJECT_FIELDS`, which leaves `label`
+ 		     * out - a moment's name is its only naming control. Every other load
+ 		     * keeps this one.
+ 		     */
  	    loads: [
- 	        { id: "object", heading: "Object", fields: ["name", "label", "fixed", "staticsMagnitude", "staticsDirection", "staticsLoadUnit"] },
+ 	        { id: "object", heading: "Object", fields: [...STATICS_LOAD_OBJECT_FIELDS] },
  	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
  	    supports: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed"] },
  	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
- 	        { id: "transform", heading: "Transform", fields: [], transform: true }
+ 	        /*
+ 	         * X, Y AND ROTATE, THEN THE SYMBOL'S OWN SIZE.
+ 	         *
+ 	         * The size row is the SAME property the support's one handle drags
+ 	         * (`geometry.supportSize`), so a typed size and a dragged one are
+ 	         * one edit rather than two numbers to keep in step.
+ 	         */
+ 	        { id: "transform", heading: "Transform", fields: ["supportSize"], transform: true }
  	    ],
  	    connections: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed"] },
@@ -7035,6 +7216,29 @@ export function staticsSectionsFor(object) {
     }
 
     if (STATICS_LOAD_TYPES.includes(type)) {
+        /*
+         * A MOMENT GETS THE SAME THREE SECTIONS, WITH ITS OWN TWO TRANSFORM
+         * ROWS AND NO LABEL ROW - see `MOMENT_OBJECT_FIELDS` and
+         * `MOMENT_TRANSFORM_FIELDS`. It is still a load, so Appearance and the
+         * shared X/Y/Rotate rows are exactly the loads' own.
+         */
+        if (type === "moment") {
+            return [
+                {
+                    id: "object",
+                    heading: "Object",
+                    fields: [...MOMENT_OBJECT_FIELDS]
+                },
+                { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+                {
+                    id: "transform",
+                    heading: "Transform",
+                    fields: [...MOMENT_TRANSFORM_FIELDS],
+                    transform: true
+                }
+            ];
+        }
+
         return STATICS_SECTIONS.loads;
     }
 

@@ -241,7 +241,8 @@
   width: 100%;
   height: 100%;
 
-  background: var(--datum-canvas);
+  /* The drawing surface's own token: white paper, or the dark sheet. */
+  background: var(--canvas-background);
   border: 1px solid var(--datum-border);
   border-radius: 4px;
 
@@ -675,58 +676,79 @@
 
 /* --------------------------------------------------------------- canvas */
 
+/*
+ * THE CANVAS'S COORDINATE SYSTEM, IN THE THEME'S OWN TOKENS.
+ *
+ * These class names are shared by the sketch workspace, the two graph editors
+ * and the overlay, so every surface draws the same grid from the same tokens.
+ * `--datum-axis`, `--datum-grid-major` and `--datum-grid-minor` are declared for
+ * BOTH palettes in `tokens.css` and track `--canvas-background`, so a theme
+ * change recolours the grid without moving a single coordinate.
+ *
+ * THE THREE STEPS ARE DISTINCT ON PURPOSE: the minor grid is the quietest, the
+ * major grid steps up from it, and the axes step up again and are twice as
+ * heavy. A grid that reads as strongly as its axes is a grid that competes with
+ * the curve drawn on it.
+ */
 .sketch-grid-major {
-  stroke: var(--datum-grid-major, rgba(0, 0, 0, 0.09));
+  stroke: var(--grid-major-color, rgba(0, 0, 0, 0.13));
   stroke-width: 1;
 }
 
 .sketch-grid-minor {
-  stroke: var(--datum-grid-minor, rgba(0, 0, 0, 0.05));
+  stroke: var(--grid-minor-color, rgba(0, 0, 0, 0.06));
   stroke-width: 1;
 }
 
 .sketch-axis-x,
 .sketch-axis-y {
-  stroke: var(--datum-axis, rgba(0, 0, 0, 0.45));
-  stroke-width: 1.2;
+  stroke: var(--axis-x-color, rgba(0, 0, 0, 0.58));
+  stroke-width: 1.4;
 }
 
 .sketch-tick {
-  stroke: var(--datum-axis, rgba(0, 0, 0, 0.45));
+  stroke: var(--axis-x-color, rgba(0, 0, 0, 0.58));
   stroke-width: 1;
 }
 
 .sketch-tick-label {
-  fill: var(--datum-muted);
-  font-size: 10px;
-  font-family: Arial, sans-serif;
+  fill: var(--datum-muted, rgba(0, 0, 0, 0.55));
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 /*
- * THE AXIS ARROW, THE AXIS LETTER AND THE ORIGIN RING.
+ * THE AXIS ARROW, THE AXIS LETTER AND THE ORIGIN MARK.
  *
  * The arrow is drawn in the axis colour and takes its size from the stroke's
  * own width (`markerUnits: strokeWidth`), so it stays proportional at any zoom
  * without a second size to maintain. The letter is deliberately larger than a
  * tick number: it names the axis rather than annotating a point on it.
+ *
+ * THE LETTER IS HALOED IN THE SHEET'S OWN COLOUR, so it reads where it lands on
+ * a grid line without a background box behind it.
  */
 .sketch-axis-arrow {
-  fill: var(--datum-axis, rgba(0, 0, 0, 0.55));
+  fill: var(--axis-x-color, rgba(0, 0, 0, 0.58));
 }
 
 .sketch-axis-label {
-  fill: var(--datum-ink);
+  fill: var(--axis-x-color, rgba(0, 0, 0, 0.58));
   font-size: 13px;
   font-style: italic;
   font-family: Georgia, "Times New Roman", serif;
   user-select: none;
   pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--canvas-background);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
+/* The origin is a DOT on the two axes, in the axes' own colour. */
 .sketch-axis-origin {
-  fill: var(--datum-canvas);
-  stroke: var(--datum-axis, rgba(0, 0, 0, 0.55));
-  stroke-width: 1.2;
+  fill: var(--axis-x-color, rgba(0, 0, 0, 0.58));
+  stroke: none;
 }
 
 /* ---- editing aids: never exported, never part of the drawing ---- */

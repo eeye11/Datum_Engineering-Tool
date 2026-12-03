@@ -86,6 +86,18 @@ import enggVessel from "../model/fluids/reservoir-tank.js";
 const VESSEL_ATTACH_TOLERANCE = 1.5;
 
 /*
+ * HOW FAR A DRAWN PIPE'S MOUTH MAY BE PULLED ONTO A WALL IT WAS DRAWN AT.
+ *
+ * Deliberately wider than the attachment tolerance above: that one answers
+ * "is this end ON the wall?" for a committed join, while this one answers "did
+ * the student mean this end to touch?" for a pipe pointing AT the wall from a
+ * few units away - which is what grid snapping on a wall that is not on a grid
+ * line produces. The rule and its bounds live in the vessel model
+ * (`refineVesselAttachment`); this is only the band the drawing asks with.
+ */
+const VESSEL_SEAT_TOLERANCE = 2.5;
+
+/*
  * The interaction phase a Pipe / Duct run under construction uses.
  *
  * Named once, so the drag lifetime, the preview, the pointer resolver and the
@@ -1734,22 +1746,60 @@ function noteVesselAttachment(run, objects) {
 
     if (!end || !enggVessel.outlineAttachment(attached, end, VESSEL_ATTACH_TOLERANCE)) {
       releaseVesselAttachment(run);
+
+      return;
     }
+
+    /*
+     * THE HELD END IS PUT BACK ON THE WALL IT BELONGS TO.
+     *
+     * The attachment is a fact about the pipe's MOUTH, so the mouth must be the
+     * point on the wall - not a point a pixel beside it. This is what makes the
+     * two drawings TOUCH: the pipe's walls stop on the vessel's outline, and
+     * the opening the vessel cuts there (see `vesselOpenings`) is exactly the
+     * bore that meets it.
+     */
+    enggVessel.refineVesselAttachment(attached, run, VESSEL_SEAT_TOLERANCE);
 
     return;
   }
 
-  /* An unattached run attaches at the first end that sits on a wall. */
+  /*
+   * AN UNATTACHED RUN ATTACHES AT THE FIRST END THAT SITS ON, OR AIMED AT, A
+   * WALL. The narrower band answers "this end is on the wall"; the wider one
+   * answers "this end was drawn AT the wall" - a pipe that stops two units
+   * short of a wall it is pointing straight at is the same connection drawn
+   * with the grid on, and it is seated onto the wall as it is recorded.
+   */
   for (const port of ports) {
-    const vessel = vessels.find((candidate) =>
+    const onWall = vessels.find((candidate) =>
       Boolean(enggVessel.outlineAttachment(candidate, port.point, VESSEL_ATTACH_TOLERANCE))
     );
 
-    if (vessel) {
-      enggVessel.recordPipeAttachment(vessel, run, port.id, port.point);
+    const aimedAt = onWall
+      ? null
+      : vessels.find((candidate) =>
+          Boolean(enggVessel.outlineAttachment(candidate, port.point, VESSEL_SEAT_TOLERANCE))
+        );
 
-      return;
+    const vessel = onWall || aimedAt;
+
+    if (!vessel) {
+      continue;
     }
+
+    /*
+     * SEATED FIRST, THEN RECORDED. `recordPipeAttachment` stores the point in
+     * the vessel's own frame, so recording the end BEFORE it was moved onto
+     * the wall would store the gap and put it back on the next resize.
+     */
+    enggVessel.refineVesselAttachment(vessel, run, VESSEL_SEAT_TOLERANCE);
+
+    const seated = run.geometry?.[port.id] || port.point;
+
+    enggVessel.recordPipeAttachment(vessel, run, port.id, seated);
+
+    return;
   }
 }
 
@@ -1759,11 +1809,12 @@ function releaseVesselAttachment(run) {
     return;
   }
 
-  const { vesselId, vesselPort, vesselLocal, ...rest } = run.engineering;
+  const { vesselId, vesselPort, vesselLocal, vesselEdge, ...rest } = run.engineering;
 
   void vesselId;
   void vesselPort;
   void vesselLocal;
+  void vesselEdge;
 
   run.engineering = rest;
 

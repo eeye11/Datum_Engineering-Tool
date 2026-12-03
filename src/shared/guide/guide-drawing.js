@@ -97,7 +97,9 @@ export async function selectedObject() {
       return null;
     }
 
-    return (drawing.objects || []).find((object) => object.id === ids[0]) || null;
+    return (
+      (drawing.objects || []).find((object) => object.id === ids[0]) || null
+    );
   } catch (error) {
     return null;
   }
@@ -172,7 +174,11 @@ export function outlineOf(object) {
 
     case "triangle":
       if (Array.isArray(geometry.points)) {
-        return { kind: "polyline", points: geometry.points.filter(Boolean), closed: true };
+        return {
+          kind: "polyline",
+          points: geometry.points.filter(Boolean),
+          closed: true,
+        };
       }
 
       return null;
@@ -180,7 +186,9 @@ export function outlineOf(object) {
     case "rectangle": {
       const corners = cornersOf(geometry);
 
-      return corners ? { kind: "polyline", points: corners, closed: true } : null;
+      return corners
+        ? { kind: "polyline", points: corners, closed: true }
+        : null;
     }
 
     case "point":
@@ -225,7 +233,11 @@ function cornersOf(geometry) {
     ];
   }
 
-  if (geometry.position && geometry.width !== undefined && geometry.height !== undefined) {
+  if (
+    geometry.position &&
+    geometry.width !== undefined &&
+    geometry.height !== undefined
+  ) {
     const { x, y } = geometry.position;
 
     return [
@@ -256,9 +268,8 @@ export async function selectionHandles() {
       return [];
     }
 
-    const handles = await import(
-      "../../features/workspace/interaction/handles.js"
-    );
+    const handles =
+      await import("../../features/workspace/interaction/handles.js");
 
     return handles.editableHandlesFor(object) || [];
   } catch (error) {
@@ -273,9 +284,8 @@ export async function handlePoint(object, kind) {
   }
 
   try {
-    const handles = await import(
-      "../../features/workspace/interaction/handles.js"
-    );
+    const handles =
+      await import("../../features/workspace/interaction/handles.js");
 
     const list = handles.editableHandlesFor(object) || [];
 

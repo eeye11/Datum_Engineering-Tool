@@ -19,6 +19,11 @@ import { resistorGeometryFromDrag } from "../../features/workspace/model/thermod
 import enggPipeDuct from "../../features/workspace/model/fluids/pipe-duct.js";
 import enggFlowArrow from "../../features/workspace/model/fluids/flow-arrow.js";
 import enggHeatModel from "../../features/workspace/model/heat-transfer/heat-model.js";
+import enggVessel from "../../features/workspace/model/fluids/reservoir-tank.js";
+import enggEquipment from "../../features/workspace/model/fluids/inline-equipment.js";
+import enggFluidLevel from "../../features/workspace/model/fluids/fluid-level.js";
+import enggFlowArrows from "../../features/workspace/model/fluids/flow-arrows.js";
+import enggReducer from "../../features/workspace/model/fluids/reducer-expander.js";
 
 
     /*
@@ -531,12 +536,19 @@ import enggHeatModel from "../../features/workspace/model/heat-transfer/heat-mod
          * the anchor and direction the gesture resolved for this frame, so it
          * needs none of the geometry dispatch below and must not be filtered out
          * for lacking a `geometry` object it was never meant to have.
+         *
+         * A FLOW-DIRECTION ANNOTATION PREVIEW is the same: it is a set of arrows
+         * derived from its host pipe and a fraction, so it has no geometry of its
+         * own either.
          */
         const isFlowArrowPreview = preview?.type === "flow-arrow";
 
+        const isDirectionPreview =
+            preview && enggFlowArrows.isFlowDirectionType(preview.type);
+
         if (
             !preview ||
-            (!preview.geometry && !isFlowArrowPreview)
+            (!preview.geometry && !isFlowArrowPreview && !isDirectionPreview)
         ) {
             return;
         }
@@ -655,6 +667,76 @@ import enggHeatModel from "../../features/workspace/model/heat-transfer/heat-mod
             appendEntity(
                 group,
                 { ...preview, isPreview: true, style: { ...(preview.style || {}), stroke: style.stroke } },
+                state,
+                bounds
+            );
+
+            svg.appendChild(group);
+
+            return;
+        }
+
+        /*
+         * A RESERVOIR / TANK BEING DRAWN.
+         *
+         * The preview is built by the SAME factory the commit uses (see
+         * `vesselPreview`), so the box under the pointer is the vessel the
+         * release produces - its walls, its lid or open mouth, and the fluid
+         * level it will carry. It is painted through the ordinary vessel
+         * painter, so it is the committed drawing rather than a second shape
+         * that resembles it.
+         *
+         * THE PREVIEW READS THE SAME SNAPPED CORNERS THE COMMIT DOES. Both the
+         * press and the release are resolved through the shared snap pipeline -
+         * object snap, grid snap and the horizontal/vertical alignment guides -
+         * so a tank dragged against an existing feature lands exactly on it.
+         *
+         * LOOKING LIKE A PREVIEW IS THE WASH'S JOB, not the geometry's: the
+         * 0.72 opacity and the dashed, translucent style are what say "not
+         * placed yet", while the shape stays the real one.
+         */
+        if (preview.type === enggVessel.RESERVOIR_TYPE) {
+            const group = createSvgElement("g");
+
+            group.classList.add("drawing-vessel-preview");
+            group.setAttribute("opacity", "0.72");
+
+            appendEntity(
+                group,
+                { ...preview, isPreview: true },
+                state,
+                bounds
+            );
+
+            svg.appendChild(group);
+
+            return;
+        }
+
+        /*
+         * THE OTHER FLUIDS SCHEMATIC OBJECTS, PREVIEWED AS THEMSELVES.
+         *
+         * An inline symbol, a fluid level and a direction arrow are drawn from
+         * their own models, so they go through the entity renderer exactly as a
+         * vessel and a pipe do. Without this a pump being placed had a preview
+         * object that nothing knew how to draw, and the sheet showed nothing
+         * until the click - which is the tool looking inert rather than armed.
+         */
+        if (
+            (preview.preview === true || preview.isPreview === true) &&
+            (enggEquipment.isEquipmentType(preview.type) ||
+                enggFluidLevel.isFluidLevelType(preview.type) ||
+                enggFlowArrows.isFlowDirectionType(preview.type) ||
+                enggReducer.isReducerType(preview.type))
+        ) {
+            const group = createSvgElement("g");
+
+            group.classList.add("drawing-schematic-preview");
+            group.setAttribute("opacity", "0.72");
+
+            appendEntity(
+                group,
+                { ...preview, isPreview: true },
                 state,
                 bounds
             );

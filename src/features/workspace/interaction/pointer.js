@@ -17,7 +17,7 @@ import { trussInferenceAnchor } from "../geometry/geometry-creation.js";
 import { isLoadBuildPhase, isLoadSpanPhase } from "../statics/load-tool.js";
 import { updateModifyPreview } from "../commands/modify-tools.js";
 import { updatePreview } from "../geometry/preview.js";
-import { STATICS_SPAN_SNAP_TOOLS } from "../statics/statics-tools.js";
+import { STATICS_SPAN_SNAP_TOOLS, isFreePlacementStaticsTool } from "../statics/statics-tools.js";
 import { canvasPointFromEvent } from "../../../components/layout/toolbar/tool-activation.js";
 import { isArcTool } from "../../../components/layout/toolbar/tool-menus.js";
 import { setToolMessage } from "../../../components/layout/toolbar/toolbar-render.js";
@@ -25,6 +25,8 @@ import { allowsDirectManipulation } from "./direct-manipulation.js";
 import { handleAtPoint, isConstructionInProgress } from "./handles.js";
 import { objectAtPoint, pickDerivedMagnitude } from "./hit-testing.js";
 import { isHeatTool as isHeatTransferTool } from "../model/heat-transfer/heat-tools.js";
+import { isAnnotateTool } from "../annotate/annotate-creation.js";
+import { isSchematicTool } from "./schematic-tools.js";
 import { isDerivedFeature } from "../../../shared/model/feature-types.js";
 import { selectionBounds, selectionMembers } from "../../../shared/selection/selection-transform.js";
 
@@ -175,8 +177,60 @@ function resolvePointerPoint(
             drawingState.activeTool
         );
 
+    /*
+     * AN ANNOTATE MARK RESOLVES THROUGH THE SAME SNAPPING PIPELINE.
+     *
+     * A note, a label, a leader, a callout, an arrow, a symbol, a tolerance and
+     * a table are placed by clicks on the sheet — and those clicks used to be
+     * taken RAW. That made them the only tools with no snap at all: a leader
+     * put near a corner landed a pixel off it, and a callout meant to sit level
+     * with what it names had to be judged by eye.
+     *
+     * What was missing here was not the engine. `resolveConstructionPoint`
+     * already offers the grid, every object's endpoints, midpoints and centres,
+     * and the horizontal / vertical guides — the same set the Line tool uses.
+     * It was only never asked. Naming annotate tools here asks it.
+     *
+     * It is asked HERE rather than by making them construction tools, for the
+     * same reason Heat Transfer is: `isConstructionTool` also routes clicks
+     * into the generic two-point geometry pipeline, and an annotation is not
+     * two-point geometry — it has its own small state machine.
+     */
+    const isAnnotate =
+        isAnnotateTool(
+            drawingState.activeTool
+        );
+
+    /*
+     * A SCHEMATIC TOOL RESOLVES THROUGH THE SAME SNAPPING PIPELINE.
+     *
+     * A Reservoir / Tank, a Profile frame, a Section Plane, a pump, a valve and
+     * the rest are drawn by press-and-drag - and those two points used to be
+     * taken RAW. So a tank dragged against an existing feature could not be
+     * landed on it, could not be put level with it, and did not even sit on the
+     * grid: the student measured the box by eye.
+     *
+     * The engine was never missing. `resolveConstructionPoint` already offers
+     * the grid, every object's corners, endpoints, midpoints and centres, and
+     * the horizontal / vertical guides - exactly the set the Line tool uses.
+     * Schematic tools simply never asked it.
+     *
+     * Asked HERE rather than by making them construction tools, for the same
+     * reason Heat Transfer and Annotate are: `isConstructionTool` also routes
+     * clicks into the generic two-point geometry pipeline, and a schematic has
+     * its own gesture. Naming it here gives it the snapping and nothing else,
+     * so its preview, its press and its release all land on the same snapped
+     * points.
+     */
+    const isSchematic =
+        isSchematicTool(
+            drawingState.activeTool
+        );
+
     if (
         !isHeatTransfer &&
+        !isAnnotate &&
+        !isSchematic &&
         !isConstructionTool(
             drawingState.activeTool
         )
@@ -430,6 +484,30 @@ function resolvePointerPoint(
             interaction.points.length
                 ? interaction.points[0]
                 : interaction.startPoint;
+    } else if (
+        isAnnotateTool(
+            drawingState.activeTool
+        )
+    ) {
+        /*
+         * A MARK ANCHORED ON A POINT ALIGNS TO THAT POINT.
+         *
+         * A leader, a callout and an arrow hold their first end and follow the
+         * cursor to their second — exactly as a Line holds its first point — so
+         * the held point is the reference the second one is squared to. That is
+         * what makes a leader drawn after the click come out exactly level or
+         * plumb with the point it started from, and the guide the renderer
+         * draws is the same guide the Line tool shows.
+         *
+         * A note or a label has no held point: its single click is the whole
+         * gesture, and the pointer's own place is the anchor. It still gets the
+         * grid and the object snaps, which is what the key is about.
+         */
+        lineStart =
+            interaction.annotateStage === "anchor" &&
+            interaction.annotateStart
+                ? interaction.annotateStart
+                : null;
     } else if (
         isHeatTransferTool(
             drawingState.activeTool
@@ -752,10 +830,35 @@ function resolvePointerPoint(
              * works - a point can be put level with a span end or with an
              * earlier arrow's tip - and the uniform load's own steps are
              * untouched, because they place points ON their region.
+             *
+             * ========================================================
+             * AND A SUPPORT OR A CONNECTION TAKES ITS POINT FROM THE GRID
+             * ========================================================
+             *
+             * A member's geometry answers the snap search first, and it answers
+             * with the NEAREST POINT ON THE MEMBER - what a load wants (it is
+             * placed ON its span) and exactly what a support or a connection
+             * does not.
+             *
+             *   A pin support is drawn BELOW the beam, so aiming at the symbol
+             *   put the click off the ink (nothing snapped) while aiming at the
+             *   beam put it at an arbitrary, unsnapped station on the member.
+             *
+             *   A connection joins two bodies and is drawn BETWEEN them, so
+             *   neither of its ends is on the ink it aims at.
+             *
+             * So for those tools the click lands on the nearest grid crossing -
+             * the same one a Line's endpoint would - and the member under the
+             * pointer only OFFERS itself (its centreline is kept for the
+             * indicator and for the parent). With grid snap off `gridSnapPoint`
+             * hands the pointer straight back, so free placement stays free.
              */
             ignoreObjectSnap:
                 interaction.phase ===
-                "distributed-load-build",
+                    "distributed-load-build" ||
+                isFreePlacementStaticsTool(
+                    drawingState.activeTool
+                ),
 
             freeAxisRaw:
                 interaction.phase ===

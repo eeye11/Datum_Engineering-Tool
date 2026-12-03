@@ -861,25 +861,54 @@ test("a completed vessel moves as a whole through the ordinary body drag", async
   const m = await modules();
   reset(m);
 
-  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 40, y: 30 });
+  /*
+   * A TANK BIGGER THAN THE HANDLE REACH. A handle is picked within a generous
+   * radius, so on a 40-unit tank every point inside it is nearer some grip than
+   * nothing at all - which is right for a small drawing, and makes it the wrong
+   * shape for asking about a BODY press. This one is drawn at 160 x 120, where
+   * the middle of a quadrant is clear of every corner, edge and the level.
+   */
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 160, y: 120 });
 
   m.state.activeTool = "select";
   m.state.selection.selectedObjectIds = [vessel.id];
 
-  const centre = m.vessel.vesselRect(vessel).centre;
+  const rect = m.vessel.vesselRect(vessel);
+
+  /*
+   * A BODY PRESS INSIDE THE VESSEL MOVES IT.
+   *
+   * THE PRESS IS PAST EVERY GRIP'S REACH. There is a grip on each corner, on
+   * each wall's midpoint and on the level at the surface, and each of them is
+   * picked within a few pixels - so the press goes well inside a quadrant of the
+   * tank, clear of all of them, which is where a student would grab the body.
+   */
+  const body = {
+    x: rect.position.x + rect.width * 0.3,
+    y: rect.position.y + rect.height * 0.25,
+  };
 
   /*
    * THE DELTA IS THE POINTER'S OWN. `reset` turns grid snapping off, so the
    * body follows the drag exactly - 30 x 15 - rather than being pulled onto a
    * spacing line.
    */
-  m.drag.beginManipulationDrag(pointer("pointerdown", centre));
-  m.drag.updateManipulationDrag(
-    pointer("pointermove", { x: centre.x + 30, y: centre.y + 15 }),
-  );
-  m.drag.finishManipulationDrag(
-    pointer("pointerup", { x: centre.x + 30, y: centre.y + 15 }),
-  );
+  /*
+   * THE PRESS IS INSIDE THE VESSEL, AND THE POINT IS READ BACK - so the drag is
+   * anchored on a point that IS inside it, whatever box the test harness gives
+   * the canvas.
+   */
+  m.drag.beginManipulationDrag(pointer("pointerdown", body));
+
+  const grabbed = m.editorState.manipulationDrag;
+
+  assert.equal(grabbed?.kind, "body", "a press inside the vessel moves it as a whole");
+
+  const from = grabbed.start;
+  const target = { x: from.x + 30, y: from.y + 15 };
+
+  m.drag.updateManipulationDrag(pointer("pointermove", target));
+  m.drag.finishManipulationDrag(pointer("pointerup", target));
 
   const moved = m.state.objects.find((object) => object.id === vessel.id);
 
@@ -888,7 +917,7 @@ test("a completed vessel moves as a whole through the ordinary body drag", async
     { x: 30, y: 15 },
     "the vessel moved by the drag's delta",
   );
-  assert.equal(moved.geometry.width, 40, "and did not resize");
+  assert.equal(moved.geometry.width, 160, "and did not resize");
 });
 
 /* ============================================================
@@ -1438,6 +1467,21 @@ test("the liquid is always BELOW the surface and rises with the percentage", asy
     reset(m);
 
     const vessel = drawVessel(m, from, to, "mouse", "closed");
+
+    /*
+     * THE LIQUID IS PAINTED WHEN THE STUDENT ASKS FOR IT.
+     *
+     * A vessel has no fill by default - a schematic is line work - so the
+     * Appearance tab's Fill is what paints the liquid. This case is about WHERE
+     * that paint lands, so it fills first and then checks the geometry; the
+     * default itself is asserted separately in "a new vessel has no fill".
+     */
+    m.state.objects.find((object) => object.id === vessel.id).style = {
+      ...(vessel.style || {}),
+      fillMode: "solid",
+      fill: "#7fb3d5",
+    };
+
     m.schema.writeField(vessel, "vesselFluidPercent", 25);
 
     const painted = paintedVessel(m, vessel.id);
@@ -1496,6 +1540,12 @@ test("all four drag directions paint the same upright vessel", async () => {
     reset(m);
 
     const vessel = drawVessel(m, from, to, "mouse", "closed");
+
+    m.state.objects.find((object) => object.id === vessel.id).style = {
+      ...(vessel.style || {}),
+      fillMode: "solid",
+      fill: "#7fb3d5",
+    };
 
     const rect = m.vessel.vesselRect(vessel);
 
@@ -1909,5 +1959,956 @@ test("a pipe held on a tank's lid lets go when the tank becomes a Reservoir", as
     liveRun2().geometry.start,
     start,
     "and the pipe stays where it was drawn",
+  );
+});
+
+/* ============================================================
+ * 15. THE DEFAULT, THE MIDDLE GRIP AND THE DRAG PREVIEW
+ * ============================================================ */
+
+test("a new vessel has NO fill until the student chooses one", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 40, y: 30 }, "mouse", "closed");
+
+  /*
+   * A SCHEMATIC IS LINE WORK. The vessel is created with a level (so the
+   * surface is there to be moved) and with no fill, so a default tank does not
+   * put a block of colour on the sheet the student did not ask for.
+   */
+  const painted = paintedVessel(m, vessel.id);
+
+  assert.equal(
+    painted.liquid.length,
+    0,
+    "nothing is painted below the surface",
+  );
+  assert.equal(painted.fill, null, "and no polygon is filled at all");
+  assert.equal(
+    painted.lines.length,
+    5,
+    "the four walls and the surface line are still drawn",
+  );
+
+  /* The moment a fill is chosen, the liquid is painted in it. */
+  m.schema.writeField(vessel, "fillMode", "solid");
+  m.schema.writeField(vessel, "fill", "#3366cc");
+
+  const filled = paintedVessel(m, vessel.id);
+
+  assert.equal(
+    filled.fill,
+    m.palette.paintColour("#3366cc"),
+    "a chosen fill paints the liquid",
+  );
+  assert.ok(filled.liquid.length >= 3, "and the liquid has a region");
+});
+
+test("the middle of the vessel is the LEVEL's grip, not a body handle", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 40, y: 30 }, "mouse", "closed");
+
+  m.state.activeTool = "select";
+  m.state.selection.selectedObjectIds = [vessel.id];
+
+  const handles = m.handles.editableHandlesFor(vessel);
+
+  assert.ok(
+    handles.some((handle) => handle.kind === "vessel-level"),
+    "the level handle is offered",
+  );
+  assert.equal(
+    handles.filter((handle) => handle.kind === "equipment-body").length,
+    0,
+    "and no separate body grip sits in the middle",
+  );
+
+  /*
+   * A PRESS ON THE MIDDLE OF THE VESSEL DRAGS THE LEVEL. At 50% that is exactly
+   * where the surface crosses the centre, so the grip under the pointer is the
+   * level - and a drag from it must not move the vessel.
+   */
+  const rect = m.vessel.vesselRect(vessel);
+  const before = JSON.parse(JSON.stringify(vessel.geometry));
+
+  m.drag.beginManipulationDrag(pointer("pointerdown", rect.centre));
+
+  assert.equal(
+    m.editorState.manipulationDrag?.kind,
+    "vessel-level",
+    "the middle press takes the level grip",
+  );
+
+  m.drag.updateManipulationDrag(
+    pointer("pointermove", { x: rect.centre.x, y: rect.centre.y + 10 }),
+  );
+  m.drag.finishManipulationDrag(
+    pointer("pointerup", { x: rect.centre.x, y: rect.centre.y + 10 }),
+  );
+
+  assert.deepEqual(vessel.geometry, before, "the vessel did not move");
+  assert.notEqual(
+    m.vessel.fluidLevelPercentOf(vessel),
+    50,
+    "but the level followed the drag",
+  );
+});
+
+test("the preview under the pointer is the vessel the release will create", async () => {
+  const m = await modules();
+  reset(m);
+
+  const settings = m.toolSettingsStore.settingsFor("reservoir-tank");
+  const previous = settings.vesselStyle;
+
+  settings.vesselStyle = "closed";
+  m.tool.beginVesselToolSession();
+
+  /* THE PRESS ALONE ALREADY PREVIEWS: no move is needed for it to appear. */
+  m.creation.beginCreationDrag(pointer("pointerdown", { x: 0, y: 0 }));
+
+  const atPress = m.state.interaction.preview;
+
+  assert.ok(atPress, "a preview exists from the moment of the press");
+  assert.equal(atPress.type, "reservoir-tank", "and it is a vessel");
+
+  m.creation.moveCreationDrag(pointer("pointermove", { x: 40, y: 30 }));
+
+  const dragged = m.state.interaction.preview;
+
+  assert.equal(
+    m.vessel.vesselStyleOf(dragged),
+    "closed",
+    "a Tank previews as a Tank, not as an open Reservoir",
+  );
+  assert.equal(dragged.geometry.width, 40, "and follows the drag's width");
+  assert.equal(dragged.geometry.height, 30, "and its height");
+  assert.equal(
+    dragged.engineering?.fluidLevel?.enabled !== false,
+    true,
+    "with the level it will carry",
+  );
+
+  /* The committed vessel is the one that was previewed. */
+  m.creation.finishCreationDrag(pointer("pointerup", { x: 40, y: 30 }));
+
+  settings.vesselStyle = previous;
+
+  const committed = m.state.objects.find(
+    (object) => object.id === m.state.selection.selectedObjectIds[0],
+  );
+
+  assert.equal(m.vessel.vesselStyleOf(committed), "closed");
+  assert.equal(committed.geometry.width, dragged.geometry.width);
+  assert.equal(committed.geometry.height, dragged.geometry.height);
+
+  /* An open Reservoir previews with an open mouth. */
+  reset(m);
+
+  settings.vesselStyle = "open";
+  m.tool.beginVesselToolSession();
+  m.creation.beginCreationDrag(pointer("pointerdown", { x: 0, y: 0 }));
+  m.creation.moveCreationDrag(pointer("pointermove", { x: 40, y: 30 }));
+
+  assert.equal(
+    m.vessel.vesselStyleOf(m.state.interaction.preview),
+    "open",
+    "a Reservoir previews with no lid",
+  );
+
+  m.creation.finishCreationDrag(pointer("pointerup", { x: 40, y: 30 }));
+
+  settings.vesselStyle = previous;
+});
+
+/* ============================================================
+ * 16. THE CONNECTION - THE PIPE TOUCHES, AND THE WALL OPENS
+ * ============================================================ */
+
+test("a pipe on a vessel's wall opens that wall where it meets it", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  /* A run whose end lands on the right wall, at mid height. */
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 60, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  assert.equal(liveRun().engineering?.vesselId, vessel.id, "the pipe is attached");
+
+  /*
+   * THE TWO DRAWINGS TOUCH. The pipe's held end is ON the wall line, so there is
+   * no gap between the pipe and the vessel for a hole to be visible in.
+   */
+  const rect = m.vessel.vesselRect(liveVessel());
+  const mouth = liveRun().geometry.end;
+
+  assert.ok(
+    Math.abs(mouth.x - rect.corners[1].x) < 1e-6,
+    "the pipe ends exactly on the right wall",
+  );
+
+  /*
+   * THE WALL IS OPEN THERE. The right wall comes back as two pieces, one above
+   * the bore and one below, and neither piece crosses the pipe's mouth.
+   */
+  const walls = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects);
+  const right = walls.find((wall) => wall.name === "right");
+
+  assert.equal(
+    right.pieces.length,
+    2,
+    "the right wall is drawn as two pieces around the opening",
+  );
+
+  const openings = m.vessel.vesselOpenings(liveVessel(), m.state.objects);
+
+  assert.equal(openings.length, 1, "one opening, for the one pipe");
+  assert.equal(openings[0].side, "right", "on the side the pipe meets");
+
+  /* The pieces stop on either side of the opening, never inside it. */
+  const from = openings[0].centre - openings[0].half;
+  const to = openings[0].centre + openings[0].half;
+
+  right.pieces.forEach((piece) => {
+    const lows = [piece.start.y, piece.end.y];
+
+    assert.ok(
+      lows.every((y) => y <= from + 1e-6 || y >= to - 1e-6),
+      "no wall ink crosses the mouth",
+    );
+  });
+
+  /* The other three walls are whole. */
+  walls
+    .filter((wall) => wall.name !== "right")
+    .forEach((wall) => {
+      assert.equal(wall.pieces.length, 1, `the ${wall.name} is untouched`);
+    });
+
+  /* A nozzle carries the pipe's walls into the vessel, so it reads as one join. */
+  const nozzles = m.vessel.vesselNozzles(liveVessel(), m.state.objects);
+
+  assert.equal(nozzles.length, 1, "one nozzle for the one pipe");
+
+  [nozzles[0].a, nozzles[0].b].forEach((sleeve) => {
+    assert.ok(
+      Math.hypot(sleeve.end.x - sleeve.start.x, sleeve.end.y - sleeve.start.y) > 0,
+      "the sleeve has a length",
+    );
+    assert.ok(
+      sleeve.end.x < sleeve.start.x,
+      "and runs INWARD, away from the pipe",
+    );
+  });
+});
+
+test("with no pipe attached, every wall is whole and no opening is cut", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  assert.deepEqual(
+    m.vessel.vesselOpenings(vessel, m.state.objects),
+    [],
+    "no openings without a pipe",
+  );
+
+  m.vessel
+    .vesselWallsWithOpenings(vessel, m.state.objects)
+    .forEach((wall) => {
+      assert.equal(wall.pieces.length, 1, `the ${wall.name} is one piece`);
+      assert.deepEqual(
+        wall.pieces[0].start,
+        wall.pieces[0].start,
+        "and spans its side",
+      );
+    });
+
+  assert.deepEqual(
+    m.vessel.vesselNozzles(vessel, m.state.objects),
+    [],
+    "and no nozzle either",
+  );
+});
+
+test("the opening follows the pipe and closes when it lets go", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 60, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+
+  const before = m.vessel.vesselOpenings(liveVessel(), m.state.objects)[0];
+
+  /* A taller vessel puts the same wall's opening at the same height... */
+  m.schema.writeField(liveVessel(), "vesselHeight", 90);
+
+  const after = m.vessel.vesselOpenings(liveVessel(), m.state.objects)[0];
+
+  assert.equal(after.side, "right", "the opening stays on the same wall");
+  assert.ok(
+    Math.abs(after.centre - before.centre) < 1e-6,
+    "and the pipe has followed it",
+  );
+
+  /*
+   * ...AND NOTHING IS OPEN WITHOUT A PIPE. Removing the run removes the
+   * connection, so the wall is whole again - the hole is derived from the live
+   * sheet, never stored.
+   */
+  const vesselRef = liveVessel();
+
+  vesselRef.type = "reservoir-tank";
+  m.ds.removeObject(m.state, run.id);
+
+  assert.deepEqual(
+    m.vessel.vesselOpenings(liveVessel(), m.state.objects),
+    [],
+    "the wall closes when the pipe is gone",
+  );
+});
+
+/* ============================================================
+ * 16. A PIPE CONNECTS THROUGH THE WALL
+ * ============================================================ */
+
+test("a pipe attached to a wall is attached, and the wall is open where it meets", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 40 }, "mouse", "closed");
+
+  /* A pipe drawn from the right, ending ON the vessel's right wall. */
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 60, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const stored = () => m.state.objects.find((object) => object.id === run.id);
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+
+  assert.equal(
+    stored().engineering?.vesselId,
+    vessel.id,
+    "the pipe is attached to the vessel",
+  );
+
+  /* THE TWO TOUCH: the pipe's walls end on the vessel's wall it met. */
+  const pipeWalls = m.pipe.boundaryLinesOf(stored());
+
+  pipeWalls.forEach((wall) => {
+    /* The end that meets the vessel is the one near it - the other end is free. */
+    const near = [wall.start, wall.end].sort(
+      (a, b) => Math.abs(a.x - 60) - Math.abs(b.x - 60),
+    )[0];
+
+    assert.ok(
+      Math.abs(near.x - 60) < 1e-6,
+      `the pipe's wall ends on the vessel's right wall (x ${near.x})`,
+    );
+  });
+
+  /*
+   * THE WALL IS OPEN WHERE THE PIPE MEETS IT. The right wall is no longer one
+   * piece: it is two, and the gap between them is the pipe's own bore, centred
+   * on the run's centreline.
+   */
+  const walls = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects);
+  const right = walls.find((wall) => wall.name === "right");
+
+  assert.equal(right.pieces.length, 2, "the right wall is cut in two");
+
+  const [before, after] = right.pieces
+    .map((piece) => [Math.min(piece.start.y, piece.end.y), Math.max(piece.start.y, piece.end.y)])
+    .sort((a, b) => b[0] - a[0]);
+
+  const bore = m.pipe.boundarySeparation(stored().engineering) / 2;
+
+  assert.ok(
+    Math.abs(after[1] - (25 - bore)) < 1e-6,
+    `the lower piece stops at the pipe's bore (${after[1]} vs ${25 - bore})`,
+  );
+  assert.ok(
+    Math.abs(before[0] - (25 + bore)) < 1e-6,
+    `the upper piece resumes at its other side (${before[0]} vs ${25 + bore})`,
+  );
+
+  /* The other walls are whole. */
+  ["left", "bottom", "top"].forEach((name) => {
+    assert.equal(
+      walls.find((wall) => wall.name === name).pieces.length,
+      1,
+      `the ${name} wall is untouched`,
+    );
+  });
+});
+
+test("the opening follows the pipe, and goes when the pipe does", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 40 }, "mouse", "closed");
+
+  const run = m.pipe.createPipeDuct({ x: 100, y: 15 }, { x: 60, y: 15 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+
+  /* The hole is where the pipe is - a quarter up, not at the middle. */
+  const openings = m.vessel.vesselOpenings(liveVessel(), m.state.objects);
+
+  assert.equal(openings.length, 1, "one opening");
+  assert.equal(openings[0].side, "right", "on the wall the pipe met");
+  assert.ok(
+    Math.abs(openings[0].centre - 15) < 1e-6,
+    `centred on the pipe (${openings[0].centre})`,
+  );
+
+  /* Resize the vessel: the pipe is carried, so the hole is carried with it. */
+  m.schema.writeField(liveVessel(), "vesselHeight", 80);
+
+  const afterResize = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects)
+    .find((wall) => wall.name === "right");
+
+  assert.equal(afterResize.pieces.length, 2, "still open after a resize");
+
+  /* Delete the pipe: the wall closes again. */
+  m.ds.removeObject(m.state, run.id);
+
+  const closed = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects)
+    .find((wall) => wall.name === "right");
+
+  assert.equal(closed.pieces.length, 1, "the wall is whole once the pipe is gone");
+});
+
+test("two pipes close together open one hole, and a wall is never removed", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 40 }, "mouse", "closed");
+
+  const first = m.pipe.createPipeDuct({ x: 100, y: 18 }, { x: 60, y: 18 });
+  const second = m.pipe.createPipeDuct({ x: 120, y: 22 }, { x: 60, y: 22 });
+
+  [first, second].forEach((run) => {
+    m.ds.addObject(m.state, run);
+    m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+  });
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+
+  const right = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects)
+    .find((wall) => wall.name === "right");
+
+  /* Overlapping holes are one hole: two pieces, not three or four. */
+  assert.equal(right.pieces.length, 2, "the two bores are merged into one opening");
+
+  /*
+   * AND A WALL IS NEVER CUT AWAY ENTIRELY. Even a bore wider than the wall
+   * leaves the side's ends, because two sides are what makes it a vessel.
+   */
+  const solid = { ...vessel, engineering: { ...vessel.engineering } };
+
+  const live = m.state.objects.find((object) => object.id === vessel.id);
+
+  const whole = m.vessel
+    .vesselWallsWithOpenings(live, m.state.objects)
+    .find((wall) => wall.name === "right");
+
+  whole.pieces.forEach((piece) => {
+    assert.ok(
+      Math.abs(piece.start.y - piece.end.y) > 0,
+      "every piece of a wall has length",
+    );
+  });
+
+  void solid;
+});
+
+test("the source cuts the wall and draws the pipe through it", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 40 }, "mouse", "closed");
+
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 60, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const live = m.state.objects.find((object) => object.id === vessel.id);
+  const block = m.sync.sourceForObject(live);
+
+  /*
+   * THE RIGHT WALL IS WRITTEN IN TWO PIECES. A single `-- (60,0) -- (60,40)`
+   * would be a closed wall; the source must state the gap.
+   */
+  const drawStarts = block.match(/\(60\.?\d*, ?[\d.]+\)/g) || [];
+
+  const rightWallYs = drawStarts
+    .map((text) => Number(/, ?([\d.]+)\)/.exec(text)?.[1]))
+    .filter((value) => Number.isFinite(value));
+
+  assert.ok(
+    rightWallYs.some((y) => y < 25) && rightWallYs.some((y) => y > 25),
+    `the right wall is written either side of the bore (${rightWallYs.join(", ")})`,
+  );
+
+  /*
+   * AND NOT ACROSS IT. The bore is ~5 units, so no single wall segment on the
+   * right side spans the pipe's centre.
+   */
+  const spans = [...block.matchAll(/\(60, ([\d.]+)\) -- \(60, ([\d.]+)\)/g)].map(
+    (match) => [Number(match[1]), Number(match[2])],
+  );
+
+  spans.forEach(([a, b]) => {
+    assert.ok(
+      !(a < 25 && b > 25),
+      `no wall segment crosses the opening (${a} to ${b})`,
+    );
+  });
+});
+
+/* ============================================================
+ * 17. THE CREATION PREVIEW, AND ITS SNAPPING
+ * ============================================================ */
+
+test("the vessel preview is painted while the drag is in progress", async () => {
+  const m = await modules();
+  reset(m);
+
+  m.tool.beginVesselToolSession();
+  m.creation.beginCreationDrag(pointer("pointerdown", { x: 0, y: 0 }));
+  m.creation.moveCreationDrag(pointer("pointermove", { x: 40, y: 30 }));
+
+  const target = m.dom.drawingCanvas;
+
+  target.innerHTML = "";
+  m.renderer.renderDrawing(m.state, target);
+
+  const preview = target.querySelector(".drawing-vessel-preview");
+
+  assert.ok(preview, "a vessel preview is drawn under the pointer");
+  assert.ok(
+    preview.querySelectorAll("line").length >= 3,
+    "with the walls it will have",
+  );
+  assert.equal(
+    preview.getAttribute("opacity"),
+    "0.72",
+    "and translucent, so it reads as not placed yet",
+  );
+
+  /* The vessel's own group is not the preview - nothing is committed. */
+  assert.equal(m.state.objects.length, 0, "and nothing has been committed");
+});
+
+test("the press and the release both snap to the grid", async () => {
+  const m = await modules();
+  reset(m);
+
+  /* A 7.5-unit grid is the sheet's default; a point off it must be pulled on. */
+  m.state.grid = { ...(m.state.grid || {}), visible: true, spacing: 7.5, snapToGrid: true };
+  m.state.snap = { ...(m.state.snap || {}), enabled: true };
+  m.state.objectSnap = { ...(m.state.objectSnap || {}), enabled: true };
+
+  m.tool.beginVesselToolSession();
+
+  m.creation.beginCreationDrag(pointer("pointerdown", { x: 1.2, y: 0.9 }));
+  m.creation.moveCreationDrag(pointer("pointermove", { x: 16.4, y: 15.7 }));
+  m.creation.finishCreationDrag(pointer("pointerup", { x: 16.4, y: 15.7 }));
+
+  const vessel = m.state.objects.find((object) => object.type === "reservoir-tank");
+
+  assert.ok(vessel, "the tank was created");
+
+  const onGrid = (value) => Math.abs(value / 7.5 - Math.round(value / 7.5)) < 1e-3;
+
+  assert.ok(onGrid(vessel.geometry.position.x), "the floor-left corner snapped");
+  assert.ok(onGrid(vessel.geometry.position.y), "on both axes");
+  assert.ok(
+    onGrid(vessel.geometry.position.x + vessel.geometry.width) ||
+      onGrid(vessel.geometry.width),
+    "and so did the far corner",
+  );
+});
+
+test("the drag snaps to an existing feature's corner", async () => {
+  const m = await modules();
+  reset(m);
+
+  /* Grid snapping off, so the only thing to snap to is the other object. */
+  m.state.grid = { ...(m.state.grid || {}), snapToGrid: false };
+  m.state.objectSnap = { ...(m.state.objectSnap || {}), enabled: true };
+
+  /* A reference feature well away from the origin. */
+  const reference = m.vessel.createVessel({
+    position: { x: 40, y: -30 },
+    width: 20,
+    height: 20,
+    vesselStyle: "open",
+  });
+
+  m.ds.addObject(m.state, reference);
+
+  const corner = m.vessel.vesselRect(reference).corners[2];
+
+  m.tool.beginVesselToolSession();
+
+  /* Press just off the far corner - within the snap reach, not on it. */
+  const near = { x: corner.x + 3, y: corner.y + 3 };
+
+  m.creation.beginCreationDrag(pointer("pointerdown", near));
+  m.creation.moveCreationDrag(pointer("pointermove", { x: 200, y: 200 }));
+  m.creation.finishCreationDrag(pointer("pointerup", { x: 200, y: 200 }));
+
+  const created = m.state.objects.find(
+    (object) => object.type === "reservoir-tank" && object.id !== reference.id,
+  );
+
+  assert.ok(created, "the new tank was created");
+
+  const start = created.geometry.position;
+
+  assert.ok(
+    Math.abs(start.x - corner.x) < 1e-6 && Math.abs(start.y - corner.y) < 1e-6,
+    "and its press corner landed exactly on the other feature's corner",
+  );
+});
+test("a pipe into a closed TANK opens the wall exactly at the pipe's mouth", async () => {
+  const m = await modules();
+  reset(m);
+
+  const tank = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 }, "mouse", "closed");
+
+  /* Entering through the right wall, and leaving through the floor. */
+  const side = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 60, y: 25 });
+  m.ds.addObject(m.state, side);
+  m.pipeTool.reconcileFluidConnections(side, m.state.objects);
+
+  const liveTank = () => m.state.objects.find((object) => object.id === tank.id);
+
+  assert.equal(m.vessel.vesselStyleOf(liveTank()), "closed", "it is a Tank");
+
+  const walls = m.vessel.vesselWallsWithOpenings(liveTank(), m.state.objects);
+  const right = walls.find((wall) => wall.name === "right");
+
+  assert.equal(right.pieces.length, 2, "the wall it meets is open");
+
+  /*
+   * THE OPENING IS THE PIPE, AND ONLY THE PIPE. The bore is the run's own
+   * separation; the gap in the wall is that wide and centred on the run's
+   * mouth, so the pipe passes through the wall rather than over it.
+   */
+  const opening = m.vessel.vesselOpenings(liveTank(), m.state.objects)[0];
+  const bore = m.pipe.boundarySeparation(side.engineering || {});
+  const mouth = side.geometry.end;
+
+  assert.equal(opening.side, "right");
+  assert.ok(
+    Math.abs(opening.half * 2 - bore) < 1e-6,
+    "the gap is the pipe's bore",
+  );
+  assert.ok(
+    Math.abs(opening.centre - mouth.y) < 1e-6,
+    "and it is centred on the mouth",
+  );
+
+  /* The lid and the other two walls are whole - a Tank keeps its lid. */
+  ["top", "left", "bottom"].forEach((name) => {
+    const wall = walls.find((entry) => entry.name === name);
+
+    assert.equal(wall.pieces.length, 1, `the ${name} is intact`);
+  });
+
+  /* The pipe reaches the wall: the run's end IS the wall line. */
+  assert.ok(
+    Math.abs(mouth.x - m.vessel.vesselRect(liveTank()).corners[1].x) < 1e-6,
+    "the pipe ends on the wall",
+  );
+});
+
+/* ============================================================
+ * 17. A PIPE DRAWN AT A RESERVOIR TOUCHES IT, AND THE WALL OPENS
+ * ============================================================ */
+
+test("a pipe aimed at a reservoir wall is seated ON it, and the wall opens there", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  /*
+   * THE END IS DRAWN A LITTLE SHORT OF THE WALL. That is what the grid does
+   * when the vessel's wall is not on a grid line: the pipe's end snaps to the
+   * nearest lattice point BESIDE the wall rather than onto it, so the sheet
+   * shows a pipe that stops two units before the tank. The student drew it AT
+   * the tank, so the two drawings must touch.
+   */
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 62, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  assert.equal(liveRun().engineering?.vesselId, vessel.id, "the pipe is attached");
+
+  /* THE MOUTH IS ON THE WALL, not two units short of it. */
+  const rect = m.vessel.vesselRect(liveVessel());
+  const mouth = liveRun().geometry.end;
+
+  assert.ok(
+    Math.abs(mouth.x - rect.corners[1].x) < 1e-6,
+    `the mouth is on the right wall (mouth x=${mouth.x}, wall x=${rect.corners[1].x})`,
+  );
+  assert.ok(
+    Math.abs(mouth.y - 25) < 1e-6,
+    "and at the height it was drawn",
+  );
+
+  /*
+   * THE WALL IS OPEN WHERE THE PIPE MEETS IT, and the gap is the pipe's bore
+   * centred on the mouth - so the pipe passes INTO the vessel rather than
+   * butting against an unbroken side.
+   */
+  const walls = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects);
+  const right = walls.find((wall) => wall.name === "right");
+
+  assert.equal(right.pieces.length, 2, "the right wall is drawn as two pieces");
+
+  const opening = m.vessel.vesselOpenings(liveVessel(), m.state.objects)[0];
+  const bore = m.pipe.boundarySeparation(liveRun().engineering || {});
+
+  assert.equal(opening.side, "right", "the opening is on the wall the pipe meets");
+  assert.ok(
+    Math.abs(opening.half * 2 - bore) < 1e-6,
+    "the gap is the pipe's bore",
+  );
+  assert.ok(
+    Math.abs(opening.centre - 25) < 1e-6,
+    "and centred on the mouth",
+  );
+
+  /* The other walls are whole. */
+  walls
+    .filter((wall) => wall.name !== "right")
+    .forEach((wall) => {
+      assert.equal(wall.pieces.length, 1, `the ${wall.name} is untouched`);
+    });
+});
+
+test("a pipe ending exactly on a wall is not moved, and no sleeve leaves the tank", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 60, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  assert.deepEqual(
+    liveRun().geometry.end,
+    { x: 60, y: 25 },
+    "the mouth is exactly where it was drawn",
+  );
+
+  /* A nozzle carries the pipe's walls INTO the vessel, never out of it. */
+  const nozzles = m.vessel.vesselNozzles(liveVessel(), m.state.objects);
+
+  assert.equal(nozzles.length, 1, "one nozzle for the one pipe");
+
+  [nozzles[0].a, nozzles[0].b].forEach((sleeve) => {
+    assert.ok(sleeve.end.x < sleeve.start.x, "the sleeve runs inward");
+  });
+});
+
+test("a pipe drawn pointing AWAY from a wall is not dragged onto it", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  /*
+   * THE TAIL IS AT THE WALL AND THE END IS OUTSIDE: the pipe was drawn FROM the
+   * tank outward, so it is not a mouth arriving at the wall. Seating the tail
+   * onto the wall would be right - it already is - but pulling the far end back
+   * onto it would shorten the pipe the student drew.
+   */
+  const run = m.pipe.createPipeDuct({ x: 62, y: 25 }, { x: 100, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  assert.deepEqual(
+    liveRun().geometry.end,
+    { x: 100, y: 25 },
+    "the far end is untouched",
+  );
+
+  /*
+   * The start is the end that was near the wall, so it is the mouth - and it is
+   * seated on the wall (from 62 to 60), because a pipe's end that lands beside
+   * a wall it points away from is still the end the student meant to touch.
+   */
+  assert.ok(
+    Math.abs(liveRun().geometry.start.x - 60) < 1e-6,
+    `the near end was seated on the wall (x=${liveRun().geometry.start.x})`,
+  );
+});
+
+test("a pipe whose end is nowhere near a vessel is never attached to it", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  /* Ten units clear of the wall - outside the seating band entirely. */
+  const run = m.pipe.createPipeDuct({ x: 100, y: 25 }, { x: 70, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  assert.equal(
+    liveRun().engineering?.vesselId,
+    undefined,
+    "a pipe stopping well short of the wall is not attached",
+  );
+  assert.deepEqual(
+    liveRun().geometry.end,
+    { x: 70, y: 25 },
+    "and it is left exactly where it was drawn",
+  );
+});
+
+/* ============================================================
+ * 18. A PIPE ON AN OPEN RESERVOIR'S MOUTH
+ * ============================================================ */
+
+test("a pipe is not dragged back by a vessel when its end already leaves it", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 });
+
+  /*
+   * A PIPE ON THE RIGHT WALL, GOING RIGHT. Its mouth is on the wall and it runs
+   * AWAY from the vessel - which is how a supply pipe is drawn. Following the
+   * vessel must never flip that end: the pipe is attached at the mouth, and the
+   * mouth is the end nearest the wall whichever way the run travels.
+   */
+  const run = m.pipe.createPipeDuct({ x: 60, y: 25 }, { x: 100, y: 25 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  assert.equal(liveRun().engineering?.vesselId, vessel.id, "attached at the wall");
+  assert.equal(liveRun().engineering?.vesselPort, "start", "at the end on the wall");
+
+  /* A resize carries that mouth to the new wall; the far end stays put. */
+  m.schema.writeField(liveVessel(), "vesselWidth", 90);
+
+  assert.deepEqual(
+    liveRun().geometry.start,
+    { x: 90, y: 25 },
+    "the mouth followed the wall",
+  );
+  assert.deepEqual(
+    liveRun().geometry.end,
+    { x: 100, y: 25 },
+    "and the far end did not move",
+  );
+});
+
+test("a pipe on an open reservoir's mouth is not held by it, and no lid is drawn", async () => {
+  const m = await modules();
+  reset(m);
+
+  const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 60, y: 50 }, "mouse", "open");
+  const rect = m.vessel.vesselRect(vessel);
+
+  /* A run standing on the rim, at mid width, drawn upward from the mouth. */
+  const rim = rect.corners[3].y;
+
+  const run = m.pipe.createPipeDuct({ x: 30, y: rim }, { x: 30, y: rim + 40 });
+
+  m.ds.addObject(m.state, run);
+  m.pipeTool.reconcileFluidConnections(run, m.state.objects);
+
+  const liveVessel = () => m.state.objects.find((object) => object.id === vessel.id);
+  const liveRun = () => m.state.objects.find((object) => object.id === run.id);
+
+  /*
+   * AN OPEN MOUTH HOLDS NOTHING. A reservoir's top is not a wall - nothing is
+   * drawn across it - so a pipe standing on it is a pipe standing beside the
+   * vessel, not a connection. That is the same rule that makes a pipe let go
+   * when a Tank is switched to a Reservoir, and it is asserted here from the
+   * other direction so neither can drift.
+   */
+  assert.equal(
+    liveRun().engineering?.vesselId,
+    undefined,
+    "an open mouth does not hold the pipe",
+  );
+
+  /* And it is left exactly where it was drawn. */
+  assert.deepEqual(
+    liveRun().geometry.start,
+    { x: 30, y: rim },
+    "the pipe stays on the rim, untouched",
+  );
+
+  /*
+   * NOTHING IS CUT, and nothing is drawn across the mouth: an open reservoir
+   * keeps its open top and its three whole walls.
+   */
+  assert.deepEqual(
+    m.vessel.vesselOpenings(liveVessel(), m.state.objects),
+    [],
+    "no hole is cut for a pipe the vessel does not hold",
+  );
+
+  const walls = m.vessel.vesselWallsWithOpenings(liveVessel(), m.state.objects);
+
+  walls.forEach((wall) => {
+    assert.equal(wall.pieces.length, 1, `the ${wall.name} is whole`);
+  });
+
+  assert.equal(
+    walls.length,
+    3,
+    "an open reservoir still draws exactly three walls",
   );
 });

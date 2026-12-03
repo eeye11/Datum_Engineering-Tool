@@ -137,6 +137,27 @@ function drawnArcRadius(value) {
 }
 
 /*
+ * WHICH WAY A MOMENT TURNS, AS THE ONE BOOLEAN THE GEOMETRY USES.
+ *
+ * A feature states its direction as the word "CCW" or "CW" - the value a
+ * student reads, a saved file keeps and the Features row writes - and the
+ * drawing works in a boolean. The conversion belongs HERE, beside the arc it
+ * drives, so the renderer, the hit test and the panel cannot each answer it
+ * differently.
+ *
+ * A file saved before directions were words stored a `clockwise` flag, and it
+ * is still read: without that, every moment in an older drawing would silently
+ * become anticlockwise the moment it was opened.
+ */
+function momentIsClockwise(geometry) {
+    if (geometry?.direction != null) {
+        return String(geometry.direction) === "CW";
+    }
+
+    return geometry?.clockwise === true;
+}
+
+/*
  * The arc for a rotational feature, in SCREEN space.
  *
  * Angles are measured the SVG way - 0 to the right of the centre,
@@ -464,6 +485,7 @@ const enggDrawingRotationalArrow = {
     SWEEP_RADIANS,
     clampArcRadius,
     drawnArcRadius,
+    momentIsClockwise,
     arcFor,
     arcPath,
     headPoints,

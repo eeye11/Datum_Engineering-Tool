@@ -313,11 +313,26 @@ import { reconcileSurfaceArrows } from "../../features/workspace/model/heat-tran
 
         state.interaction.preview = activePreview;
 
-        const activeKey = activePreview?.id || activePreview;
-
-        if (activePreview && !drawnPreviews.has(activeKey)) {
-            renderPreview(svg, state, bounds);
-        }
+        /*
+         * THE DIMENSION'S OWN PREVIEW IS NOT A `preview` OBJECT.
+         *
+         * A dimension being placed has no geometry of its own to build - it
+         * refers to geometry that already exists, and only its position is still
+         * undecided - so it is described on the interaction as
+         * `dimensionRefs`/`dimensionPlacement` rather than as `interaction.preview`.
+         *
+         * It therefore has to be asked for explicitly. This call used to be
+         * missing, so `renderPreview`'s dimension branch was unreachable: the
+         * Dimension tool measured correctly, held its first reference and
+         * reported every stage in the status line, but drew NOTHING until the
+         * click that committed it. Asking for the frame unconditionally is what
+         * puts the extension lines, the arrows and the label under the cursor
+         * while the student is still choosing where the dimension goes.
+         *
+         * The frame is cheap when there is nothing to preview: the function
+         * returns immediately for a tool that is not placing a dimension.
+         */
+        renderPreview(svg, state, bounds);
 
         renderInferenceLine(
             svg,

@@ -43,15 +43,15 @@ test('Leader is removed; a two-click Callout creates an editable numbered balloo
  /* The Callout tool stays armed after placing one; Escape or empty canvas ends it. */
  assert.equal(state.activeTool,'callout');
  /*
-  * THE BALLOON'S TEXT IS TYPED ON THE DRAWING, IN THE SHARED INLINE FIELD.
+  * THE BALLOON'S TEXT IS TYPED ON THE DRAWING, IN A TEXT BOX.
   *
-  * There is no popup and no second editor: the callout opens the same label
-  * field a note, a Heat notation and a block's name use, mounted INSIDE the
-  * canvas at the balloon's own point.
+  * There is no popup and no second editor: the callout opens the shared note
+  * field, mounted INSIDE the canvas at the balloon's own point - the same box a
+  * note is written in.
   */
- const field=()=>document.querySelector('.drawing-label-entry')||document.querySelector('.drawing-inline-entry');
+ const field=()=>document.querySelector('.drawing-note-entry')||document.querySelector('.drawing-label-entry');
  const input=field().querySelector('#noteText');assert.ok(input);assert.equal(document.activeElement,input);
- assert.equal(field().dataset.mountedOn,'canvas','the field is mounted on the drawing');
+ assert.equal(field().dataset.mountedOn,'body','the field is pinned to the window, over the sheet');
  input.value='A';input.dispatchEvent(new window.Event('input',{bubbles:true}));assert.equal(live().text,'A');
  input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
  assert.equal(field(),null);
@@ -60,7 +60,14 @@ test('the arrow follows a moved and resized reference, while the balloon stays p
  const previous=model.snapshotDrawing(state);
  body.geometry.position.x+=20;body.geometry.width=150;body.geometry.height=80;
  model.commitDrawingChange(state,previous);
- assert.deepEqual(live().geometry.start,{x:20,y:0});
+ /*
+  * THE BALLOON'S TIP STAYS ATTACHED TO THE BODY.
+  *
+  * The body moved 20 to the right and grew, so the attachment follows it - in
+  * both axes, because the attachment is a place ON the body rather than a
+  * fixed row. The balloon itself (the marker's own position) is unchanged.
+  */
+ assert.deepEqual(live().geometry.start,{x:20,y:5});
  assert.deepEqual(live().geometry.end,{x:-30,y:60});
 });
 test('dragging the balloon moves only the box; dragging the arrow tip reattaches it',()=>{
