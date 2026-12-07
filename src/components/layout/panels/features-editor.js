@@ -204,7 +204,18 @@ function fieldState(objects, key) {
     return {
         compatible,
         mixed,
-        value: mixed ? undefined : values[0]
+        value: mixed ? undefined : values[0],
+
+        /*
+         * WHETHER EVERY SELECTED OBJECT ROTATES RATHER THAN TRANSLATES.
+         *
+         * A moment's two senses have names - clockwise and anticlockwise - and
+         * its readout has always used them. Every other load only points, so
+         * the readout says "as drawn" / "reversed". Deciding it from the
+         * OBJECTS rather than from the field means the one shared button still
+         * speaks the right language in each case.
+         */
+        rotation: compatible.every((object) => object?.type === "moment")
     };
 }
 
@@ -345,6 +356,46 @@ function momentDirectionMarkup(key, label, state) {
         `aria-label="Reverse Direction" title="Reverse Direction"` +
         (state.mixed ? ' data-mixed="true"' : "") +
         `>Reverse Direction</button>` +
+        `<span class="dfp-direction-state" aria-live="polite">${escapeHtml(spoken)}</span>` +
+        `</span>`
+    );
+}
+
+/*
+ * ============================================================
+ * CHANGE DIRECTION - ONE BUTTON FOR EVERY LOAD
+ * ============================================================
+ *
+ * The same action the moment has always had, offered for every load. It is a
+ * BUTTON rather than a number because a load's sense is an engineering fact the
+ * drawing already states: pressing it reverses the load, and pressing it again
+ * puts it back. The schema's `loadDirection` writer owns what "reversed" means
+ * for each type, so this markup carries no direction logic of its own.
+ */
+function loadDirectionMarkup(key, label, state) {
+    /*
+     * A MOMENT SPEAKS IN ROTATIONS, EVERY OTHER LOAD IN SENSE.
+     *
+     * "Clockwise" is the word a moment is read in and the word its own readout
+     * has always used; "reversed" would be true and less useful. Every other
+     * load has no rotation to name, so it says which way the arrows point.
+     */
+    const spoken = state.mixed
+        ? "mixed"
+        : state.rotation
+            ? state.value === 1
+                ? "clockwise"
+                : "anticlockwise"
+            : state.value === 1
+                ? "reversed"
+                : "as drawn";
+
+    return (
+        `<span class="dfp-direction${state.mixed ? " is-mixed" : ""}">` +
+        `<button type="button" class="dfp-button dfp-direction-toggle" data-feature-toggle="${escapeHtml(key)}" ` +
+        `aria-label="Change Direction" title="Change Direction"` +
+        (state.mixed ? ' data-mixed="true"' : "") +
+        `>${escapeHtml(label)}</button>` +
         `<span class="dfp-direction-state" aria-live="polite">${escapeHtml(spoken)}</span>` +
         `</span>`
     );
@@ -524,6 +575,10 @@ function fieldMarkup(key, definition, objects) {
 
     if (definition.kind === "momentDirection") {
         return rowMarkup(label, momentDirectionMarkup(key, label, state), options);
+    }
+
+    if (definition.kind === "loadDirection") {
+        return rowMarkup(label, loadDirectionMarkup(key, label, state), options);
     }
 
     if (definition.kind === "choice") {
@@ -1639,6 +1694,20 @@ function applySegmentedChoice(button) {
  * sense rather than flipping each - pressing again then reverses them all
  * together.
  */
+/*
+ * REVERSE A LOAD - EVERY LOAD, NOT ONLY A MOMENT.
+ *
+ * The row carries the field key, and the SCHEMA owns what its two states mean,
+ * so this function does not know a moment from a force: it reads the current
+ * state (0 or 1) and writes the other. That is what makes the same button work
+ * for a Point Load, a Distributed Load, a Varying Load and a Moment without a
+ * second reversal implementation.
+ *
+ * A MIXED SELECTION IS REVERSED, NOT GUESSED. Loads currently in different
+ * states have no single current direction, so the first press brings them all
+ * to one state rather than flipping each; pressing again then reverses them all
+ * together.
+ */
 function reverseMomentDirection(key) {
     const objects = selectedObjects();
     const decisions = objects
@@ -1649,15 +1718,14 @@ function reverseMomentDirection(key) {
         return;
     }
 
+    /*
+     * ALL REVERSED becomes as-drawn; EVERYTHING ELSE (all as-drawn, or a
+     * selection that disagrees) becomes reversed. One rule, so the same press
+     * always produces the opposite of one stated state.
+     */
     const every = (value) => decisions.every((entry) => entry.current === value);
 
-    /*
-     * ALL CLOCKWISE becomes anticlockwise; EVERYTHING ELSE (all anticlockwise,
-     * or a selection that disagrees) becomes clockwise. That is a single
-     * consistent rule, so the same press always produces the opposite of one
-     * stated sense and a mixed selection is brought to one.
-     */
-    const next = decisions.length && every("CW") ? "CCW" : "CW";
+    const next = decisions.length && every(1) ? 0 : 1;
 
     if (commitField(key, next)) {
         refreshFeatures();

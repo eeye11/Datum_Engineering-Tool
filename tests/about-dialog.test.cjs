@@ -60,14 +60,17 @@ const STAFF = [
 
 /* The approved paragraphs, exactly as supplied. */
 const APPROVED = {
-  intro:
-    "DAETUM is an engineering drawing and documentation platform designed to help students develop, represent, and communicate their engineering understanding. By bringing together drawing tools, annotations, engineering analyses, and technical visualisation, DAETUM supports students in translating engineering concepts into clear, structured, and meaningful representations.",
-  version:
-    "This version of DAETUM builds on that purpose by providing an integrated drawing workspace, discipline-specific tools, and improved guidance to help students navigate the application and use its features effectively.",
+  about: [
+    "DAETUM is an engineering drawing and documentation platform designed to help students create, represent, and communicate engineering concepts through clear and structured technical drawings.",
+    "At its core, DAETUM bridges the gap between visual engineering drawings and accessible, text-based documentation by converting engineering drawings into LaTeX/TikZ source code. This allows engineering drawings to be represented in a widely accessible, portable, editable, and reproducible format, rather than being confined to a single proprietary application or file type.",
+    "By making the underlying source code available to users, DAETUM promotes transparency, adaptability, and accessibility in engineering documentation. Students can create drawings visually while retaining the ability to inspect, edit, reproduce, share, and incorporate their work into LaTeX documents and other compatible workflows.",
+    "DAETUM brings together drawing tools, annotations, and discipline-specific engineering functionality within an integrated workspace. Its purpose is to make the creation of engineering drawings more accessible while ensuring that the resulting technical work remains available in an open, text-based format.",
+    "This version builds on that purpose through an integrated drawing workspace, expanded engineering tools, and improved user guidance, helping students translate engineering concepts into meaningful visual representations and accessible source code.",
+  ],
   acknowledgement:
-    "This version of DAETUM was developed as part of an ongoing effort to improve the engineering learning experience through accessible, practical, and student-focused digital tools.",
+    "This version of DAETUM was developed as part of an ongoing effort to make engineering drawing and documentation more accessible, reproducible, and adaptable through the integration of visual engineering tools and LaTeX/TikZ source generation.",
   closing:
-    "We gratefully acknowledge the guidance and support of Dr. David Nobes, as well as the contributions of everyone involved in developing and refining this version of DAETUM. Their collective efforts support the continued development of practical, student-focused tools for engineering education.",
+    "We gratefully acknowledge the guidance and support of Dr. David Nobes, as well as the contributions of everyone involved in developing and refining this version of DAETUM. Their collective efforts support the continued development of accessible and practical tools for engineering education.",
 };
 
 /* Collapse the markup's line breaks so a paragraph compares as one string. */
@@ -219,15 +222,20 @@ const text = (element) =>
   );
 
   check(
-    "the introductory description",
-    paragraphs.includes(APPROVED.intro),
-    paragraphs[0],
+    "the description is the five approved paragraphs, word for word",
+    APPROVED.about.every((paragraph) => paragraphs.includes(paragraph)) &&
+      APPROVED.about.length === 5,
+    paragraphs.slice(0, 5).join("\n---\n"),
   );
+
   check(
-    "the current version description",
-    paragraphs.includes(APPROVED.version),
-    paragraphs[1],
+    "the LaTeX/TikZ sentence is emphasised, and nothing else is",
+    dialog.querySelectorAll("p.datum-about-prose strong").length === 1 &&
+      text(dialog.querySelector("p.datum-about-prose strong")) ===
+        "LaTeX/TikZ source code",
+    text(dialog.querySelector("p.datum-about-prose strong")),
   );
+
   check(
     "the acknowledgement opening",
     paragraphs.includes(APPROVED.acknowledgement),

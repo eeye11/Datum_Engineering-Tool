@@ -1124,8 +1124,23 @@ function supportFrame(geometry) {
     stated && Number.isFinite(stated.x) && Number.isFinite(stated.y)
       ? { x: stated.x, y: stated.y }
       : (() => {
+          /*
+           * FREE SUPPORTS HANG STRAIGHT DOWN, BY DEFAULT.
+           *
+           * The stored `orientation` is a SCREEN angle: down the screen is
+           * +90 degrees (screen y grows downward), so the outward direction
+           * away from the member is down the sheet. A support standing in
+           * free space is drawn upright - apex up, ground below - so its
+           * triangle is the same way up as every triangle in the drawing,
+           * rather than lying on its side.
+           *
+           * A stored angle of 0 is kept as "down" so a drawing from before
+           * this still shows its supports upright; any other angle is the
+           * student's own and is honoured exactly.
+           */
           const angle = finite(geometry.orientation);
-          return { x: Math.cos(angle), y: Math.sin(angle) };
+          const radians = angle === 0 ? Math.PI / 2 : angle;
+          return { x: Math.cos(radians), y: Math.sin(radians) };
         })();
 
   const across = { x: -out.y, y: out.x };
@@ -1225,43 +1240,34 @@ function serializeSupport(entity, object) {
     );
 
     if (placement) {
-      geometry.position = placement.render;
-
       /*
        * THE OUTWARD DIRECTION, IN WORLD TERMS.
        *
-       * A FIXED SUPPORT HANGS ALONG THE MEMBER, NOT ACROSS IT. Its wall stands
-       * at the member's END, so "outward" is the direction the member does not
-       * continue in - the member's TANGENT, pointed away from the body. Its
-       * hatching then falls on the far side of that wall, which is outside the
-       * structure. `placement.orientation` is exactly that direction, computed
-       * from the frame's tangent and the end the support is at, so it is used
-       * as the world angle it already is.
+       * Every support hangs ACROSS the member - its symbol is built about the
+       * member's outward normal on the side it is placed. That includes a FIXED
+       * support: its WALL runs along the normal, across the member at its end,
+       * with the hatching on the far side of that wall.
        *
-       * EVERY OTHER SUPPORT hangs ACROSS the member - under it - so its outward
-       * direction is the member's normal on the side it is placed.
+       * `orientation` holds a SCREEN angle, which is why the normal is used
+       * directly as a world vector here - feeding a screen angle to cos/sin was
+       * the quarter-turn that drew every triangle sideways.
        */
-      if (entity.type === "fixed-support" && Number.isFinite(placement.orientation)) {
-        geometry.supportOut = {
-          x: Math.cos(placement.orientation),
-          y: Math.sin(placement.orientation),
-        };
-      } else {
-        geometry.supportOut = {
-          x: placement.frame.normal.x * placement.side,
-          y: placement.frame.normal.y * placement.side,
-        };
-      }
+      geometry.supportOut = {
+        x: placement.frame.normal.x * placement.side,
+        y: placement.frame.normal.y * placement.side,
+      };
 
       /*
-       * THE APEX STEPS BACK ONTO THE FACE. `render` is the member's half depth
-       * plus a clearance out from the centreline, so the contact point is that
-       * clearance closer in - which is the member's own face, not its centre.
-       * A fixed support's wall already sits ON the face at the member's end, so
-       * it takes no step.
+       * THE SYMBOL'S ORIGIN IS THE MEMBER'S FACE, FOR EVERY SUPPORT.
+       *
+       * `render` is half the member's depth out from the centreline - which IS
+       * the face - and a fixed support's placement puts it on the face already.
+       * So the apex (a triangle's tip, or a fixed support's wall) sits ON the
+       * face and touches the body, rather than standing a gap below it.
        */
-      geometry.contactInset =
-        entity.type === "fixed-support" ? 0 : bodyFrames.SUPPORT_CLEARANCE;
+      geometry.position = placement.render;
+
+      geometry.contactInset = bodyFrames.SUPPORT_CLEARANCE;
     }
   }
 

@@ -76,6 +76,7 @@ const fluids = require(modulePath("fluids-tools.js"));
 const dynamics = require(modulePath("dynamics-tools.js"));
 const statics = require(modulePath("statics-tools.js"));
 const heat = require(modulePath("heat-tools.js"));
+const mathGroups = require(modulePath("math-tool-groups.js"));
 const menus = require(modulePath("menu-commands.js"));
 
 const entries = index.searchIndex();
@@ -164,11 +165,22 @@ Object.values(tools.disciplineToolGroups).forEach(addGroups);
 [
   tools.disciplineToolGroups.ANNOTATE,
   tools.disciplineToolGroups["SOLID MECHANICS"],
-  tools.disciplineToolGroups.CONTROLS,
-  tools.MATH_TOOL_GROUPS,
+  mathGroups.MATH_TOOL_GROUPS,
 ]
   .flatMap((groups) => groups.flatMap((group) => group.tools || []))
   .forEach((tool) => expectedTools.add(tool.id));
+
+/*
+ * CONTROLS IS A FLAT CATEGORY, NOT A GROUPED ONE.
+ *
+ * It used to be listed with the grouped disciplines above, reading
+ * `disciplineToolGroups.CONTROLS` - which does not exist: Controls is declared in
+ * `flatToolDefinitions` (`CONTROL_TOOL_DEFINITIONS`) and the toolbar renders it
+ * as a plain list. The lookup returned `undefined` and the whole suite threw at
+ * load, so NOTHING in this file was being checked. Read it from the table the
+ * toolbar actually uses.
+ */
+tools.CONTROL_TOOL_DEFINITIONS.forEach((tool) => expectedTools.add(tool.id));
 
 /* The flat disciplines: their labels, mapped to ids as the toolbar maps them. */
 const idByLabel = new Map(
@@ -223,7 +235,21 @@ check(
 
 console.log("\n  categories and sections are distinct from tools\n");
 
-const expectedSections = new Set(Object.keys(tools.engineeringTools));
+/*
+ * MECHANICAL DESIGN HAS NO CATEGORY BUTTON, so it is not indexed.
+ *
+ * `index.html` declares ten `.drawing-category` buttons and Mechanical Design is
+ * not one of them: its tool definitions exist in `tools.js` but there is no
+ * entry point to reach them from. The search only promises what the interface
+ * can open, so the expected set is the categories the toolbar actually shows.
+ * This is the same finding as the inventory's "implemented tool with no
+ * interface" - it is recorded here rather than quietly expected.
+ */
+const UNROUTED_CATEGORIES = new Set(["MECHANICAL DESIGN"]);
+
+const expectedSections = new Set(
+  Object.keys(tools.engineeringTools).filter((key) => !UNROUTED_CATEGORIES.has(key)),
+);
 
 Object.entries(tools.disciplineToolGroups).forEach(([key, groups]) => {
   (groups || []).forEach((group) => expectedSections.add(`${key}/${group.label}`));

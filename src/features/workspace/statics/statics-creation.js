@@ -237,16 +237,25 @@ export function createStaticsFeature(
      */
     if (type === "force") {
         /*
-         * The heavier default weight comes from
-         * staticsAttachedStyle, which is the one place that
-         * decides it, so the creation path does not have to
-         * repeat the choice and the two cannot disagree.
+         * THE FACTORY TAKES A TAIL AND A HEAD, NOT A LENGTH AND AN ANGLE.
+         *
+         * `geometryFactories.force(start, end, options)` - an object, an object,
+         * then options. This call used to pass `(position, 100, 0, style)`: a
+         * bare number where `end` belongs (so the stored force had `end: 100` and
+         * a `NaN` angle) and the STYLE in the options slot of the third argument,
+         * where it was discarded. That is why `staticsForceLineWidth` never
+         * reached a new Point Load - the width stayed at the sheet's `thin` and
+         * the arrow had no valid head direction.
+         *
+         * The default direction is straight up and the drawn length is the
+         * conventional 100 units; both are geometry, which the student then
+         * shapes by drawing the arrow.
          */
         object =
-            enggDrawingState.geometryFactories.force(
+            enggDrawingState.geometryFactories.forceFromMagnitude(
                 position,
                 100,
-                0,
+                90,
                 style
             );
     } else if (type === "rigid-body") {

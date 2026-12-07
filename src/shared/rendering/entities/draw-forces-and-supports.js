@@ -17,6 +17,31 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
 
 
         /*
+         * ============================================================
+         * WHERE A FREE SUPPORT'S SYMBOL POINTS
+         * ============================================================
+         *
+         * A support with no member is not placed by a frame, so its angle is
+         * all there is - and it is a SCREEN angle: down the sheet is +90
+         * degrees, because screen y grows downward. A support standing in free
+         * space is drawn UPRIGHT, apex up and ground below, exactly as it is
+         * drawn under a level member - so the angle handed to the painter is
+         * `supportAngle`'s own convention (the direction AWAY from the member,
+         * measured the SVG way) rather than the stored number read as if it were
+         * 0 degrees across.
+         *
+         * A stored angle of 0 is the factory's "not turned yet", and it means
+         * down; any other value is the student's own facing and is honoured.
+         */
+        function freeSupportAngle(geometry) {
+            const stored = Number(geometry?.orientation);
+
+            return Number.isFinite(stored) && stored !== 0
+                ? stored
+                : Math.PI / 2;
+        }
+
+        /*
          * STATICS SYMBOL FEATURES
          *
          * A point force and the support and connection symbols
@@ -407,7 +432,7 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
                             frame,
                             flipped
                         )
-                        : Number(geometry.orientation) || 0,
+                        : freeSupportAngle(geometry),
 
                     stroke,
 

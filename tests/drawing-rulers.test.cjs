@@ -49,8 +49,13 @@ const assert = (name, fn) => {
   ASSERTS.push({ name, fn });
 };
 
-/* The project's camera baseline: pixels for one drawing unit at 100% zoom. */
-const BASE_PIXELS_PER_UNIT = 3.6;
+/* The project's camera baseline: pixels for one drawing unit at 100% zoom.
+ * READ FROM THE MODEL, not copied: this ratio is the drawing's own constant and
+ * it changed from a flat 3.6 to the paper millimetre, so a literal here is a
+ * test that fails for a reason that has nothing to do with the ruler. */
+const BASE_PIXELS_PER_UNIT = require("./helpers/source-path.cjs")
+  .loadModule("drawing-state.js")
+  .default.BASE_PIXELS_PER_UNIT;
 
 const CANVAS = { width: 800, height: 600 };
 

@@ -19,10 +19,10 @@
  *   - a click on the start point creates nothing.
  */
 
-const { test, before } = require("node:test");
+const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { bootApp, whenReady } = require("./helpers/boot-app.cjs");
-const { locate } = require("./source-path.cjs");
+const { locate } = require("./helpers/source-path.cjs");
 
 const { window, document, error } = bootApp();
 
@@ -31,6 +31,13 @@ if (error) throw error;
 let state;
 let creation;
 let model;
+
+/*
+ * THE CANVAS HAS A SIZE, because a click is converted from window pixels to
+ * drawing units through the canvas rectangle. jsdom lays nothing out, so the
+ * rectangle is stated - the same setup `annotate-snapping.test.cjs` uses.
+ */
+const CANVAS = { width: 800, height: 600 };
 
 const lengthOf = (object) => {
   const start = object?.geometry?.start;
@@ -45,7 +52,44 @@ const openTextFields = () =>
     ".drawing-inline-entry textarea, .drawing-inline-entry input, .drawing-placement-value input",
   ).length;
 
-const at = (x, y) => ({ clientX: x, clientY: y, button: 0, buttons: 1 });
+/*
+ * A PRESS-DRAG-RELEASE AT TWO DRAWING POINTS.
+ *
+ * A Statics span tool - and a Point Load is one (`STATICS_SPAN_TOOLS["point-force"]`)
+ * - is not a click-chain: `beginCreationDrag` takes the press, a move develops
+ * the span, and `finishCreationDrag` completes it on the release. Driving it
+ * through `handleCanvasClick` (the old call shape) could never create anything,
+ * because that function does not handle span tools at all.
+ */
+function dragBetween(drag, from, to) {
+  const a = model.engineeringToScreen(from, CANVAS, state);
+  const mid = model.engineeringToScreen(
+    { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+    CANVAS,
+    state,
+  );
+  const b = model.engineeringToScreen(to, CANVAS, state);
+
+  const event = (screen) => ({
+    clientX: screen.x,
+    clientY: screen.y,
+    button: 0,
+    buttons: 1,
+    shiftKey: false,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+
+  drag.beginCreationDrag(event(a));
+  /*
+   * THE MOVE IS WHAT MAKES IT A DRAG. The press only ARMS a session; the
+   * construction starts once the pointer has travelled (see `beginCreationDrag`
+   * - "a press that never travels is left completely alone"). A press then
+   * release in the same place is a CLICK.
+   */
+  drag.moveCreationDrag(event(mid));
+  drag.finishCreationDrag(event(b));
+}
 
 before(async () => {
   await whenReady();
@@ -53,6 +97,27 @@ before(async () => {
   ({ drawingState: state } = require(locate("editor-state.js")));
   creation = require(locate("geometry-creation.js"));
   model = require(locate("drawing-state.js")).default;
+
+  state.objects = [];
+  state.selection.selectedObjectIds = [];
+  state.camera = { zoom: 1, panX: 0, panY: 0 };
+  state.grid = { ...(state.grid || {}), visible: true, spacing: 10 };
+
+  const canvas = document.querySelector(".drawing-canvas");
+
+  Object.defineProperties(canvas, {
+    clientWidth: { value: CANVAS.width, configurable: true },
+    clientHeight: { value: CANVAS.height, configurable: true },
+  });
+
+  canvas.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    right: CANVAS.width,
+    bottom: CANVAS.height,
+    width: CANVAS.width,
+    height: CANVAS.height,
+  });
 });
 
 /*
@@ -77,27 +142,24 @@ function drawPointForce(from, to) {
 }
 
 test("a Point Force is two clicks, and the drawn length is the load", async () => {
-  const clicks = require(locate("canvas-click.js"));
+  const drag = require(locate("creation-drag.js"));
 
   const draw = (from, to) => {
     model.setActiveTool(state, "point-force");
     state.interaction = { ...state.interaction, phase: "idle", points: [] };
 
-    const before = state.objects.filter((o) => o.type === "point-force").length;
+    /*
+     * The STORED TYPE of a Point Load is `force`; `point-force` is the TOOL id.
+     * `STATICS_CHILD_TOOLS["point-force"].type === "force"` - see
+     * `statics-tools.js`. Filtering on the tool id found nothing and reported
+     * "no force was created" for a force that had been.
+     */
+    const before = state.objects.filter((o) => o.type === "force").length;
 
-    /* Click 1: the point of application. */
-    clicks.handleCanvasClick(at(0, 0), {
-      rawPointerPoint: from,
-      effectiveConstructionPoint: from,
-    });
+    /* Press at the point of application, release at the tip. */
+    dragBetween(drag, from, to);
 
-    /* Click 2: the tip - which completes the arrow. */
-    clicks.handleCanvasClick(at(0, 0), {
-      rawPointerPoint: to,
-      effectiveConstructionPoint: to,
-    });
-
-    const made = state.objects.filter((o) => o.type === "point-force");
+    const made = state.objects.filter((o) => o.type === "force");
 
     assert.equal(
       made.length,
@@ -160,25 +222,16 @@ test("a Point Force is two clicks, and the drawn length is the load", async () =
   );
 
   /* A click on the start point creates nothing. */
-  const countBefore = state.objects.filter(
-    (o) => o.type === "point-force",
-  ).length;
+  const countBefore = state.objects.filter((o) => o.type === "force").length;
 
   model.setActiveTool(state, "point-force");
   state.interaction = { ...state.interaction, phase: "idle", points: [] };
 
-  clicks.handleCanvasClick(at(0, 0), {
-    rawPointerPoint: { x: 5, y: 5 },
-    effectiveConstructionPoint: { x: 5, y: 5 },
-  });
-
-  clicks.handleCanvasClick(at(0, 0), {
-    rawPointerPoint: { x: 5, y: 5 },
-    effectiveConstructionPoint: { x: 5, y: 5 },
-  });
+  /* A press and release at ONE point, with no travel, is a click. */
+  dragBetween(drag, { x: 5, y: 5 }, { x: 5, y: 5 });
 
   assert.equal(
-    state.objects.filter((o) => o.type === "point-force").length,
+    state.objects.filter((o) => o.type === "force").length,
     countBefore,
     "a zero-length click creates no force",
   );
@@ -210,4 +263,15 @@ test("no load tool opens a numerical prompt", async () => {
     !/openLoadMagnitudeField\(\{\s*direction: degrees/.test(loadTool),
     "the distributed load commits the vector the student drew",
   );
+});
+
+/*
+ * THE PAGE'S TIMERS ARE LEFT RUNNING, so the suite ends itself once its last
+ * test has settled - the same convention `guide-help-preview.test.cjs` uses.
+ * Without this the process waits on jsdom's clock and the debounce for ever and
+ * `node:test` reports the FILE as a failure ("Promise resolution is still
+ * pending") even though every assertion passed.
+ */
+after(() => {
+  setTimeout(() => process.exit(process.exitCode || 0), 50);
 });

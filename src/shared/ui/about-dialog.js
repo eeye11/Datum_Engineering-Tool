@@ -99,20 +99,44 @@ export const PRODUCT_EXPANDED_NAME =
   "Digitalised Assignment & Engineering Technical Understanding Model";
 
 /*
- * The three body paragraphs, kept together so the approved wording reads as one
- * block rather than being scattered through the markup.
+ * THE ABOUT PAGE'S OWN COPY.
+ *
+ * The description is a LIST of paragraphs rather than one string, because it is
+ * five separate statements and the page gives each its own paragraph. The
+ * LaTeX/TikZ sentence is the one that carries the product's central claim, so it
+ * is the one paragraph allowed emphasis - see `INTRODUCTION_HTML`.
+ *
+ * Every sentence here is the approved wording. It is not "polished": a product
+ * statement that drifts from what was approved is a different claim.
  */
-const INTRODUCTION =
-  "DAETUM is an engineering drawing and documentation platform designed to help students develop, represent, and communicate their engineering understanding. By bringing together drawing tools, annotations, engineering analyses, and technical visualisation, DAETUM supports students in translating engineering concepts into clear, structured, and meaningful representations.";
+const INTRODUCTION = [
+  "DAETUM is an engineering drawing and documentation platform designed to help students create, represent, and communicate engineering concepts through clear and structured technical drawings.",
 
-const THIS_VERSION =
-  "This version of DAETUM builds on that purpose by providing an integrated drawing workspace, discipline-specific tools, and improved guidance to help students navigate the application and use its features effectively.";
+  /*
+   * THE CENTRAL CLAIM, AND THE ONE PLACE EMPHASIS IS ALLOWED.
+   *
+   * The sentence is split around "LaTeX/TikZ source code" so that phrase can be
+   * emphasised without letting any other copy inject markup: the surrounding
+   * text is still escaped, and the emphasis is a literal element written here.
+   */
+  [
+    "At its core, DAETUM bridges the gap between visual engineering drawings and accessible, text-based documentation by converting engineering drawings into ",
+    "<strong>LaTeX/TikZ source code</strong>",
+    ". This allows engineering drawings to be represented in a widely accessible, portable, editable, and reproducible format, rather than being confined to a single proprietary application or file type.",
+  ],
+
+  "By making the underlying source code available to users, DAETUM promotes transparency, adaptability, and accessibility in engineering documentation. Students can create drawings visually while retaining the ability to inspect, edit, reproduce, share, and incorporate their work into LaTeX documents and other compatible workflows.",
+
+  "DAETUM brings together drawing tools, annotations, and discipline-specific engineering functionality within an integrated workspace. Its purpose is to make the creation of engineering drawings more accessible while ensuring that the resulting technical work remains available in an open, text-based format.",
+
+  "This version builds on that purpose through an integrated drawing workspace, expanded engineering tools, and improved user guidance, helping students translate engineering concepts into meaningful visual representations and accessible source code.",
+];
 
 const ACKNOWLEDGEMENT_OPENING =
-  "This version of DAETUM was developed as part of an ongoing effort to improve the engineering learning experience through accessible, practical, and student-focused digital tools.";
+  "This version of DAETUM was developed as part of an ongoing effort to make engineering drawing and documentation more accessible, reproducible, and adaptable through the integration of visual engineering tools and LaTeX/TikZ source generation.";
 
 const ACKNOWLEDGEMENT_CLOSING =
-  "We gratefully acknowledge the guidance and support of Dr. David Nobes, as well as the contributions of everyone involved in developing and refining this version of DAETUM. Their collective efforts support the continued development of practical, student-focused tools for engineering education.";
+  "We gratefully acknowledge the guidance and support of Dr. David Nobes, as well as the contributions of everyone involved in developing and refining this version of DAETUM. Their collective efforts support the continued development of accessible and practical tools for engineering education.";
 
 let openDialog = null;
 let previouslyFocused = null;
@@ -157,17 +181,41 @@ function confirmed(value, placeholder) {
 }
 
 /*
+ * ONE PARAGRAPH OF THE INTRODUCTION.
+ *
+ * A plain string is escaped whole. The emphasised paragraph is an ARRAY of
+ * parts, and only the parts marked "markup" are written as-is - every other part
+ * still goes through `escapeHtml`, so the emphasis cannot become an injection
+ * point.
+ */
+function introductionParagraph(paragraph) {
+  if (typeof paragraph === "string") {
+    return `<p class="datum-about-prose">${escapeHtml(paragraph)}</p>`;
+  }
+
+  const parts = paragraph
+    .map((part, index) =>
+      index % 2 === 1 ? part : escapeHtml(part),
+    )
+    .join("");
+
+  return `<p class="datum-about-prose">${parts}</p>`;
+}
+
+/*
  * THE PAGE.
  *
- * The order is the order the content was specified in: product, the current
- * version, acknowledgements (team, supervisor, institution, closing), then the
- * release record. Sections are separated by headings rather than cards, which is
- * what keeps the page one column of text with a clear hierarchy.
+ * The order is the order the content was specified in: product, the description,
+ * acknowledgements (team, supervisor, institution, closing), then the release
+ * record. Sections are separated by headings rather than cards, which is what
+ * keeps the page one column of text with a clear hierarchy.
  */
 function pageMarkup() {
   const team = DEVELOPMENT_TEAM.map(
     (name) => `<li>${escapeHtml(name)}</li>`,
-  ).join("\n                ");
+  ).join("\n                        ");
+
+  const introduction = INTRODUCTION.map(introductionParagraph).join("\n            ");
 
   return `
         <header class="datum-about-header">
@@ -176,8 +224,7 @@ function pageMarkup() {
                 <span class="datum-about-product-name">${APP_NAME}</span>
                 <span class="datum-about-expanded-name">&mdash; ${escapeHtml(PRODUCT_EXPANDED_NAME)}</span>
             </p>
-            <p class="datum-about-prose">${escapeHtml(INTRODUCTION)}</p>
-            <p class="datum-about-prose">${escapeHtml(THIS_VERSION)}</p>
+            ${introduction}
         </header>
 
         <section class="datum-about-section" aria-labelledby="datumAboutAcknowledgements">

@@ -4,33 +4,28 @@
  * ============================================================
  *
  * ============================================================
- * ONE NUMBER, IN ONE UNIT: A POINT OF PAPER
+ * ONE NUMBER, IN ONE UNIT: THE CANVAS PEN
  * ============================================================
  *
- * These two constants used to disagree with the drawing's own unit. The canvas
- * converted a line weight with a flat 2.4 PIXELS per unit, and the generator
- * wrote 2.4 POINTS per unit - two different lengths, chosen by eye - so a line
- * was one weight on the sheet and another in its own source. One unit of
- * `lineWidth` is now ONE TENTH OF A MILLIMETRE of ink, and both sides convert
- * it the same way:
+ * One unit of `lineWidth` is ONE DRAWING UNIT of pen - the width the overlay
+ * paints it and the width the source states. The canvas never converts a line
+ * weight through the paper's millimetre scale (it paints `lineWidth` units of
+ * ink directly), so there is no paper length to convert to here. Stating it as
+ * `0.1 x (72.27 / 25.4)` made the generated source ten times thinner than the
+ * pen on the sheet - the `line width=0.1423pt` against a stroke the canvas drew
+ * 1.9 units wide.
  *
- *     points = lineWidth x POINTS_PER_LINE_WIDTH        (the source)
- *     pixels = points x 96/72                           (one CSS pixel per 0.75 pt)
- *
- * `POINTS_PER_LINE_WIDTH` is therefore a LENGTH OF PAPER, not a screen figure -
- * which is what makes the sheet and the compiled picture the same drawing.
- *
- * `tikz-style.js` imports the same value, so there is one statement of it.
+ * `tikz-style.js` holds the same value, so there is one statement of it.
  */
-export const POINTS_PER_LINE_WIDTH = 0.1 * (72.27 / 25.4);
+export const POINTS_PER_LINE_WIDTH = 1;
 
 /*
  * THE CANVAS'S PIXEL WIDTH FOR ONE UNIT OF `lineWidth`.
  *
- * A CSS pixel is 1/96 inch and a point is 1/72, so there are 4/3 of them per
- * point. This is that conversion of the paper width above.
+ * One drawing unit of pen, and the overlay paints it directly - no further
+ * scale, because the canvas does not express a pen in paper points.
  */
-export const SCREEN_PIXELS_PER_LINE_WIDTH = POINTS_PER_LINE_WIDTH * (96 / 72);
+export const SCREEN_PIXELS_PER_LINE_WIDTH = POINTS_PER_LINE_WIDTH;
 
 /* The smallest stroke the sheet paints, so a hairline is still visible. */
 export const MIN_SCREEN_STROKE_PX = 0.5;

@@ -22,6 +22,7 @@ import enggPipeDuct from "../model/fluids/pipe-duct.js";
 import enggFlowArrow from "../model/fluids/flow-arrow.js";
 import enggFluidLevel from "../model/fluids/fluid-level.js";
 import enggFlowArrows from "../model/fluids/flow-arrows.js";
+import { selectionBounds } from "../../../shared/selection/selection-transform.js";
 
 function pointInsideSelection(
     point,
@@ -1242,6 +1243,53 @@ export function objectIntersectsSelection(
      */
     export const coordinateSystemIntersectsSelection =
         objectIntersectsSelection;
+
+/*
+ * ========================================================
+ * WHICH FEATURES A SELECTION RECTANGLE TAKES
+ * ========================================================
+ *
+ * A feature is taken when its selection box - the rectangle drawn round it
+ * when it is selected - lies wholly inside the dragged rectangle. That is the
+ * direct reading of "select everything inside the box": dragging a rectangle
+ * round a beam takes the beam, its supports and its loads; dragging one that
+ * merely crosses the middle of a beam draws no selection around it at all,
+ * because part of the feature is left outside and the student cannot tell
+ * which of the two answers they meant.
+ *
+ * WHAT COUNTS IS THE BOX THE STUDENT SEES, measured by `selectionBounds` -
+ * the same rectangle the selection outline and the fit all use - not the
+ * weak "one defining point is inside" fallback the old test fell back on.
+ *
+ * A LOCKED feature still follows the box: locking stops a feature being moved
+ * by hand (see `drag.js`), and a rectangle is a sweep across the sheet rather
+ * than a press on the feature, so the student can still narrow a selection
+ * down to a locked part of the drawing.
+ *
+ * A feature with no measurable ink (a pipe assembly, which draws nothing) is
+ * never taken: there is no box round nothing.
+ */
+export function featuresInsideSelection(objects, selectionBox) {
+    if (!selectionBox) {
+        return [];
+    }
+
+    return (objects || []).filter((object) => {
+        if (!object || object.visible === false) {
+            return false;
+        }
+
+        const box = selectionBounds([object], [object.id], drawingState);
+
+        return Boolean(
+            box &&
+                box.minX >= selectionBox.minX &&
+                box.maxX <= selectionBox.maxX &&
+                box.minY >= selectionBox.minY &&
+                box.maxY <= selectionBox.maxY
+        );
+    });
+}
 
 /*
  * Whether any part of a distributed load's arrow field meets

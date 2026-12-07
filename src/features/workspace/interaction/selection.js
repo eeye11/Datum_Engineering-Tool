@@ -7,7 +7,7 @@ import enggAnnotationModel from "../model/annotations/annotation-model.js";
 import enggPlotEditor from "../../../shared/ui/editors/plot-editor.js";
 import { commitAnalysisAxis, commitAnalysisInput } from "../statics/analysis-tools.js";
 import { finishProcessPath, isProcessPlotTool } from "../thermodynamics/process-path.js";
-import { objectIntersectsSelection } from "./box-selection.js";
+import { objectIntersectsSelection, featuresInsideSelection } from "./box-selection.js";
 import { syncSelectionInteraction } from "./canvas-click.js";
 import { renderCurrentDrawing, requestRender } from "../../../components/layout/workspace/canvas-render.js";
 import { objectsByIds } from "../commands/clipboard-commands.js";
@@ -19,7 +19,9 @@ import { drawingCanvas } from "../dom.js";
 import { drawingState, editorState } from "../editor-state.js";
 import { renderProperties } from "../../../components/layout/panels/feature-panel.js";
 import { currentEngineeringMetadata, commitFreeformPolygon, freeformPolygonIsClosedShape } from "../geometry/geometry-creation.js";
-import { cancelManipulationDrag, isConstructionInProgress } from "./handles.js";
+import { cancelManipulationDrag, handleAtPoint, isConstructionInProgress } from "./handles.js";
+import { selectionBounds } from "../../../shared/selection/selection-transform.js";
+import { isSupportType } from "../../../shared/model/feature-types.js";
 import { objectAtPoint, pickDerivedMagnitude, pickStaticsLabel } from "./hit-testing.js";
 import enggStaticsLabel from "../../../shared/geometry/statics-label.js";
 import { finishDistributedLoadConstruction, isLoadBuildPhase } from "../statics/load-tool.js";
@@ -370,6 +372,79 @@ function startStaticsLabelDrag(event, picked, point) {
     return true;
 }
 
+/*
+ * START MOVING A SELECTED SUPPORT FROM ANYWHERE INSIDE ITS BOX.
+ *
+ * A support's ink is a small symbol hanging off its member, and its selection
+ * square is mostly empty space round it. The square is still the feature's, so
+ * a press inside it is a press on the support: it selects nothing new and
+ * begins a body move, which is what dragging the box means for every other
+ * feature.
+ *
+ * It is ARMED, not claimed - `pending` - so a press that never travels stays an
+ * ordinary click that leaves the support selected.
+ *
+ * Returns true only when a selected support's box holds the point AND the
+ * press was not aimed at that support's own grips; a grip keeps its press so a
+ * size drag is never turned into a move.
+ */
+function beginSupportBoxMove(event, point) {
+    const selectedIds = drawingState.selection.selectedObjectIds;
+
+    if (!selectedIds.length) {
+        return false;
+    }
+
+    const support = drawingState.objects.find(
+        (object) =>
+            selectedIds.includes(object.id) &&
+            isSupportType(object.type) &&
+            !object.locked
+    );
+
+    if (!support) {
+        return false;
+    }
+
+    const box = selectionBounds([support], [support.id], drawingState);
+
+    if (!box) {
+        return false;
+    }
+
+    const inside =
+        point.x >= box.minX &&
+        point.x <= box.maxX &&
+        point.y >= box.minY &&
+        point.y <= box.maxY;
+
+    if (!inside) {
+        return false;
+    }
+
+    /* A grip owns the press it was aimed at. */
+    const grip = handleAtPoint(point);
+
+    if (grip && grip.object.id === support.id) {
+        return false;
+    }
+
+    editorState.manipulationDrag = {
+        pointerId: event.pointerId,
+        object: support,
+        kind: "body",
+        pending: true,
+        moved: false,
+        start: { ...point },
+        anchor: { ...point },
+        originals: { [support.id]: structuredClone(support) }
+    };
+
+    drawingCanvas.setPointerCapture(event.pointerId);
+
+    return true;
+}
+
 export function beginSelectionDrag(
     event
 ) {
@@ -393,6 +468,29 @@ export function beginSelectionDrag(
         canvasPointFromEvent(
             event
         );
+
+    /*
+     * A PRESS INSIDE A SELECTED SUPPORT'S BOX MOVES THAT SUPPORT.
+     *
+     * The selection square is a place the feature can be grabbed from, so a
+     * press anywhere inside it - not only on a grip or on its ink - must move
+     * the object. Supports need this most: their symbol hangs clear of the
+     * member, so most of the box is empty space, and a press there used to fall
+     * through to the branch below - which saw an object under the pointer and
+     * did nothing at all.
+     *
+     * It is handled HERE rather than only in the manipulation path because the
+     * box check below would otherwise bail out on "something is under the
+     * pointer". Only SELECTED supports take it, so an unselected feature still
+     * selects on the click, exactly as before.
+     */
+    if (
+        point &&
+        !event.shiftKey &&
+        beginSupportBoxMove(event, point)
+    ) {
+        return;
+    }
 
     if (
         objectAtPoint(
@@ -699,18 +797,13 @@ export function updateSelectionDrag(
 
         drawingState.selection
             .boxSelectionIds =
-            drawingState.objects
-                .filter(
-                    object =>
-                        objectIntersectsSelection(
-                            object,
-                            editorState.selectionDrag.box
-                        )
-                )
-                .map(
-                    object =>
-                        object.id
-                );
+            featuresInsideSelection(
+                drawingState.objects,
+                editorState.selectionDrag.box
+            ).map(
+                object =>
+                    object.id
+            );
 
         renderProperties();
         requestRender();
@@ -895,18 +988,13 @@ export function finishSelectionDrag(
         currentSelection.moved
     ) {
         const ids =
-            drawingState.objects
-                .filter(
-                    object =>
-                        objectIntersectsSelection(
-                            object,
-                            currentSelection.box
-                        )
-                )
-                .map(
-                    object =>
-                        object.id
-                );
+            featuresInsideSelection(
+                drawingState.objects,
+                currentSelection.box
+            ).map(
+                object =>
+                    object.id
+            );
 
         enggDrawingState.selectObjects(
             drawingState,

@@ -42,9 +42,12 @@ const canvasRender = fs.readFileSync(modulePath("canvas-render.js"), "utf8");
 
 test("a stroke's PAINTED width is the stored weight at every zoom", () => {
   /*
-   * `scaledStrokeWidth` returns overlay PIXELS, and the caller has already
-   * projected the geometry through the camera - so the zoom has to be divided
-   * back out or the width is multiplied by the viewport a second time.
+   * `scaledStrokeWidth` returns the pen in DRAWING units; the camera applies
+   * the zoom once, when it projects the geometry. The zoom must therefore NOT
+   * be divided out here - dividing it inverted the pen (a line got thinner as
+   * the student zoomed in). The invariant is that the width is the stored
+   * weight times ONE scale, with no zoom term. See the comment above the
+   * function in `svg-primitives.js`.
    */
   const body =
     /function scaledStrokeWidth\(lineWidth\) \{([\s\S]*?)\n    \}/.exec(
@@ -53,10 +56,16 @@ test("a stroke's PAINTED width is the stored weight at every zoom", () => {
 
   assert.ok(body, "the shared stroke scale must exist");
 
-  assert.match(
+  assert.doesNotMatch(
     body,
     /\/\s*zoom/,
-    "the width is written in world pixels, so the camera's zoom must be divided out",
+    "the camera applies the zoom once; dividing it out here inverts the pen",
+  );
+
+  assert.match(
+    body,
+    /width \* STROKE_SCALE/,
+    "the width is the stored weight through the one stroke scale",
   );
 });
 
@@ -120,26 +129,48 @@ test("a support symbol is the drawing's size, not the window's", () => {
   assert.ok(body, "the support symbol must exist");
 
   /*
-   * A SUPPORT'S SIZES GO THROUGH THE ONE CONVERSION, `worldLength`, so they are
-   * the drawing's size rather than a fixed number of screen pixels.
-   *
-   * AND THE SIZE IS THE STUDENT'S. Every part of the symbol is a fraction of
-   * `size` - the body's `geometry.supportSize`, or the conventional default -
-   * read from `SUPPORT_PROPORTIONS`, so a support drawn twice as large is twice
-   * as large in every part. The SOURCE WRITER reads the same table, so the sheet
-   * and the generated code are one symbol; they were not, before: the writer drew
-   * a triangle 8 units tall where the canvas drew 18.
+   * ONE DEFINITION, TWO RENDERERS. The canvas no longer keeps its own
+   * proportions table: it asks `supportSymbol` - the shared module in
+   * `latex/support-symbol.js`, the same one the TikZ writer reads - for the
+   * symbol's shapes. Two tables were how the sheet and its generated code
+   * drifted apart: the writer drew a triangle 8 units tall where the canvas
+   * drew 18.
    */
   assert.match(
     body,
-    /const size = worldLength\([\s\S]{0,120}?SUPPORT_DEFAULT_SIZE/,
-    "a support's size is a world size, from the student's own value or the default",
+    /supportSymbol\(type, size\)/,
+    "the canvas draws the shared symbol, not its own geometry",
+  );
+
+  const symbolModule = fs.readFileSync(
+    modulePath("../latex/support-symbol.js"),
+    "utf8",
   );
 
   assert.match(
-    body,
-    /SUPPORT_PROPORTIONS\.halfWidth/,
-    "the triangle's spread is a proportion of the size, as the source writer's is",
+    symbolModule,
+    /ONE LOCAL FRAME/,
+    "the support symbol is defined once, in its own local frame",
+  );
+
+  /*
+   * THE MODEL UNITS GO THROUGH THE CAMERA, NOT THE WORLD HELPER.
+   *
+   * The shared symbol is written in its own local frame; `drawSharedSupportSymbol`
+   * scales every u and v (and every radius) by `cameraScale()` - the same
+   * pixels-per-unit the anchor was projected through. `worldLength(1)` is the
+   * WRONG conversion here (it added the millimetre ratio a second time), so the
+   * guard is that the symbol is drawn through the camera scale instead.
+   */
+  assert.match(
+    symbols,
+    /const scale = cameraScale\(\)/,
+    "the shared symbol's model units are scaled by the camera, once",
+  );
+  assert.match(
+    symbols,
+    /u \* scale/,
+    "each local-frame offset converts with that one scale",
   );
 
   /*

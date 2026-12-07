@@ -18,6 +18,32 @@ import enggPressureProfile from "../../features/workspace/model/fluids/pressure-
 import enggSectionPlane from "../../features/workspace/model/fluids/section-plane.js";
 import enggMathModel from "../../features/workspace/math/math-model.js";
 import enggDimensionModel from "../../features/workspace/model/dimensions/dimension-model.js";
+import { isSupportType } from "../model/feature-types.js";
+import enggBodyFrames from "../geometry/body-frames.js";
+import { POINT_MARKER_SIZES, BEAM_HALF_DEPTH } from "../rendering/latex/symbol-sizes.js";
+import enggDrawingRotationalArrow from "../../features/workspace/model/analysis/rotational-arrow.js";
+import enggFlowProfile from "../../features/workspace/model/fluids/flow-profile.js";
+import { heatObjectPoints } from "../../features/workspace/model/heat-transfer/heat-hit.js";
+import { tankPaths } from "../../features/workspace/model/thermodynamics/tank.js";
+import { turbineCompressorPoints } from "../../features/workspace/model/thermodynamics/turbine-compressor.js";
+import { nozzleDiffuserPaths } from "../../features/workspace/model/thermodynamics/nozzle-diffuser.js";
+import { rankineCycleDiagram } from "../../features/workspace/model/thermodynamics/rankine-cycle.js";
+import {
+    cylinderPoint,
+    isPistonCylinder,
+    pistonFraction,
+    stopperPaths
+} from "../../features/workspace/model/thermodynamics/piston-cylinder.js";
+import {
+    isProcessDiagram,
+    processDiagramPaths
+} from "../../features/workspace/model/thermodynamics/saturation-curve.js";
+import {
+    SUPPORT_PROPORTIONS,
+    supportReach,
+    supportSymbol,
+    drawnSupportSize
+} from "../rendering/latex/support-symbol.js";
 
 /*
  * ========================================================
@@ -184,6 +210,18 @@ function flowPathPoints(object, state = {}) {
             : [];
     }
 
+    /* A flow profile is the same frame model as the pressure profile. */
+    if (enggFlowProfile.isFlowProfileType(object.type)) {
+        const frame = enggFlowProfile.profileFrame(object);
+
+        return frame
+            ? [
+                  { x: frame.position.x, y: frame.position.y },
+                  { x: frame.position.x + frame.width, y: frame.position.y + frame.height }
+              ]
+            : [];
+    }
+
     if (enggSectionPlane.isSectionPlaneType(object.type)) {
         const span = enggSectionPlane.sectionSpan(object);
 
@@ -215,6 +253,41 @@ function flowPathPoints(object, state = {}) {
 
     if (object.type === "math-slope-triangle") {
         return [g.start, g.end, g.corner].filter(Boolean);
+    }
+
+    /*
+     * THE MATH POINTS AND EQUATIONS.
+     *
+     * A math point and an equation are drawn from an anchor and a size, and had
+     * no box of their own - the `point` / `math-point` pair above covers the
+     * first, but an EQUATION's ink is its text, several lines high. The box is
+     * sized from the same font estimate the hit test and the renderer use.
+     */
+    if (object.type === "math-equation") {
+        const anchor = g.position;
+
+        if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) {
+            return null;
+        }
+
+        const size = Number(object.engineering?.fontSize) || 16;
+        const lines = String(object.engineering?.content ?? "").split("\n");
+        const longest = lines.reduce((most, line) => Math.max(most, line.length), 0);
+        const width = Math.max(size, longest * size * 0.6);
+        const height = Math.max(size, lines.length * size * 1.25);
+        const align = object.engineering?.align || "center";
+
+        const left =
+            align === "left"
+                ? anchor.x
+                : align === "right"
+                  ? anchor.x - width
+                  : anchor.x - width / 2;
+
+        return [
+            { x: left, y: anchor.y - height / 2 },
+            { x: left + width, y: anchor.y + height / 2 }
+        ];
     }
 
     return null;
@@ -276,8 +349,65 @@ export function selectionBounds(objects, selectedIds, state = {}) {
     const points = objects.filter(object => ids.has(object.id)).flatMap(object => {
         const g = object.geometry || {};
         if (object.type === "annotate") return annotate.boundsOf(object, state);
+
+        /*
+         * THE BOX IS AROUND THE FEATURE'S INK, WHICH INCLUDES ITS DEPTH.
+         *
+         * A Beam, a Shaft and a Cable are drawn as bars either side of their
+         * centreline, and a Truss carries its chords likewise - so a box built
+         * from two endpoints is a FLAT rectangle that runs through the middle
+         * of the member rather than round it. A student dragging a rectangle
+         * round a beam to move it then finds the beam's own box edge lying on
+         * the centreline, and grabbing the visible member does nothing.
+         *
+         * The half-depths are the ones the renderer draws with (the Source
+         * writer states the same numbers), so the box encloses the ink.
+         */
+        const memberBox = memberInkBox(object, g);
+        if (memberBox) return [memberBox.min, memberBox.max];
+
+        /*
+         * A SUPPORT AND ITS SYMBOL ARE DRAWN IN THEIR OWN FRAME.
+         *
+         * A support's stored geometry is a POINT - where its apex touches the
+         * member - and its triangle, its rollers, its ground and their hatching
+         * all hang off that point, so measuring the stored point gave a box of
+         * no size that framed nothing. The symbol's own reach along `out` and
+         * `across` (the same numbers the renderer and the Source writer draw
+         * from) is what the box has to contain.
+         *
+         * A moment is the same shape of problem - an arc of its drawn radius
+         * about its application point - and so is a particle, whose marker is a
+         * world radius round its point.
+         */
+        const symbolBox = symbolInkBox(object, state);
+        if (symbolBox) return [symbolBox.min, symbolBox.max];
+
         const ink = flowPathPoints(object, state);
         if (ink) return ink;
+
+        /*
+         * A HEAT TRANSFER OBJECT'S INK, from its own model.
+         *
+         * The fifteen heat types have no entry here, so selecting one drew a box
+         * round its stored anchor - or nothing at all - while the object on the
+         * sheet was a wall, a fin or a region several times that size. The points
+         * come from the SAME module the hit test and the renderer use, so the box
+         * encloses exactly the ink that can be clicked.
+         */
+        const heat = heatObjectPoints(object);
+        if (heat && heat.length) return heat;
+
+        /*
+         * THE THERMODYNAMICS DIAGRAMS.
+         *
+         * A tank, a nozzle, a turbine casing, a cycle diagram and a process
+         * plot are each drawn from their own path model and store only a frame
+         * point, so they had no box at all. Each returns the corners of the ink
+         * its own painter draws.
+         */
+        const thermo = thermodynamicsInkPoints(object);
+        if (thermo && thermo.length) return thermo;
         if (object.type === "truss" && g.members?.length) {
             return g.members.flatMap(member => [member.start, member.end]).filter(Boolean);
         }
@@ -342,6 +472,314 @@ export function selectionBounds(objects, selectedIds, state = {}) {
     };
 }
 
+/*
+ * THE BOX A SYMBOL DRAWN FROM A POINT OCCUPIES.
+ *
+ * A support's ink hangs off the point its apex touches, a moment's is an arc
+ * about its application point, and a particle's is a marker round its centre -
+ * so the stored geometry alone measures none of them. Each returns the corners
+ * of a box just big enough to hold its ink, from the SAME numbers the renderer
+ * and the Source writer draw with. Null for anything else, so the caller falls
+ * through to its own measurement.
+ */
+/*
+ * THE BOX ROUND A MEMBER DRAWN AS A BAR: its two ends, widened by the depth it
+ * is drawn at either side of its centreline.
+ *
+ * The half-depth is the shared one the canvas and the Source writer both read
+ * (`BEAM_HALF_DEPTH` unless the member stores its own), so the box round a
+ * beam is the box round the bar a student can see - not a line through it.
+ * Nothing else is measured here; every other feature falls through to its own
+ * ink.
+ */
+function memberInkBox(object, g) {
+    if (!["beam", "shaft", "cable", "truss"].includes(object?.type)) {
+        return null;
+    }
+
+    const start = g?.start;
+    const end = g?.end;
+
+    if (
+        !start ||
+        !end ||
+        !Number.isFinite(start.x) ||
+        !Number.isFinite(start.y) ||
+        !Number.isFinite(end.x) ||
+        !Number.isFinite(end.y)
+    ) {
+        return null;
+    }
+
+    /* A TRUSS'S MEMBERS ARE ITS INK, AND THE SPAN IS ONLY THE FALLBACK. */
+    const segments =
+        object.type === "truss" && Array.isArray(g.members) && g.members.length
+            ? g.members.filter((member) => member?.start && member?.end)
+            : [{ start, end }];
+
+    if (!segments.length) {
+        return null;
+    }
+
+    const stored = Number(g.depth);
+    const half =
+        object.type === "beam"
+            ? Number.isFinite(stored) && stored > 0
+                ? stored / 2
+                : BEAM_HALF_DEPTH
+            : object.type === "shaft"
+              ? Number.isFinite(Number(g.diameter)) && Number(g.diameter) > 0
+                  ? Number(g.diameter) / 2
+                  : 4
+              : object.type === "cable"
+                ? 1.5
+                : 1;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    segments.forEach(({ start: from, end: to }) => {
+        [from, to].forEach((point) => {
+            minX = Math.min(minX, point.x - half);
+            minY = Math.min(minY, point.y - half);
+            maxX = Math.max(maxX, point.x + half);
+            maxY = Math.max(maxY, point.y + half);
+        });
+    });
+
+    return {
+        min: { x: minX, y: minY },
+        max: { x: maxX, y: maxY }
+    };
+}
+
+/*
+ * THE RADIUS A MOMENT'S ARC IS DRAWN AT, read through the arc's own model so
+ * the box round it is the box round the curve the canvas paints.
+ */
+function drawnArcRadiusFor(arcRadius) {
+    const model = enggDrawingRotationalArrow;
+
+    if (model && typeof model.drawnArcRadius === "function") {
+        return model.drawnArcRadius(arcRadius);
+    }
+
+    const stored = Number(arcRadius);
+
+    return Number.isFinite(stored) && stored > 0 ? stored : 16;
+}
+
+/*
+ * THE INK A THERMODYNAMICS DIAGRAM DRAWS.
+ *
+ * Each of these is drawn from its own path model - the tank's outline, a
+ * turbine casing, a nozzle, a cycle diagram, a piston and its stoppers, a
+ * process plot's frame and curves - and stores only a frame anchor. Measuring
+ * that anchor gave a box of no size, so selecting one of these objects drew no
+ * frame round it. The points below are the same ones the hit test uses, so the
+ * box encloses exactly what can be clicked.
+ */
+function thermodynamicsInkPoints(object) {
+    const geometry = object?.geometry || {};
+    const kind = object?.metadata?.thermodynamicsKind;
+
+    if (kind === "tank") {
+        return tankPaths(geometry).flat();
+    }
+
+    if (kind === "nozzle-diffuser") {
+        return nozzleDiffuserPaths(geometry).flat();
+    }
+
+    if (kind === "rankine-cycle") {
+        const diagram = rankineCycleDiagram(geometry, object.metadata?.problemData);
+
+        return [
+            ...diagram.paths.flatMap((path) => path.points),
+            ...diagram.labels.map((label) => label.point)
+        ];
+    }
+
+    if (kind === "turbine-compressor") {
+        return turbineCompressorPoints(geometry);
+    }
+
+    if (isPistonCylinder(object)) {
+        const level = pistonFraction(geometry);
+        const local = (x, y) => cylinderPoint(geometry, x, y);
+        const points = [
+            local(0, 0),
+            local(0, 1),
+            local(1, 0),
+            local(1, 1),
+            local(0, level),
+            local(1, level)
+        ];
+
+        stopperPaths(geometry).forEach((path) =>
+            path.forEach(([x, y]) => points.push(local(x, y)))
+        );
+
+        return points;
+    }
+
+    if (isProcessDiagram(object)) {
+        return processDiagramPaths(geometry, object).flat();
+    }
+
+    return null;
+}
+
+function symbolInkBox(object, state) {
+    const g = object?.geometry || {};
+
+    if (isSupportType(object.type)) {
+        const anchor = g.position;
+
+        if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) {
+            return null;
+        }
+
+        const size = drawnSupportSize(g.supportSize);
+
+        /*
+         * WHERE THE INK ACTUALLY HANGS, from the one frame the painter, the
+         * size grip and the hit test all read - so a free (unconnected)
+         * support is framed around the symbol that is drawn, and an attached
+         * one around the symbol on its member's face.
+         */
+        const supportFrame = enggBodyFrames.supportFrameFor(object, state?.objects);
+
+        const origin = supportFrame?.contact || anchor;
+
+        /*
+         * THE AXES OF THE SYMBOL. `out` is away from the member and `across`
+         * runs along the base; the base's own direction on paper is the same
+         * vector the painter uses (vertical component negated, because world y
+         * grows up and screen y down).
+         */
+        let out;
+        let across;
+
+        if (supportFrame) {
+            out = supportFrame.out;
+            across = { x: out.y, y: -out.x };
+        } else {
+            const radians = Number(g.orientation) === 0 || !Number.isFinite(Number(g.orientation))
+                ? Math.PI / 2
+                : (Number(g.orientation) * Math.PI) / 180;
+
+            out = { x: Math.cos(radians), y: Math.sin(radians) };
+            across = { x: out.y, y: -out.x };
+        }
+
+        /*
+         * THE BOX IS THE SYMBOL'S OWN INK, MEASURED FROM THE SHAPES.
+         *
+         * The triangle's base is only half the drawing: a roller's wheels, a
+         * pin's ground line and its hatching, a fixed support's wall and a
+         * smooth support's palm and wall all reach further, in both `u` and
+         * `v`. Measuring the box from the triangle's proportions alone left the
+         * ground and the hatching OUTSIDE the square - the box did not cover the
+         * object it framed. So every shape the painter draws is walked, and the
+         * box is drawn round all of it.
+         */
+        const symbol = supportSymbol(object.type, size);
+
+        const corners = [];
+
+        const push = (u, v) => {
+            corners.push({
+                x: origin.x + out.x * u + across.x * v,
+                y: origin.y + out.y * u + across.y * v
+            });
+        };
+
+        symbol.lines.forEach((line) => {
+            push(line.from.u, line.from.v);
+            push(line.to.u, line.to.v);
+        });
+
+        symbol.polygons.forEach((polygon) =>
+            polygon.points.forEach((corner) => push(corner.u, corner.v))
+        );
+
+        symbol.circles.forEach((circle) => {
+            const centre = { u: circle.centre.u, v: circle.centre.v };
+
+            push(centre.u - circle.radius, centre.v - circle.radius);
+            push(centre.u + circle.radius, centre.v + circle.radius);
+        });
+
+        if (!corners.length) {
+            return null;
+        }
+
+        return {
+            min: {
+                x: Math.min(...corners.map((point) => point.x)),
+                y: Math.min(...corners.map((point) => point.y))
+            },
+            max: {
+                x: Math.max(...corners.map((point) => point.x)),
+                y: Math.max(...corners.map((point) => point.y))
+            }
+        };
+    }
+
+    if (object?.type === "moment") {
+        const centre = g.position || g.start;
+
+        if (!centre || !Number.isFinite(centre.x) || !Number.isFinite(centre.y)) {
+            return null;
+        }
+
+        const radius = drawnArcRadiusFor(g.arcRadius);
+
+        return {
+            min: { x: centre.x - radius, y: centre.y - radius },
+            max: { x: centre.x + radius, y: centre.y + radius }
+        };
+    }
+
+    if (object?.type === "particle") {
+        const centre = g.position;
+
+        if (!centre || !Number.isFinite(centre.x) || !Number.isFinite(centre.y)) {
+            return null;
+        }
+
+        const radius =
+            Number.isFinite(Number(g.markerRadius)) && Number(g.markerRadius) > 0
+                ? Number(g.markerRadius)
+                : 5;
+
+        return {
+            min: { x: centre.x - radius, y: centre.y - radius },
+            max: { x: centre.x + radius, y: centre.y + radius }
+        };
+    }
+
+    if (object?.type === "point" || object?.type === "math-point") {
+        const centre = g.position || g.point || g;
+
+        if (!centre || !Number.isFinite(centre.x) || !Number.isFinite(centre.y)) {
+            return null;
+        }
+
+        const radius = POINT_MARKER_SIZES[object.style?.markerSize] || POINT_MARKER_SIZES.medium;
+
+        return {
+            min: { x: centre.x - radius, y: centre.y - radius },
+            max: { x: centre.x + radius, y: centre.y + radius }
+        };
+    }
+
+    return null;
+}
+
 export function selectionCorners(box) {
     return [{ x: box.minX, y: box.maxY }, { x: box.maxX, y: box.maxY },
         { x: box.maxX, y: box.minY }, { x: box.minX, y: box.minY }];
@@ -355,6 +793,148 @@ export function selectionMembers(objects, selectedIds) {
         for (const object of objects) if (ids.has(object.parentId)) ids.add(object.id);
     } while (ids.size !== count);
     return objects.filter(object => ids.has(object.id));
+}
+
+/*
+ * ========================================================
+ * HOW MUCH INK A FEATURE HAS - THE SMALLEST THING UNDER THE POINT
+ * ========================================================
+ *
+ * Several features can be under one press: a support hangs off a beam, a
+ * moment sits on a member, a label overlaps the arrow it names. Hit testing
+ * already decides WHICH ink a click landed on, but once something is
+ * SELECTED the move target is the whole selection box - so a press anywhere
+ * inside that box moves the selection, and the check below asks only "is some
+ * smaller feature under this point?" to prefer the precise pick.
+ *
+ * The measure is the feature's own drawn span, not a box: a beam is long, a
+ * support is a couple of units out from its face, a moment is an arc, a
+ * particle is a dot. Anything the table does not name is large, so an
+ * unfamiliar feature never steals a press from the one the student selected.
+ */
+export function inkExtentOf(object) {
+    const g = object?.geometry || {};
+    const span = (a, b) =>
+        a && b && Number.isFinite(a.x) && Number.isFinite(b.x)
+            ? Math.hypot(b.x - a.x, b.y - a.y)
+            : 0;
+
+    switch (object?.type) {
+        case "particle":
+        case "point":
+        case "math-point":
+        case "annotation":
+            return 0;
+
+        case "math-equation":
+        case "temperature-marker":
+        case "heat-source-sink":
+        case "thermal-circuit-node":
+        case "thermal-circuit-element":
+            return 1;
+
+        case "pin-support":
+        case "roller-support":
+        case "fixed-support":
+        case "smooth-support":
+        case "moment":
+        case "flow-arrow":
+            return 1;
+
+        case "circle":
+            return Math.abs(Number(g.radius) || 0) * 2;
+
+        case "math-vector":
+        case "math-tangent":
+        case "section-plane":
+        case "thermal-arrow":
+        case "thermal-boundary":
+        case "thermal-contact":
+        case "wall-slab":
+        case "isotherm":
+        case "load":
+        case "varying-load":
+        case "line":
+        case "force":
+        case "pin-connection":
+        case "fixed-connection":
+        case "slider-connection":
+        case "connection":
+        case "elbow":
+        case "pipe-duct":
+        case "cable":
+        case "shaft":
+        case "beam":
+            return span(g.start, g.end);
+
+        default:
+            return Infinity;
+    }
+}
+
+/*
+ * ========================================================
+ * WHICH FEATURE'S BOX OWNS A PRESS
+ * ========================================================
+ *
+ * Every feature carries a selection box, so the WHOLE box is a place the
+ * feature can be grabbed from — press anywhere on a selected beam and it
+ * moves, press inside a shared symbol's frame and it moves. The boxes of
+ * neighbouring features OVERLAP, though: a support's box stands off a beam's
+ * face and so does a moment's, a graph's frame runs across a run of pipe. A
+ * press in the overlap must belong to the SMALLEST feature whose box holds
+ * it, so a symbol in the middle of a member is movable without first
+ * selecting the member - and a press outside every box still starts the
+ * rectangle selection below it.
+ *
+ * Returns null when the press is outside every selected box.
+ *
+ * `state` IS PASSED THROUGH TO THE BOUNDS.
+ *
+ * It used to be omitted, so this measured each feature WITHOUT the drawing - and
+ * a support's ink is placed from its member, which only the state knows. The box
+ * tested here was therefore a DIFFERENT box from the one on screen (a free
+ * support's frame rather than the attached one), and a press plainly inside the
+ * drawn square found no owner at all. The state is what makes "the box" one
+ * answer for the renderer, the hit test and this.
+ */
+export function selectionBoxOwner(objects, selectedIds, point, state) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        return null;
+    }
+
+    const ids = new Set(selectedIds || []);
+    let best = null;
+
+    for (const object of objects || []) {
+        if (!ids.has(object?.id) || object.locked === true) {
+            continue;
+        }
+
+        const box = selectionBounds([object], [object.id], state);
+
+        if (!box) {
+            continue;
+        }
+
+        const inside =
+            point.x >= box.minX &&
+            point.x <= box.maxX &&
+            point.y >= box.minY &&
+            point.y <= box.maxY;
+
+        if (!inside) {
+            continue;
+        }
+
+        const area = Math.max(0, box.maxX - box.minX) * Math.max(0, box.maxY - box.minY);
+
+        if (!best || area < best.area) {
+            best = { object, box, area };
+        }
+    }
+
+    return best;
 }
 
 const lengthKeys = new Set(["width", "height", "radius", "length", "depth", "xPositiveLength", "xNegativeLength", "yPositiveLength", "yNegativeLength"]);

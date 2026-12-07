@@ -123,7 +123,11 @@ const editor = dom.window.enggNoteEditor;
 /* ---------------------------------------------------------------- helpers */
 
 /* The camera's pixels per drawing unit at 100%, as `drawing-state.js` owns it. */
-const BASE = 3.6;
+/* The camera baseline, from the MODEL rather than retyped: this ratio moved
+ * from a flat 3.6 to the paper millimetre, so a copied literal goes stale. */
+const BASE = require("./helpers/source-path.cjs")
+  .loadModule("drawing-state.js")
+  .default.BASE_PIXELS_PER_UNIT;
 
 const camera = (zoom = 1, panX = 0, panY = 0) => ({ zoom, panX, panY });
 

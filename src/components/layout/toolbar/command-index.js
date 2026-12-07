@@ -60,11 +60,13 @@
  */
 
 import {
+  CONTROL_TOOL_DEFINITIONS,
   disciplineToolGroups,
   drawingToolGroups,
   drawToolLabelById,
   engineeringTools,
 } from "./tools.js";
+import { MATH_TOOL_GROUPS } from "../../../features/workspace/math/math-tool-groups.js";
 import { DYNAMICS_TOOL_MENUS } from "../../../features/workspace/dynamics/dynamics-tools.js";
 import {
   FLUIDS_TOOL_MENUS,
@@ -295,7 +297,17 @@ const DISCIPLINES = [
   {
     key: "CONTROLS",
     title: "Controls",
-    groups: disciplineToolGroups.CONTROLS,
+    /*
+     * CONTROLS IS A FLAT CATEGORY. The toolbar branches on
+     * `disciplineToolGroups[category]`, which does NOT contain Controls, and then
+     * renders `engineeringTools.CONTROLS` as one plain list. Reading
+     * `disciplineToolGroups.CONTROLS` here returned `undefined`, so the index
+     * treated it as a section list and walked nothing - every Controls tool was
+     * missing from the command search. The flat list below is the same table the
+     * toolbar renders.
+     */
+    groups: null,
+    flatTools: CONTROL_TOOL_DEFINITIONS,
     terms: [
       "control systems",
       "block diagram",
@@ -309,7 +321,17 @@ const DISCIPLINES = [
   {
     key: "MATH / ANALYSIS",
     title: "Math / Analysis",
-    groups: null,
+    /*
+     * MATH / ANALYSIS IS A GROUPED CATEGORY.
+     *
+     * The toolbar renders it from `MATH_TOOL_GROUPS` (it is one of the two named
+     * groups in `renderEngineeringTools`), not as a flat list. It was declared
+     * here with `groups: null`, so the index walked its tools as flat labels and
+     * lost every entry whose label does not resolve to its id - Point, Vector,
+     * Graph, Equation / Expression, Tangent / Normal and Slope Triangle. Reading
+     * the SAME table the toolbar reads is what puts them back in the search.
+     */
+    groups: MATH_TOOL_GROUPS,
     terms: [
       "maths",
       "mathematics",
@@ -357,6 +379,15 @@ function toolbarChildrenOf(toolId) {
 function analysisModeChildren(toolId) {
   return ANALYSIS_DIAGRAM_MODES.map((mode) => ({
     id: `${toolId}:${mode}`,
+
+    /*
+     * THE TOOL IS THE DIAGRAM, NOT THE MODE - see `mathModeChildren`.
+     *
+     * `shear-force-diagram:sketch` is the ROW's identity; the tool it names is
+     * `shear-force-diagram`. Carrying the composite as `toolId` told every reader
+     * (the status check, the coverage test) about a tool that does not exist.
+     */
+    toolId,
     label: ANALYSIS_DIAGRAM_MODE_LABELS[mode] || mode,
     mode,
 
@@ -517,7 +548,14 @@ function makeToolEntry({
      * `toolId` is the tool itself, which is what activation arms.
      */
     id: `tool:${discipline.key}:${sectionId}${groupId ? `:${groupId}` : ""}:${tool.id}`,
-    toolId: tool.id,
+    /*
+     * A CHILD ROW MAY NAME ITS TOOL EXPLICITLY. A mode row's identity is
+     * `math-plot:sketch` but the TOOL is `math-plot` - see `mathModeChildren`.
+     * Naming the tool falls back to the child's own id, which is what every
+     * ordinary child is.
+     */
+    toolId: tool.toolId || tool.id,
+    mode: tool.mode || null,
     type: "tool",
     label: tool.label,
     location: `${discipline.title} > ${sectionLabel}${groupLabel && groupLabel !== sectionLabel ? ` > ${groupLabel}` : ""}`,
@@ -760,6 +798,18 @@ function armCreationMode(toolId, label) {
 function mathModeChildren(toolId) {
   return MATH_MODES.map((mode) => ({
     id: `${toolId}:${mode}`,
+
+    /*
+     * THE TOOL ID IS THE TOOL, NOT THE MODE.
+     *
+     * A row's identity is `math-plot:sketch` (tool + mode, unique), but the
+     * TOOL it names is `math-plot`. Emitting the composite as `toolId` made the
+     * index report a tool that does not exist - `isMathTool("math-plot:sketch")`
+     * is false - which is how the coverage check came to see an unsearchable
+     * Sketch/Plot. The real id travels as `toolId`, the mode as `mode`, exactly
+     * as the Statics diagram rows carry theirs.
+     */
+    toolId,
     label: `${MATH_MODE_LABELS[mode] || mode}`,
     mode,
     run: () => {
@@ -793,18 +843,36 @@ function groupEntries(discipline, sectionId, sectionLabel, tool) {
 }
 
 function flatToolEntries(discipline) {
+  /*
+   * A CATEGORY MAY NAME ITS FLAT TOOLS DIRECTLY.
+   *
+   * `engineeringTools` is a list of LABELS, which the index has to map back to
+   * ids through `drawToolLabelById`. That mapping is lossy for a label that is
+   * not a key there, and it cannot represent an id whose label differs. Where a
+   * discipline already has an id/label table - Controls has
+   * `CONTROL_TOOL_DEFINITIONS` - that table is used as-is, so the search names
+   * exactly the tool the toolbar draws.
+   */
+  const declared = discipline.flatTools;
   const labels = engineeringTools[discipline.key] || [];
   const byLabel = new Map(
     Object.entries(drawToolLabelById).map(([id, label]) => [label, id]),
   );
 
-  return labels.map((label) => {
-    const toolId =
-      byLabel.get(label) || label.toLowerCase().replace(/[^a-z]+/g, "-");
+  const tools = declared
+    ? declared.map((tool) => ({ id: tool.id, label: tool.label }))
+    : labels.map((label) => ({
+        id:
+          byLabel.get(label) ||
+          label.toLowerCase().replace(/[^a-z]+/g, "-"),
+        label,
+      }));
 
+  return tools.map(({ id: toolId, label, mode = null }) => {
     return {
       id: `tool:${discipline.key}:create:${toolId}`,
       toolId,
+      mode,
       type: "tool",
       label,
       location: `${discipline.title} > Create`,
@@ -814,7 +882,14 @@ function flatToolEntries(discipline) {
       terms: toolTerms(toolId, label, "Create", null, discipline),
       shortcut: null,
       ...toolStatus(toolId),
-      run: () => activateTool(toolId, discipline.key, null),
+      /*
+       * A TOOL THAT OPENS MODES IS ONE TOOL. Pointing its row at the mode is
+       * what the toolbar's own popup does; a plain tool arms itself.
+       */
+      run: () =>
+        mode
+          ? armMathTool(toolId, mode)
+          : activateTool(toolId, discipline.key, null),
     };
   });
 }

@@ -7,8 +7,35 @@
 import enggLoadProfile from "../../features/workspace/model/analysis/load-profile.js";
 import enggDrawingRotationalArrow from "../../features/workspace/model/analysis/rotational-arrow.js";
 import enggTheme from "../../components/layout/workspace/theme.js";
-import { activeZoom, createSvgElement, paintColour, scaledStrokeWidth, worldLength } from "./svg-primitives.js";
+import { createSvgElement, paintColour, scaledStrokeWidth, worldLength } from "./svg-primitives.js";
 import { arrowHeadSize } from "./dimension-render.js";
+import { FORCE_LINE_WIDTH } from "../../features/workspace/constants.js";
+
+/*
+ * HOW LONG A FORCE'S HEAD IS WHEN THE FORCE HAS NOT STATED ONE.
+ *
+ * THE SAME RULE A DISTRIBUTED LOAD'S HEAD USES. A load's head is
+ * `distributedLoadHeadSize` - five times its own shaft width, bounded by the
+ * arrow's length, with a floor - so a heavy line ends in a heavy head and weight
+ * reads all the way to the tip. A point load is drawn as separated lines rather
+ * than a sampled field, but it is the same symbol, so it takes the SAME head
+ * rule: the two kinds of arrow then finish in visibly matching heads.
+ *
+ * `worldLength` is the shaft's painted width, because a stroke's PAINTED width
+ * is the stored weight at every zoom (see `scaledStrokeWidth`) - so the head is
+ * a multiple of exactly the pen the shaft was drawn with.
+ */
+function forceHeadLength(style, length) {
+    const stated = Number(style?.arrowheadSize);
+
+    if (Number.isFinite(stated) && stated > 0) {
+        return worldLength(stated);
+    }
+
+    const width = worldLength(Number(style?.lineWidth) || FORCE_LINE_WIDTH);
+
+    return distributedLoadHeadSize(length, width);
+}
 
 
     /*
@@ -199,9 +226,19 @@ import { arrowHeadSize } from "./dimension-render.js";
          */
         const stated = Number(style?.arrowheadSize);
 
-        const headLength = Number.isFinite(stated) && stated > 0
-            ? worldLength(stated)
-            : arrowHeadSize(Number(style.lineWidth) || 0.5);
+        /*
+         * A FORCE GETS A FORCE-SIZED HEAD; EVERY OTHER VECTOR KEEPS THE
+         * DIMENSION-SIZED ONE. `kind` is the arrow's own kind - a force is
+         * drawn with `kind === "force"` by `appendForceArrow` - so the two
+         * symbols are told apart where they are drawn, not by guessing from the
+         * pen. A force that states its own `arrowheadSize` still wins.
+         */
+        const headLength =
+            Number.isFinite(stated) && stated > 0
+                ? worldLength(stated)
+                : kind === "force"
+                  ? forceHeadLength(style, length)
+                  : arrowHeadSize(Number(style.lineWidth) || 0.5);
 
         appendArrowHead(
             svg,
@@ -254,7 +291,13 @@ import { arrowHeadSize } from "./dimension-render.js";
                 y: anchor.y + direction.y * length
             },
             stroke,
-            style
+            style,
+
+            /*
+             * A FORCE IS ITS OWN KIND, so it is given the force-sized head
+             * rather than the dimension-sized one - see `forceHeadLength`.
+             */
+            "force"
         );
     }
 

@@ -84,13 +84,17 @@ check(
 
 check(
   "a screen span converts back to millimetres",
-  Math.abs(units.screenPixelsToMm(360, 1) - 100) < 1e-12,
-  String(units.screenPixelsToMm(360, 1)),
+  Math.abs(
+    units.screenPixelsToMm(100 * state.BASE_PIXELS_PER_UNIT, 1) - 100,
+  ) < 1e-9,
+  String(units.screenPixelsToMm(100 * state.BASE_PIXELS_PER_UNIT, 1)),
 );
 
 check(
   "and back again",
-  Math.abs(units.mmToScreenPixels(100, 1) - 360) < 1e-12,
+  Math.abs(
+    units.mmToScreenPixels(100, 1) - 100 * state.BASE_PIXELS_PER_UNIT,
+  ) < 1e-9,
   String(units.mmToScreenPixels(100, 1)),
 );
 

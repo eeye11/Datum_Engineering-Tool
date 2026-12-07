@@ -50,18 +50,35 @@
  */
 
 /*
+ * ============================================================
+ * ONE CALIBRATION: THE CANVAS PEN
+ * ============================================================
+ *
+ * `lineWidth` is a weight the CANVAS paints directly - one unit is one overlay
+ * pixel, and the camera then paints that many drawing units of ink. It is NOT
+ * millimetres of paper.
+ *
+ * This used to multiply by `0.1 * (72.27 / 25.4)` - the drawing's millimetre
+ * scale - which the canvas never applies. So a 0.5 beam was painted 1.9 units
+ * wide on the sheet while its own source stated `line width=0.1423pt`: exactly
+ * TEN TIMES thinner, because the factor carried a spurious tenth. The half-
+ * millimetre calibration above is that tenth, restored: `lineWidth` becomes the
+ * pen the canvas actually draws, and the source states it unchanged.
+ *
+ *     print pt = model lineWidth
+ *     screen   = that same number of drawing units
+ *
+ * The export factor is still applied on top, once, in `strokeWidthPt`.
+ */
+export const POINTS_PER_LINE_WIDTH = 1;
+
+/*
  * THE CANVAS'S SCREEN SCALE, in pixels per nominal point.
  *
- * The model paints a stroke at `nominalWidth x STROKE_SCALE` screen pixels, and
- * the compiled picture's stated width is shown at the same size - so the canvas
- * and the source agree at scale 1. It is NOT part of the export conversion: the
- * export factor is a physical reduction, and multiplying by this as well would
- * apply a second, unrelated scale to every pen.
- *
- * Kept for the CANVAS (and for tool templates that size a stroke on screen); the
- * writers do not use it.
+ * One unit of `lineWidth` IS the pen the canvas paints, so no further scale is
+ * needed. Kept as a named export because tool templates reference it.
  */
-export const STROKE_SCALE = 0.1 * (72.27 / 25.4);
+export const STROKE_SCALE = 1;
 
 /* The colour a drawing is made of when the student has not chosen one. */
 export const DEFAULT_STROKE = "#000000";
@@ -81,30 +98,13 @@ export const NOMINAL_ARROW_HEAD_PT = 7.2;
 export const DEFAULT_LINE_WIDTH = "thin";
 
 /*
- * WHAT ONE UNIT OF `lineWidth` IS IN POINTS.
+ * A DASH'S LENGTH IS A DRAWING LENGTH, NOT A UNIT OF `lineWidth`.
  *
- * ============================================================
- * ONE CALIBRATION, AND IT IS A LENGTH OF PAPER
- * ============================================================
- *
- * This used to be a separate `2.4` here and another `2.4` in
- * `canvas-stroke-constants.js` - two copies of one decision. The copies had
- * drifted from the drawing's own unit, so the sheet and its source disagreed.
- *
- * The canvas now takes the SAME number from that module, and both convert a
- * line weight through the drawing's unit - a tenth of a millimetre of ink:
- *
- *     print pt = model lineWidth x POINTS_PER_LINE_WIDTH
- *     screen px = that x 96/72
- *
- * So one `lineWidth` means one width of ink everywhere: on the sheet, in the
- * generated source, and in every external renderer.
- *
- * The number answers "how many points is one unit of the model's width?" - it is
- * not a preset multiplier and not a per-tool tweak. It is applied HERE, once, to
- * every object of every tool, and then multiplied by the export factor.
+ * `POINTS_PER_LINE_WIDTH` is 1 - one unit of `lineWidth` is one point of ink,
+ * which is the pen the canvas paints. It is NOT a factor for the dash patterns
+ * below, which are stated in points directly (a 3pt dash is three points long at
+ * any width). See `POINTS_PER_LINE_WIDTH` above.
  */
-export const POINTS_PER_LINE_WIDTH = 0.1 * (72.27 / 25.4);
 
 /*
  * ============================================================

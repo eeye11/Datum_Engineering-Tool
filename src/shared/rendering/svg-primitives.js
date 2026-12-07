@@ -556,7 +556,18 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
      * stroke round-trips: the writer emits `lineWidth x STROKE_SCALE` points and
      * this paints exactly that.
      */
-    const STROKE_SCALE = BASE_PIXELS_PER_UNIT;
+    /*
+     * A PEN'S WEIGHT IS THE CANVAS'S OWN.
+     *
+     * `lineWidth` is a length of ink the overlay paints directly - one unit is
+     * one drawing unit, which the camera then paints at the zoom, exactly as it
+     * paints the geometry around it. The value here must therefore be the same
+     * number the source writer states in `line width=`, so the sheet and its
+     * compiled picture cannot weigh differently. It used to multiply by
+     * `BASE_PIXELS_PER_UNIT` (2.4), which the source never applies - the source
+     * came out 2.4 times thinner than the sheet.
+     */
+    const STROKE_SCALE = 1;
     const STROKE_MIN = 0.5;
 
     /*

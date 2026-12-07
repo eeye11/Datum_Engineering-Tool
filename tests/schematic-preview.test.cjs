@@ -34,7 +34,11 @@ const CANVAS = {
   x: 0,
   y: 0,
 };
-const PIXELS_PER_UNIT = 3.6;
+/* The camera baseline, read from the drawing model rather than retyped: the
+ * pixels-per-unit ratio is a MODEL constant (it changed from 3.6 to the paper
+ * millimetre in points), so a test that copies it goes stale when it moves. */
+const PIXELS_PER_UNIT = require(locate("drawing-state.js"))
+  .default.BASE_PIXELS_PER_UNIT;
 
 let page = null;
 

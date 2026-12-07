@@ -225,21 +225,106 @@ export function applyStaticsManipulation(
      * and a value outside the drawable range is clamped rather than refused (a
      * drag is continuous; a refusal would feel like the handle had come off).
      */
+    /*
+     * DRAGGING A SUPPORT'S BOX MOVES IT ALONG ITS MEMBER.
+     *
+     * A support is not a free body: its place is a FRACTION along the member it
+     * props up, and the symbol's own position is derived from that and the
+     * member's face every frame. So a body drag is resolved the way a `position`
+     * drag is - the pointer projected onto the member's centreline - and writes
+     * only that fraction. An ATTACHED support therefore slides along its body
+     * and stays on it, however far the pointer travels, instead of being torn
+     * off the member it was placed to support.
+     *
+     * A support with no member is the one case where a free move is right: there
+     * is no centreline to be pinned to, so the pointer is the only answer.
+     */
+    if (kind === "body" && isSupportType(object.type)) {
+        const parent = object.parentId
+            ? drawingState.objects.find(
+                  (candidate) => candidate.id === object.parentId,
+              )
+            : null;
+
+        const memberFrame = parent
+            ? enggBodyFrames.frameOf(parent)
+            : null;
+
+        if (!memberFrame) {
+            const initial = drag.originals?.[object.id]?.geometry?.position;
+
+            if (initial && drag.start) {
+                g.position = {
+                    x: initial.x + point.x - drag.start.x,
+                    y: initial.y + point.y - drag.start.y
+                };
+            }
+
+            return;
+        }
+
+        const clamped = Math.min(
+            memberFrame.length,
+            Math.max(0, enggBodyFrames.positionOn(memberFrame, point)),
+        );
+
+        const moved = enggBodyFrames.pointAt(memberFrame, clamped);
+
+        g.attachment = enggBodyFrames.attachmentFor(memberFrame, moved);
+
+        const placement = enggBodyFrames.supportPlacement(
+            parent,
+            moved,
+            g.flipped === true,
+            { fixed: object.type === "fixed-support" },
+        );
+
+        if (placement) {
+            g.position = placement.render;
+
+            if (object.type === "fixed-support") {
+                g.orientation = placement.orientation;
+            }
+        }
+
+        return;
+    }
+
     if (kind === "support-size") {
         if (!g.position) {
             return;
         }
 
-        const radius = Math.hypot(
-            point.x - g.position.x,
-            point.y - g.position.y
-        );
+        /*
+         * THE SIZE IS THE DISTANCE ALONG THE SYMBOL'S OWN AXIS.
+         *
+         * The handle sits at the MIDPOINT OF THE TRIANGLE'S BASE, so the size
+         * is how far the pointer has travelled OUT from the contact point - not
+         * the straight-line distance to it. Measured as a length, grabbing the
+         * handle slightly off its centre (which is what a press within the pick
+         * tolerance does) instantly changed the size to that radius, and dragging
+         * across the handle changed it too. The PROJECTION onto `out` means only
+         * a genuine pull along the symbol resizes it, and the base follows the
+         * pointer's reach exactly.
+         *
+         * It is clamped to the drawable range rather than refused: a drag is
+         * continuous, and a refusal would feel like the handle had come off.
+         */
+        const frame = enggBodyFrames.supportFrameFor(object, drawingState.objects);
 
-        if (!(radius > 0)) {
+        if (!frame) {
             return;
         }
 
-        g.supportSize = clampSupportSize(radius);
+        const reach =
+            (point.x - frame.contact.x) * frame.out.x +
+            (point.y - frame.contact.y) * frame.out.y;
+
+        if (!Number.isFinite(reach)) {
+            return;
+        }
+
+        g.supportSize = clampSupportSize(reach);
 
         return;
     }
@@ -742,7 +827,32 @@ function commitStaticsAttachment(
 
     let object = null;
 
-    if (type === "load") {
+    if (type === "force") {
+        /*
+         * THE ATTACHED POINT LOAD.
+         *
+         * A Point Load is a BODY-ATTACHED tool (`isBodyAttachedTool`), so it is
+         * created here rather than by `createStaticsFeature`. This branch was
+         * MISSING: every other child type had one, and a Point Load fell through
+         * to "That tool could not be created" - so the tool armed, asked for a
+         * body, took the two clicks and then produced nothing at all.
+         *
+         * The arrow RUNS FROM ITS POINT OF APPLICATION, which is where the
+         * student pressed, and its head is where they released: that span IS
+         * the drawn length, and it is what the canvas and the writer both draw.
+         * The heavier default pen comes from `staticsAttachedStyle`, which reads
+         * `staticsForceLineWidth` - one place, so every load starts alike.
+         */
+        object =
+            enggDrawingState.geometryFactories.force(
+                start,
+                end,
+                staticsAttachedStyle(
+                    toolId,
+                    body
+                )
+            );
+    } else if (type === "load") {
         /*
          * A uniform load carries one intensity across the whole
          * region it acts on.

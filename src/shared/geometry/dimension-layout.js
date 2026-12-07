@@ -220,21 +220,26 @@ export function dimensionLabelSize(text, state = {}, style = {}) {
   /*
    * AND THE SAME BOX IN DRAWING UNITS - the ROOM IT RESERVES ON THE SHEET.
    *
-   * This is a PRINTED FIGURE, sized from the label's point size through the
-   * same one conversion the printed head and the printed pen use (`fontWorld`
-   * below). It is deliberately NOT the screen box divided by the camera: this
-   * extent joins the dimension's own construction - how far the number stands
-   * off its line, how much room a deliberate reposition may use - and a
-   * construction that changed with the viewport would mean the dimension's
-   * geometry moved when the student zoomed. A paper dimension reserves paper for
-   * its number, and the canvas paints that same number at its screen size.
+   * The canvas paints the number at `fontSize` screen pixels, so the space it
+   * really occupies on the sheet is that screen box converted through the
+   * camera (`screenPixelsToDrawing`). This extent joins the dimension's own
+   * construction - how far the number stands off its line, how much room a
+   * deliberate reposition may use - and sizing it from the glyphs the canvas
+   * actually paints is what makes the reserved clearance the space the
+   * glyphs use. The PRINTED figure (`fontPt`) is stated beside it for the
+   * source writer and the panel; the two describe the same number in the
+   * two units their consumers read.
    */
   /*
-   * THE CONSTRUCTION'S OWN TYPE HEIGHT - the printed figure in drawing units,
-   * independent of the viewport, because the dimension line's stand-off is part
-   * of the drawing, not of the screen.
+   * THE CONSTRUCTION'S OWN TYPE HEIGHT - the size the canvas actually paints
+   * at, converted once into drawing units through the camera, because the
+   * stand-off a dimension reserves for its number is the space THAT number
+   * occupies. Sizing it from the printed point figure instead made the canvas
+   * glyph and the reserved box two different heights, which is why a label
+   * came to sit ON its dimension line: the line stood off by a clearance the
+   * glyphs never used.
    */
-  const fontWorld = pointsToWorld(fontPt);
+  const fontWorld = screenPixelsToDrawing(fontSize, zoom);
 
   const width = noteTextWidth(text, typography, fontWorld);
   const height = lines.length * fontWorld * typography.lineSpacing;
@@ -262,7 +267,7 @@ export function dimensionLabelSize(text, state = {}, style = {}) {
     gap: 6 / 2.4,
 
     /** The type height in drawing units, so a caller can offset by one line. */
-    fontWorld: pointsToWorld(fontPt),
+    fontWorld,
     /** The screen size the canvas paints. */
     fontSize,
     lines: lines.length,

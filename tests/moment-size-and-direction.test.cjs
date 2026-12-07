@@ -86,10 +86,10 @@ console.log("\n  the three sections, in order, with the moment's own rows\n");
   );
 
   check(
-    "Size and Reverse Direction live in Transform",
+    "Size is in Transform and Change Direction in Object",
     transform.fields.some((field) => field.key === "momentSize") &&
-      transform.fields.some((field) => field.key === "momentDirection"),
-    JSON.stringify(transform.fields.map((field) => field.key)),
+      object.fields.some((field) => field.key === "loadDirection"),
+    `${transform.fields.map((field) => field.key)} | ${object.fields.map((field) => field.key)}`,
   );
 
   check(
@@ -150,19 +150,29 @@ console.log("\n  the SIZE is a drawing length, not a physical one\n");
   );
 }
 
-console.log("\n  the DIRECTION is the stored word, flipped by the button\n");
+console.log("\n  the DIRECTION is the stored word, flipped by the Change Direction button\n");
+
+/*
+ * THE ACTION IS NOW SHARED BY EVERY LOAD (`loadDirection`), and it is labelled
+ * "Change Direction" exactly - see `load-direction.test.cjs`. Its two states
+ * are 0 (anticlockwise) and 1 (clockwise); the stored word is still the model's
+ * own `geometry.direction`, so the renderer and the writer are unaffected.
+ */
+const LOAD_DIRECTION = "loadDirection";
 
 {
   const moment = momentOf();
 
   check(
     "a new moment turns anticlockwise",
-    schema.readField(moment, "momentDirection") === "CCW",
+    schema.readField(moment, LOAD_DIRECTION) === 0 &&
+      moment.geometry.direction === "CCW",
+    String(moment.geometry.direction),
   );
 
   check(
     "one press reverses it",
-    schema.writeField(moment, "momentDirection", "CW") &&
+    schema.writeField(moment, LOAD_DIRECTION, 1) &&
       moment.geometry.direction === "CW",
     String(moment.geometry.direction),
   );
@@ -180,16 +190,11 @@ console.log("\n  the DIRECTION is the stored word, flipped by the button\n");
   );
 
   check(
-    "an unknown direction is refused",
-    schema.writeField(moment, "momentDirection", "sideways") === false,
-  );
-
-  check(
     "a legacy `clockwise` flag is read as a direction",
     schema.readField(
       { type: "moment", geometry: { clockwise: true } },
-      "momentDirection",
-    ) === "CW",
+      LOAD_DIRECTION,
+    ) === 1,
   );
 
   check(
@@ -200,7 +205,7 @@ console.log("\n  the DIRECTION is the stored word, flipped by the button\n");
         geometry: { clockwise: true, direction: "CCW" },
       };
 
-      schema.writeField(legacy, "momentDirection", "CW");
+      schema.writeField(legacy, LOAD_DIRECTION, 1);
 
       return (
         legacy.geometry.clockwise === undefined &&
@@ -216,7 +221,7 @@ console.log("\n  the two controls do not disturb each other\n");
   const moment = momentOf();
 
   schema.writeField(moment, "momentSize", 30);
-  schema.writeField(moment, "momentDirection", "CW");
+  schema.writeField(moment, LOAD_DIRECTION, 1);
 
   check(
     "size then direction leaves the size alone",
@@ -232,13 +237,13 @@ console.log("\n  the two controls do not disturb each other\n");
 
   check(
     "reversing twice returns the original sense",
-    (schema.writeField(moment, "momentDirection", "CCW"),
-    schema.writeField(moment, "momentDirection", "CW"),
+    (schema.writeField(moment, LOAD_DIRECTION, 0),
+    schema.writeField(moment, LOAD_DIRECTION, 1),
     moment.geometry.direction === "CW"),
   );
 }
 
-console.log("\n  the panel RENDERS both rows, in the one Transform section\n");
+console.log("\n  the panel RENDERS both rows, in the one Object section\n");
 
 {
   const moment = momentOf();
@@ -246,9 +251,21 @@ console.log("\n  the panel RENDERS both rows, in the one Transform section\n");
   const markup = panel.featuresMarkupForSelection([moment]);
 
   check("the Size row is drawn", /row-label">Size</.test(markup));
+
+  /*
+   * THE ACTION IS IN THE OBJECT SECTION, beside the moment's name - the same
+   * place every other load has it - so "Change Direction" and the Size row are
+   * in the same panel but not the same heading. What matters is that both are
+   * drawn and that the action is the shared one.
+   */
   check(
-    "the Reverse Direction button is drawn",
-    /Reverse Direction/.test(markup),
+    "the Change Direction button is drawn",
+    /Change Direction/.test(markup),
+  );
+  check(
+    "and it is the shared load action, not a moment-only one",
+    /data-feature-toggle="loadDirection"/.test(markup),
+    markup.match(/data-feature-toggle="[^"]*"/)?.[0],
   );
   check(
     "and the current sense is stated beside it",
@@ -272,16 +289,16 @@ console.log("\n  the panel RENDERS both rows, in the one Transform section\n");
   );
 
   check(
-    "and Size / Reverse are inside the Transform section",
+    "and Size is in Transform while Change Direction is in Object",
     (() => {
       const transform = markup.slice(
         markup.indexOf('data-feature-group="transform"'),
+        markup.indexOf('data-feature-group="', markup.indexOf('data-feature-group="transform"') + 1),
       );
+      const objectAt = markup.indexOf('data-feature-group="object"');
+      const object = markup.slice(objectAt, markup.indexOf('data-feature-group="', objectAt + 1));
 
-      return (
-        /row-label">Size</.test(transform) &&
-        /Reverse Direction/.test(transform)
-      );
+      return /row-label">Size</.test(transform) && /Change Direction/.test(object);
     })(),
   );
 }

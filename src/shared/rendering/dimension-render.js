@@ -45,7 +45,6 @@ import {
   FONT_WEIGHTS,
   LINE_SPACING,
   SECONDARY_FONT_PX,
-  compensationFor,
   fontSizeOf,
 } from "../typography/canvas-typography.js";
 
@@ -188,22 +187,11 @@ function appendDimensionText(svg, text, frame, stroke, toScreen, object) {
    * `style.fontSize` is the dimension's size in the one unit the whole
    * application now uses for canvas text: screen pixels. The model still states
    * the printed point size (`label.fontPt`) for the source writer and the
-   * panel, but the CANVAS paints this number.
-   *
-   * THE CAMERA IS CANCELLED BELOW, on the text group, so the number measures
-   * the same on screen at every zoom while the frame's own position - which is
-   * a drawing position - goes on moving with the dimension. The old code
-   * painted a millimetre figure through `STROKE_SCALE` and then let the camera
-   * scale it, so the value grew as the student zoomed in and shrank as they
-   * zoomed out.
+   * panel, but the CANVAS paints this number - plainly, with no zoom factor
+   * and no inverse-zoom compensation, so the number measures the same on
+   * screen at every magnification while its position goes on moving with
+   * the drawing.
    */
-  /*
-   * The zoom this frame is drawn at, recorded once by `renderDrawing` - the
-   * same number every other painter of this frame reads, so a label and the
-   * line it belongs to can never be drawn against two different cameras.
-   */
-  const zoom = Math.max(Number(activeZoom) || 1, 0.0001);
-
   /*
    * An 11 pt dimension number is SMALLER ON SCREEN than a 16 px note, so an
    * absent size takes the secondary role (14 px) rather than being read as a
@@ -220,22 +208,20 @@ function appendDimensionText(svg, text, frame, stroke, toScreen, object) {
   const lineHeight = fontSize * LINE_SPACING;
 
   /*
-   * ROTATION AND COMPENSATION COMPOSE ABOUT THE SAME ANCHOR.
+   * ROTATION ONLY, NO CAMERA COMPENSATION.
    *
-   * The group is moved to the label's projected centre, turned to the
-   * dimension's own angle, and THEN scaled by `1 / zoom`. Rotation turns the
-   * glyphs; the compensation divides the camera back out of them. Both happen
-   * about the centre, so the label neither grows with the zoom nor turns about
-   * any point but its own - which is what keeps a vertical dimension's number
-   * on its line, and an angled one's alongside it, at every magnification.
+   * The group is moved to the label's projected centre and turned to the
+   * dimension's own angle - nothing more. The overlay is not scaled by a
+   * camera transform, so there is no zoom for the glyphs to be divided out
+   * of: painting `fontSize` plainly is what makes the number keep ONE size
+   * on screen at every magnification, which is the behaviour this painter
+   * is required to have.
    */
-  const compensation = compensationFor(zoom);
   const rotation = `rotate(${-Number(frame.angle || 0)})`;
 
   const group = createSvgElement("g", {
-    transform: `translate(${origin.x} ${origin.y}) ${rotation}${compensation ? ` ${compensation}` : ""}`,
+    transform: `translate(${origin.x} ${origin.y}) ${rotation}`,
     class: "drawing-dimension-text",
-    "data-unzoomed-text": "true",
     ...(object?.id ? { "data-dimension-id": object.id } : {}),
   });
 
@@ -247,10 +233,9 @@ function appendDimensionText(svg, text, frame, stroke, toScreen, object) {
 
   lines.forEach((line, index) => {
     /*
-     * THE HALO IS MEASURED IN THE GROUP'S OWN UNITS, which the
-     * inverse-zoom compensation has already divided by the camera - so it is a
-     * thin screen-coloured outline around the glyphs at every zoom rather than
-     * a slab that swells as the student zooms in.
+     * THE HALO IS A FRACTION OF THE GLYPH SIZE, a thin screen-coloured
+     * outline around the glyphs at every zoom rather than a slab that
+     * swells as the student zooms in.
      */
     const span = createSvgElement("text", {
       x: 0,

@@ -884,7 +884,7 @@ test("15: hit-testing finds the polygon on every edge, including the closing one
   );
 });
 
-test("15b: a filled polygon is selectable from its interior; an unfilled one is not", () => {
+test("15b: a polygon is selectable from its interior, filled or not", () => {
   const m = modules();
 
   freshSheet(m);
@@ -895,10 +895,20 @@ test("15b: a filled polygon is selectable from its interior; an unfilled one is 
   const [polygon] = polygons(m);
   const inside = { x: 30, y: 30 };
 
+  /*
+   * CLICKING INSIDE A SHAPE SELECTS THE SHAPE, FILLED OR NOT.
+   *
+   * This check used to pin the opposite for an unfilled polygon: its interior
+   * was deliberately NOT a hit target, so that a see-through outline could not
+   * swallow clicks meant for the drawing inside it. The requirement is now
+   * explicit - "when any area within an object is clicked using select, it
+   * should select" - so a closed shape is a surface whether it is painted or
+   * not. Open geometry (a line, a polyline) is still picked by its pen only.
+   */
   assert.equal(
-    m.hit.objectAtPoint(inside) ?? null,
-    null,
-    "an unfilled region is not a click trap",
+    m.hit.objectAtPoint(inside)?.id,
+    polygon.id,
+    "an unfilled region is selectable from its interior",
   );
 
   m.schema.writeField(polygon, "fillMode", "solid");

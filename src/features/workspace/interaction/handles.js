@@ -3,6 +3,7 @@
  */
 
 import enggFeatureGeometry from "../../../shared/geometry/feature-geometry.js";
+import enggBodyFrames from "../../../shared/geometry/body-frames.js";
 import { coordinateSystemArms, rigidBodyHandles, rotationHandleFor } from "../../../shared/geometry/feature-handles.js";
 import enggDrawingState from "../../../shared/model/drawing-state.js";
 import enggPipeDuct from "../model/fluids/pipe-duct.js";
@@ -327,23 +328,33 @@ function supportHandles(
         return [];
     }
 
-    const scale =
-        enggDrawingState.BASE_PIXELS_PER_UNIT *
-        drawingState.camera.zoom;
-
     const size = drawnSupportSize(g.supportSize);
 
-    const angle =
-        (Number(g.orientation) || 0) *
-        Math.PI /
-        180;
+    const frame = enggBodyFrames.supportFrameFor(object, drawingState.objects);
 
+    if (!frame) {
+        return [];
+    }
+
+    /*
+     * THE MIDPOINT OF THE TRIANGLE'S BASE IN THE CONTACT POINT, exactly as the
+     * shared symbol writes it: `{ u: size, v: 0 }`. The mid-point of `v` is 0
+     * for every support, so the grip sits on the base for a pin, a roller and
+     * the rest alike - and it follows the symbol when the support is moved,
+     * resized or turned, because the frame is re-derived from the object's own
+     * geometry (and its member, when it has one) on every call.
+     *
+     * A SUPPORT CONNECTED TO A BODY IS NOT A PRECONDITION. `supportFrameFor`
+     * answers for a free support too - from its stored position and angle - so
+     * an unconnected support gets its size grip exactly as a connected one
+     * does.
+     */
     return [
         {
             kind: "support-size",
             point: {
-                x: position.x + Math.cos(angle) * size,
-                y: position.y + Math.sin(angle) * size
+                x: frame.contact.x + frame.out.x * size,
+                y: frame.contact.y + frame.out.y * size
             }
         }
     ];
@@ -1815,6 +1826,18 @@ function supportsRotationHandle(
 
     if (enggReducer.isReducerType(object.type)) return !enggReducer.connectedPipeIds(object).some(Boolean);
 
+    /*
+     * A SUPPORT HAS NO ROTATION HANDLE. Its facing is its MEMBER's - the normal
+     * of the body it is propped under - and a free support's is the angle it was
+     * placed at. Turning it by the handle would write an angle that the next
+     * render overrides from the member, which is a grip that does nothing; worse,
+     * the ring sits just above a 9-unit symbol's box and steals the press that
+     * was meant to move the support. Its one grip is the size, on its base.
+     */
+    if (isSupportType(object.type)) {
+        return false;
+    }
+
     return ![
         "dimension",
         "annotation",
@@ -2088,7 +2111,23 @@ export function handleAtPoint(
                         }
                     }
 
-                    if (distance <= tolerance && wins) {
+                    /*
+                     * A SUPPORT'S SIZE GRIP IS A SMALL, PRECISE TARGET.
+                     *
+                     * It sits at the middle of the triangle's base, inside a
+                     * selection box that is mostly empty space. Given the usual
+                     * nine-pixel radius it claimed a press most of the way
+                     * across the symbol, so dragging a support by its box
+                     * resized it instead of moving it. Half the tolerance keeps
+                     * the grip easy to hit when aimed at while leaving the rest
+                     * of the box to the move.
+                     */
+                    const reach =
+                        handle.kind === "support-size"
+                            ? tolerance * 0.5
+                            : tolerance;
+
+                    if (distance <= reach && wins) {
                         best = {
                             object,
                             handle,

@@ -222,10 +222,17 @@ const STATICS_LOAD_OBJECT_FIELDS = Object.freeze([
     "label",
     "fixed",
     "staticsMagnitude",
-    "staticsDirection",
+    "loadDirection",
     "staticsLoadUnit"
 ]);
 
+/*
+ * A MOMENT'S OBJECT SECTION: the same fields, plus its own action.
+ *
+ * A moment has no magnitude box (its magnitude IS the number beside it), so it
+ * keeps the shared Change Direction action and drops `staticsMagnitude`, which
+ * already excludes it.
+ */
 const MOMENT_OBJECT_FIELDS = Object.freeze(
     STATICS_LOAD_OBJECT_FIELDS.filter((key) => key !== "label")
 );
@@ -243,8 +250,7 @@ const MOMENT_OBJECT_FIELDS = Object.freeze(
  * Reverse Direction.
  */
 const MOMENT_TRANSFORM_FIELDS = Object.freeze([
-    "momentSize",
-    "momentDirection"
+    "momentSize"
 ]);
 
 const STATICS_PANEL_TYPES = Object.freeze([
@@ -261,6 +267,181 @@ const STATICS_PANEL_TYPES = Object.freeze([
  * where this set is used rather than being given two doors to one value.
  */
 const FINITE_MAGNITUDE_TYPES = new Set(["force", "resultant", "load", "varying-load", "moment"]);
+
+/*
+ * THE LOAD TYPES WHOSE DIRECTION CAN BE REVERSED, named once.
+ *
+ * Statics and Solid Mechanics share these stored types, so one list covers both
+ * sections. `resultant` is not here: it is DERIVED from the forces it sums, so
+ * reversing it would disagree with the forces it was computed from.
+ */
+const REVERSIBLE_LOAD_TYPES = new Set(["force", "load", "varying-load", "moment"]);
+
+/*
+ * ============================================================
+ * READING AND REVERSING A LOAD'S DIRECTION
+ * ============================================================
+ *
+ * TWO SMALL FUNCTIONS, used by the panel row AND by anything that wants to
+ * reverse a load without a panel (a command, a test, the integration API). They
+ * are the ONE statement of what reversing means for each load, so a second
+ * implementation cannot describe a different half turn.
+ *
+ * Each works on the STORED geometry and nothing else: no property is invented,
+ * no magnitude is negated, and no coordinate moves. That is what keeps the
+ * canvas, the source writer and a saved file in agreement after a reversal.
+ */
+
+/* The load's current sense, as 0 (as drawn) or 1 (reversed). */
+function readLoadDirection(object) {
+    const geometry = object?.geometry || {};
+
+    if (object?.type === "moment") {
+        const direction =
+            geometry.direction != null
+                ? String(geometry.direction)
+                : geometry.clockwise === true
+                    ? "CW"
+                    : "CCW";
+
+        /*
+         * THE MOMENT IS THE ONE LOAD WHOSE SENSE HAS A NAME, so it is the one
+         * that reads its state from that name. `geometry.clockwise` is the old
+         * spelling of the same fact, and a file that carried it must read the
+         * same way as one written since.
+         */
+        return direction === "CW" ? 1 : 0;
+    }
+
+    if (object?.type === "force") {
+        /*
+         * A POINT LOAD IS REVERSED WHEN ITS STORED SPAN IS.
+         *
+         * The span is the truth for both the canvas and the writer, so the flag
+         * is DERIVED from it rather than stored beside it: `headFlip` is set
+         * when the arrow was turned, and a load with no flag is as drawn. This
+         * is why reversing twice restores the first state exactly - the second
+         * reversal removes the flag and swaps the span back.
+         */
+        return geometry.headFlip === 180 ? 1 : 0;
+    }
+
+    return geometry.reversed === true ? 1 : 0;
+}
+
+/*
+ * Write the load's sense. `reversed === true` turns the load through a half
+ * turn; `false` restores it AS DRAWN - not to some fixed orientation, so the
+ * pair of calls always undoes the other.
+ */
+function writeLoadDirection(object, reversed) {
+    const geometry = object?.geometry || {};
+
+    if (object?.type === "moment") {
+        /*
+         * THE MOMENT'S SENSE IS A WORD, AND THE WORD IS THE STATE.
+         *
+         * A moment has no "as drawn" flag to consult, so the request IS the
+         * state: `reversed` means clockwise, otherwise anticlockwise. That
+         * makes the button flip the current word on every press - CCW, CW,
+         * CCW, ... - and never a fixed one.
+         */
+        object.geometry = {
+            ...geometry,
+            direction: reversed ? "CW" : "CCW"
+        };
+
+        /* The old flag is kept in step, so an old file cannot disagree. */
+        delete object.geometry.clockwise;
+
+        return true;
+    }
+
+    if (object?.type === "force") {
+        /*
+         * A POINT LOAD IS ROTATED ABOUT ITS APPLICATION POINT.
+         *
+         * The stored span is the truth for both the canvas and the writer, so
+         * the half turn is written into the span: the head goes to the tail's
+         * place and the tail to the head's. THE LENGTH IS UNCHANGED (it is the
+         * same two points), the magnitude is untouched, and the position is the
+         * same point - so the arrow turns in place rather than sliding across
+         * the sheet. `geometry.angle`, `magnitude` and the drawn vector are
+         * rewritten together, so nothing is left describing the old sense.
+         */
+        const start = geometry.start;
+        const end = geometry.end;
+
+        if (!start || !end) {
+            return false;
+        }
+
+        const delta = (reversed ? 1 : 0) - readLoadDirection(object);
+
+        if (delta === 0) {
+            return true;
+        }
+
+        const head = { x: end.x, y: end.y };
+
+        object.geometry = {
+            ...geometry,
+            start: head,
+            end: { x: start.x, y: start.y },
+
+            /*
+             * THE APPLICATION POINT DOES NOT MOVE.
+             *
+             * `position` is where the force ACTS - the canvas projects it as
+             * the anchor and the writer places the symbol from it - so it is the
+             * one thing a reversal must not touch. The stored `start` is where
+             * the student began the arrow and does move, which is why the two
+             * are different fields and why only `start` is rewritten here.
+             */
+            angle: (Math.atan2(start.y - end.y, start.x - end.x) * 180) / Math.PI,
+            magnitude: Math.hypot(end.x - start.x, end.y - start.y)
+        };
+
+        /*
+         * THE FLAG EXISTS ONLY WHILE THE LOAD IS REVERSED.
+         *
+         * `readLoadDirection` reads the flag, so reversing twice must leave NO
+         * flag behind rather than the same flag set to 0 - otherwise the undo
+         * of a reversal would differ from a load that was never reversed, in
+         * the saved file and in a strict comparison alike.
+         */
+        if (reversed) {
+            object.geometry.headFlip = 180;
+        } else {
+            delete object.geometry.headFlip;
+        }
+
+        return true;
+    }
+
+    /*
+     * A DISTRIBUTED LOAD OR A VARYING LOAD: ONE FLAG, TOUCHING NOTHING ELSE.
+     *
+     * `reversed` is the flag the renderer and the writer both read, and the
+     * comment above it in `load-profile.js` is the reason it is a flag rather
+     * than a negated angle: the span, the intensity profile and the side the
+     * field is drawn on stay exactly where the student put them, and only the
+     * arrowheads turn.
+     *
+     * THE FLAG IS REMOVED, NOT SET TO FALSE, when the load is put back: a load
+     * that was never reversed and one that was reversed twice are then the same
+     * object, in memory and in the saved file.
+     */
+    object.geometry = { ...geometry };
+
+    if (reversed) {
+        object.geometry.reversed = true;
+    } else {
+        delete object.geometry.reversed;
+    }
+
+    return true;
+}
 
 /*
  * The types whose stroke can be dashed, dotted or otherwise styled.
@@ -2732,7 +2913,18 @@ const FIELDS = {
         applies: (object) =>
             FINITE_MAGNITUDE_TYPES.has(object?.type) &&
             object?.type !== "moment" &&
-            object?.type !== "force-components",
+            object?.type !== "force-components" &&
+
+            /*
+             * A POINT LOAD HAS NO MAGNITUDE FIELD.
+             *
+             * Its magnitude IS its drawn arrow length, which the student sets
+             * by drawing or by dragging the arrow's handle - so a second numeric
+             * box edited a value the drawing already states, and the two could
+             * disagree. The stored `geometry.magnitude` is kept (the source and
+             * the renderer read it); only the redundant BOX is gone.
+             */
+            object?.type !== "force",
         read: (object) => {
             const value = Number(object?.geometry?.magnitude);
 
@@ -2758,7 +2950,15 @@ const FIELDS = {
         kind: "number",
         label: "Direction",
         applies: (object) =>
-            object?.type === "force" || object?.type === "load" || object?.type === "varying-load",
+
+            /*
+             * EVERY LOAD'S SENSE IS CHANGED BY THE ONE BUTTON BELOW, not by a
+             * typed angle. For a point load the drawn arrow STATES its
+             * direction, so a number beside it was a second door to the same
+             * fact; for a distributed load and a moment the same is true.
+             */
+            (object?.type === "load" || object?.type === "varying-load") &&
+            false,
         read: (object) => {
             const angle = Number(object?.geometry?.angle ?? object?.geometry?.direction);
 
@@ -2896,42 +3096,65 @@ const FIELDS = {
     },
 
     /*
-     * DIRECTION IS THE WORD THE MODEL ALREADY STORES.
+     * CHANGE DIRECTION - ONE ACTION FOR EVERY LOAD.
      *
-     * A moment's sense is `geometry.direction`, "CCW" or "CW" - the value the
-     * renderer, the hit test and the source writer all read through the one
-     * conversion (`momentIsClockwise`). This row changes THAT word and nothing
-     * else: not the magnitude, not the radius, not the application point, and
-     * not a rotation of the object. So reversing is a reversal, and it survives
-     * every other edit because it is the stored value rather than a display.
+     * A load's SENSE is a fact about its engineering meaning, and the one thing
+     * a student most often needs to change after placing one. It is therefore a
+     * BUTTON rather than an editable number - a number invited editing a value
+     * the drawing already states, and a half-typed angle is a different load.
+     *
+     * WHAT IT REVERSES, AND WHAT IT LEAVES ALONE:
+     *
+     *     Point Load         rotates the force through 180 degrees about its own
+     *                        application point; the position, the drawn length
+     *                        and the magnitude are untouched.
+     *     Distributed Load   flips a per-load `reversed` flag, so every arrow of
+     *                        the field turns together. The span does not move.
+     *     Varying Load       the same flag - the intensity profile stays exactly
+     *                        as drawn, so the reversal cannot be mistaken for a
+     *                        change in how the load varies.
+     *     Moment             swaps the stored sense word, CW <-> CCW. The
+     *                        magnitude, the radius and the position stay put.
+     *
+     * IT WORKS REPEATEDLY because each branch negates the CURRENT state rather
+     * than setting a fixed one, so pressing it a second time is the exact undo
+     * of the first.
+     *
+     * THE REVERSAL IS IN THE MODEL, NOT THE DISPLAY. Every branch writes the
+     * stored geometry through the function that already owns it - which is what
+     * makes the canvas and the generated TikZ agree afterwards, and what makes
+     * the change survive Save, Undo and a section switch.
      */
-    momentDirection: {
-        kind: "momentDirection",
-        label: "Direction",
-        applies: (object) => object?.type === "moment",
-        read: (object) =>
-            object?.geometry?.direction != null
-                ? String(object.geometry.direction)
-                : object?.geometry?.clockwise === true
-                    ? "CW"
-                    : "CCW",
-        write: (object, value) => {
-            const direction = String(value);
+    loadDirection: {
+        kind: "loadDirection",
+        label: "Change Direction",
 
-            if (direction !== "CW" && direction !== "CCW") {
+        /*
+         * EVERY LOAD TYPE, INCLUDING THE TWO SOLID MECHANICS REUSES.
+         *
+         * Solid Mechanics' Point Load, Distributed Load and Varying Distributed
+         * Load are the SAME stored types (`force`, `load`, `varying-load`), so
+         * this one test covers both sections' loads.
+         */
+        applies: (object) => REVERSIBLE_LOAD_TYPES.has(object?.type),
+
+        /*
+         * What the current state is, for a mixed selection to agree on - the
+         * same rule the moment reversal has always used.
+         */
+        read: (object) => readLoadDirection(object),
+        write: (object, value) => {
+            if (!REVERSIBLE_LOAD_TYPES.has(object?.type)) {
                 return false;
             }
 
-            object.geometry = { ...(object.geometry || {}), direction };
-
             /*
-             * THE OLD FLAG IS KEPT IN STEP, not left behind. A file that
-             * carried `clockwise` is read through it, and a later direction
-             * write must not leave the two disagreeing.
+             * A NUMBER ANSWERS A REVERSAL. `kind: "loadDirection"` is rendered
+             * as a button; pressing it hands this writer the opposite of what
+             * it reads (0 becomes 1, 1 becomes 0), so the value is the new
+             * state and the model is written to match it.
              */
-            delete object.geometry.clockwise;
-
-            return true;
+            return writeLoadDirection(object, Number(value) === 1);
         }
     },
 

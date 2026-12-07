@@ -6,7 +6,11 @@ const { locate } = require("./helpers/source-path.cjs");
 
 test.after(() => setImmediate(() => process.exit(process.exitCode || 0)));
 
-const PIXELS_PER_UNIT = 3.6;
+/* The camera baseline, from the MODEL rather than retyped. It is the drawing's
+ * pixels-per-unit ratio, which moved from a flat 3.6 to the paper millimetre;
+ * a copied number here goes stale the moment the constant moves. */
+const PIXELS_PER_UNIT = require(locate("drawing-state.js"))
+  .default.BASE_PIXELS_PER_UNIT;
 const CANVAS = {
   left: 0,
   top: 0,

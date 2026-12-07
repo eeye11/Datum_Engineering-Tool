@@ -94,12 +94,16 @@ export const SUPPORT_SIZE = 4;
 export const SUPPORT_GROUND = 9;
 
 /*
- * A support's apex stands this far off the member's CENTRELINE, in model units:
- * the member's half depth plus a small clearance. Both boundaries need the
- * number - the model to place the symbol, the source writer to draw it - and the
- * writer cannot import the body-frame module, so it is stated here once.
+ * A support's apex stands this far off the member's FACE, in model units.
+ *
+ * ZERO, deliberately: the apex touches the body it supports. A clearance left a
+ * visible gap between the triangle and the member - the support looked like it
+ * was floating below the body rather than propped against it. Both boundaries
+ * need the number - the model to place the symbol, the source writer to draw it
+ * - and the writer cannot import the body-frame module, so it is stated here
+ * once.
  */
-export const SUPPORT_FACE_CLEARANCE = 2;
+export const SUPPORT_FACE_CLEARANCE = 0;
 
 /*
  * HOW FAR A LABEL REACHES FROM THE POINT IT IS ANCHORED TO, in model units.
@@ -206,6 +210,7 @@ export default {
     MOMENT_DEFAULT_RADIUS,
     SUPPORT_SIZE,
     SUPPORT_GROUND,
+    SUPPORT_FACE_CLEARANCE,
     SUPPORT_DEFAULT_SIZE,
     SUPPORT_PROPORTIONS,
     SUPPORT_MIN_SIZE,

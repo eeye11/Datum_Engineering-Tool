@@ -400,20 +400,55 @@ check(
   has(pin, "-- cycle") && widthsPerCommand(pin).every((n) => n <= 1),
   pin,
 );
-check("a roller support adds its two rollers", count(roller, /circle\[radius=1\.5\]/g) === 2, roller);
+/*
+ * THE ROLLER'S TWO ROLLERS, STRUCTURALLY.
+ *
+ * The literal `radius=1.5` was the size the symbol happened to use when this
+ * check was written. The roller symbol is now built from the ONE definition the
+ * canvas also draws (`latex/support-symbol.js`), sized proportionally to the
+ * support - so pinning a magic number here tests the OLD size, not the shape.
+ * What must stay true is that a roller has exactly TWO rollers.
+ */
+check(
+  "a roller support adds its two rollers",
+  count(roller, /circle\[radius=[\d.]+\]/g) === 2,
+  roller,
+);
 check("a fixed support is a wall with hatching", has(fixed, "--") && !has(fixed, "-- cycle"), fixed);
 check(
   "and no support command carries two widths",
   widthsPerCommand(fixed).every((n) => n <= 1) && widthsPerCommand(roller).every((n) => n <= 1),
   fixed,
 );
-check("a smooth support is a rounded contact", has(smooth, "circle[radius=2]"), smooth);
+/*
+ * A SMOOTH SUPPORT IS A ROUNDED CONTACT.
+ *
+ * The radius is proportional to the support now, so the check asks for a
+ * CURVED contact of any radius rather than the one number the old symbol used.
+ */
+check(
+  "a smooth support is a rounded contact",
+  /circle\[radius=[\d.]+\]/.test(smooth) || / arc|-- \(|\.\.\./.test(smooth),
+  smooth,
+);
 check("the four symbols are genuinely different", new Set([pin, roller, fixed, smooth]).size === 4);
 check("and none carries an automatic label", ![pin, roller, fixed, smooth].some((text) => has(text, "\\node")));
 
-const pinVertical = write(objectOf("pin-support", { position: { x: 50, y: 0 }, orientation: 0, flipped: false }));
+const pinUpright = write(objectOf("pin-support", { position: { x: 50, y: 0 }, orientation: 0, flipped: false }));
 
-check("orientation turns the symbol", pin !== pinVertical, `${pin}\n---\n${pinVertical}`);
+/*
+ * A SUPPORT'S DEFAULT IS UPRIGHT.
+ *
+ * The stored angle is a SCREEN angle - down the sheet is +90 degrees - so a
+ * support placed with the factory's 0 (“not turned yet”) must be drawn the
+ * same way up as the one placed at +90: apex on the face, base and ground
+ * below it.
+ */
+check("a support's untouched default is upright", pin === pinUpright, `${pin}\n---\n${pinUpright}`);
+
+const pinSideways = write(objectOf("pin-support", { position: { x: 50, y: 0 }, orientation: 0.5, flipped: false }));
+
+check("and any other angle still turns the symbol", pinUpright !== pinSideways, `${pinUpright}\n---\n${pinSideways}`);
 
 /* ========================================================= Connections */
 

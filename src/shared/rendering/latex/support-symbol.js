@@ -56,14 +56,15 @@ export const SUPPORT_MIN_SIZE = 4;
 export const SUPPORT_MAX_SIZE = 40;
 
 /*
- * A SUPPORT'S APEX SITS THIS FAR OUTSIDE THE MEMBER'S FACE, in model units.
+ * A SUPPORT'S APEX SITS ON THE MEMBER'S FACE - NO CLEARANCE.
  *
- * `supportPlacement` puts a symbol's render point half the member's depth plus
- * this clearance out from the centreline; the apex then steps back exactly this
- * much to land ON the face. Small enough to read as contact, large enough that
- * the drawn pen does not hide the difference.
+ * `supportPlacement` puts a symbol's render point half the member's depth out
+ * from the centreline, which IS the member's face. The apex touches that face
+ * exactly, so a support reads as standing on the body rather than floating a
+ * gap below it. The value was 2, and the apex was stepped back by it, leaving a
+ * visible gap between the triangle and the member it supports.
  */
-export const SUPPORT_FACE_CLEARANCE = 2;
+export const SUPPORT_FACE_CLEARANCE = 0;
 
 /*
  * ============================================================

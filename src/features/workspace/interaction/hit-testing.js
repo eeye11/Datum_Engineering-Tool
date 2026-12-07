@@ -62,6 +62,81 @@ import { drawingState } from "../editor-state.js";
 import { momentIsClockwise } from "../../../shared/rendering/vector-render.js";
 import { isConnectionType, isSupportType } from "../../../shared/model/feature-types.js";
 import enggStaticsLabel from "../../../shared/geometry/statics-label.js";
+import enggBodyFrames from "../../../shared/geometry/body-frames.js";
+import { supportSymbol, drawnSupportSize } from "../../../shared/rendering/latex/support-symbol.js";
+
+/*
+ * ========================================================
+ * A SUPPORT'S SYMBOL, WHERE IT IS DRAWN
+ * ========================================================
+ *
+ * A support's ink is not its stored point: the point is the apex that touches
+ * the member, and the triangle, the ground, their hatching and a roller's
+ * wheels all hang off it. So a click is tested against the DRAWN symbol, read
+ * from the same numbers the painter uses, rather than against the one point
+ * the object stores.
+ *
+ * WHICH WAY IT HANGS is asked of `supportFrameFor` - the one answer the size
+ * grip and the painter also use - so a click and the grip always land on the
+ * triangle that is actually painted.
+ */
+function supportInkContains(object, point, tolerance) {
+    const frame = enggBodyFrames.supportFrameFor(object, drawingState.objects);
+
+    if (!frame || !point) {
+        return false;
+    }
+
+    const size = drawnSupportSize(object.geometry?.supportSize);
+    const symbol = supportSymbol(object.type, size);
+
+    /*
+     * THE SAME AXES THE PAINTER DRAWS WITH.
+     *
+     * `frame.out` points away from the member, so `u` runs out along it and
+     * `v` runs across. A WORLD length along `v` has its vertical component
+     * negated relative to the screen perpendicular (world y grows up, screen y
+     * down) - and the old `across` here had the sign the other way, so a
+     * click was tested against a symbol mirrored about its own axis and the
+     * triangle could not be picked where it is drawn.
+     */
+    const across = { x: frame.out.y, y: -frame.out.x };
+
+    const at = (u, v) => ({
+        x: frame.contact.x + frame.out.x * u + across.x * v,
+        y: frame.contact.y + frame.out.y * u + across.y * v
+    });
+
+    const onSegment = (from, to) =>
+        distanceToSegment(point, at(from.u, from.v), at(to.u, to.v)) <= tolerance;
+
+    if (symbol.lines.some((line) => onSegment(line.from, line.to))) {
+        return true;
+    }
+
+    if (
+        symbol.polygons.some((polygon) => {
+            const corners = polygon.points.map((corner) => at(corner.u, corner.v));
+
+            if (corners.length >= 3 && pointInPolygon(point, corners)) {
+                return true;
+            }
+
+            return corners.some((corner, index) =>
+                distanceToSegment(point, corner, corners[(index + 1) % corners.length]) <= tolerance
+            );
+        })
+    ) {
+        return true;
+    }
+
+    return symbol.circles.some((circle) => {
+        const centre = at(circle.centre.u, circle.centre.v);
+
+        return Math.abs(distance(point, centre) - circle.radius) <= tolerance ||
+            distance(point, centre) <= circle.radius;
+    });
+}
 
 /* Whether a point lies inside a triangle - the Flow Arrow's pickable area. */
 function pointInTriangle(point, a, b, c) {
@@ -143,6 +218,42 @@ function pointInPolygon(point, corners) {
     }
 
     return inside;
+}
+
+/*
+ * ============================================================
+ * A CLICK ANYWHERE ON AN OBJECT SELECTS IT
+ * ============================================================
+ *
+ * THE EDGE TESTS BELOW ARE FOR PICKING BETWEEN OBJECTS; THIS IS FOR PICKING
+ * ONE. A student clicking inside a shape is clicking the shape - that is what
+ * "select" means - and for a long time every closed shape was picked by its
+ * EDGES only, so the middle of a rectangle, a triangle or a graph was dead
+ * space. The one exception was a filled freeform polygon.
+ *
+ * It is applied to every CLOSED object, filled or not: a rectangle, a triangle,
+ * a polygon, a freeform polygon, a region, a body. A shape that is filled is
+ * obviously a surface; an unfilled one is still ONE thing to the eye, and the
+ * requirement is that any area within or on an object selects it.
+ *
+ * IT IS DELIBERATELY NOT APPLIED TO OPEN GEOMETRY - a line, a polyline, an arc,
+ * a cable, a load's field, a leader - because an open shape has no interior to
+ * be inside of, and a line's bounding rectangle would swallow clicks meant for
+ * the drawing around it.
+ */
+function enclosedByOutline(point, corners, tolerance) {
+    if (!Array.isArray(corners) || corners.length < 3) {
+        return false;
+    }
+
+    if (pointInPolygon(point, corners)) {
+        return true;
+    }
+
+    /* Within the tolerance of an edge counts as "on the object" too. */
+    return corners.some((corner, index) =>
+        distanceToSegment(point, corner, corners[(index + 1) % corners.length]) <= tolerance
+    );
 }
 
 /*
@@ -1213,18 +1324,31 @@ export function objectAtPoint(
                     isSupportType(object.type)
                 ) {
                     /*
-                     * These act at a point, so they are
-                     * picked at their position with the same
-                     * generous radius as a point.
+                     * THESE ACT AT A POINT, so they are picked at their position
+                     * with the same generous radius as a point.
+                     *
+                     * A SUPPORT DRAWN WITH A MEMBER IS PICKED WHERE IT IS DRAWN.
+                     * The stored position is the symbol's render point, which is
+                     * clear of the member, so the point test alone found the symbol
+                     * from the middle of its gap but not from the triangle a
+                     * student actually aims at. The symbol's own box covers that
+                     * triangle, the ground and, for a roller, its wheels - for a
+                     * turned symbol as well as an upright one.
                      */
-                    return (
+                    if (
                         geometry.position &&
                         distance(
                             point,
                             geometry.position
                         ) <=
                             tolerance * 2
-                    );
+                    ) {
+                        return true;
+                    }
+
+                    return isSupportType(object.type)
+                        ? supportInkContains(object, point, tolerance)
+                        : false;
                 }
 
                 /*
@@ -1445,84 +1569,29 @@ export function objectAtPoint(
                         object
                     )
                 ) {
-                    const left =
-                        geometry.position.x;
-
-                    const right =
-                        left +
-                        geometry.width;
-
-                    const top =
-                        geometry.position.y;
-
-                    const bottom =
-                        geometry.position.y -
-                        geometry.height;
-
-                    const nearHorizontal =
-                        point.x >=
-                            left -
-                            tolerance &&
-
-                        point.x <=
-                            right +
-                            tolerance &&
-
-                        (
-                            Math.abs(
-                                point.y -
-                                top
-                            ) <=
-                            tolerance ||
-
-                            Math.abs(
-                                point.y -
-                                bottom
-                            ) <=
-                            tolerance
-                        );
-
-                    const nearVertical =
-                        point.y >=
-                            bottom -
-                            tolerance &&
-
-                        point.y <=
-                            top +
-                            tolerance &&
-
-                        (
-                            Math.abs(
-                                point.x -
-                                left
-                            ) <=
-                            tolerance ||
-
-                            Math.abs(
-                                point.x -
-                                right
-                            ) <=
-                            tolerance
-                        );
+                    const corners = enggFeatureGeometry.definingPoints(
+                        geometry,
+                        object.type === "rigid-body"
+                            ? enggFeatureGeometry.rigidBodyShape(geometry)
+                            : "rectangle"
+                    );
 
                     /*
-                     * SELECTED BY ITS EDGES, NOT BY ITS INTERIOR.
+                     * ANYWHERE IN OR ON THE RECTANGLE SELECTS IT.
                      *
-                     * The four sides were already tested above; the extra
-                     * point-in-polygon clause made the whole rectangle a
-                     * clickable SURFACE, so a line drawn inside it could never
-                     * be reached - the rectangle swallowed every click within
-                     * its perimeter.
+                     * It used to be edges only, so a line drawn inside a
+                     * rectangle could be reached - but the same rule made the
+                     * middle of a rectangle dead space, and clicking inside a
+                     * shape is clicking the shape. The requirement is explicit:
+                     * any area within an object selects it.
                      *
-                     * DAETUM has no Fill tool, so a rectangle is a collection of
-                     * edges rather than a filled region, and selection must
-                     * follow what is actually drawn. Removing the clause is
-                     * what lets inner geometry be selected through the shape.
+                     * THE SHAPE IS A POLYGON, not an axis-aligned box: a
+                     * rectangle can be rotated, and its stored width/height are
+                     * in its own frame. `definingPoints` returns the four corners
+                     * the painter draws, so the interior test follows the drawn
+                     * shape whatever its rotation.
                      */
-                    return (
-                        nearHorizontal ||
-                        nearVertical
-                    );
+                    return enclosedByOutline(point, corners, tolerance);
                 }
 
                 if (
@@ -1591,23 +1660,8 @@ export function objectAtPoint(
                         return false;
                     }
 
-                    return vertices.some(
-                        (
-                            vertex,
-                            index
-                        ) =>
-                            distanceToSegment(
-                                point,
-                                vertex,
-                                vertices[
-                                    (
-                                        index + 1
-                                    ) %
-                                    vertices.length
-                                ]
-                            ) <=
-                            tolerance
-                    );
+                    /* Anywhere inside the polygon, or on any of its sides. */
+                    return enclosedByOutline(point, vertices, tolerance);
                 }
 
                 if (
@@ -1638,29 +1692,8 @@ export function objectAtPoint(
                         return false;
                     }
 
-                    return corners.some(
-                        (
-                            corner,
-                            index
-                        ) => {
-                            const next =
-                                corners[
-                                    (
-                                        index + 1
-                                    ) %
-                                    corners.length
-                                ];
-
-                            return (
-                                distanceToSegment(
-                                    point,
-                                    corner,
-                                    next
-                                ) <=
-                                tolerance
-                            );
-                        }
-                    );
+                    /* Anywhere inside the triangle, or on any of its sides. */
+                    return enclosedByOutline(point, corners, tolerance);
                 }
 
                 if (
@@ -1720,18 +1753,18 @@ export function objectAtPoint(
                         Boolean(object.style?.fill) &&
                         object.style.fill !== "none";
 
-                    if (filled && pointInPolygon(point, vertices)) {
-                        return true;
-                    }
+                    /*
+                     * ANYWHERE IN OR ON THE POLYGON SELECTS IT.
+                     *
+                     * A filled one has always been picked from inside; an
+                     * unfilled one is still one shape to the eye, and clicking
+                     * inside a shape selects the shape. `filled` is kept only
+                     * to document the earlier rule - the test no longer depends
+                     * on it.
+                     */
+                    void filled;
 
-                    return vertices.some(
-                        (vertex, index) =>
-                            distanceToSegment(
-                                point,
-                                vertex,
-                                vertices[(index + 1) % vertices.length]
-                            ) <= tolerance
-                    );
+                    return enclosedByOutline(point, vertices, tolerance);
                 }
 
                 if (

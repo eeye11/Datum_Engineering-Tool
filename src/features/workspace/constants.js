@@ -4,6 +4,30 @@
 
 import { drawingState } from "./editor-state.js";
 
+/*
+ * A POINT FORCE'S OWN DEFAULTS: A HEAVIER SHAFT AND A LARGER HEAD.
+ *
+ * A force is a VECTOR SYMBOL, and the point of the symbol is that it reads as
+ * a force at a glance rather than as another piece of outline. So a new Point
+ * Force starts heavier than the sheet's general line weight and with a head
+ * large enough to carry the direction - while a force that already exists is
+ * never restyled: these are the values a NEW force is CREATED with.
+ *
+ * THEY ARE STATED ONCE, HERE. The creation path (`staticsAttachedStyle`), the
+ * canvas (`arrowHeadSize` in `vector-render.js`), and the TikZ writer
+ * (`statics.js`) all read these same numbers, which is what keeps the sheet and
+ * its generated source agreeing about how big a force is.
+ *
+ * `FORCE_LINE_WIDTH` is in model width units (one unit is one point of ink - see
+ * `POINTS_PER_LINE_WIDTH`).
+ *
+ * THE HEAD IS NOT A CONSTANT: a force's head uses the SAME rule a distributed
+ * load's head does - five times its own shaft width, bounded by the arrow's
+ * length (`distributedLoadHeadSize` in `vector-render.js`) - so a point load and
+ * a distributed load finish in matching heads.
+ */
+export const FORCE_LINE_WIDTH = 1.6;
+
 export const COORDINATE_SYSTEM_TYPE = "coordinate-system-2d";
 
 export const COORDINATE_SYSTEM_LENGTH = 25;
@@ -48,8 +72,15 @@ export function staticsForceLineWidth(
          * at the sheet's current line weight, exactly as a Line is, and
          * a force that wants more presence gets a Features-panel line
          * width like every other feature.
+         *
+         * A FORCE STILL STARTS HEAVIER THAN THE SHEET, though - that is a
+         * DEFAULT, not an override. `FORCE_LINE_WIDTH` is the value a NEW force
+         * is created with; it never rewrites a force that already has a width,
+         * and a Features-panel change still wins.
          */
-        return drawingState.styleDefaults?.lineWidth ?? 1.2;
+        return toolId === "point-force"
+            ? FORCE_LINE_WIDTH
+            : drawingState.styleDefaults?.lineWidth ?? 1.2;
     }
 
 /*

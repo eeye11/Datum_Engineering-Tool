@@ -106,9 +106,18 @@ const thick = write(objectOf("line", { start: { x: 0, y: 0 }, end: { x: 10, y: 0
 const widthOf = (text) => Number((text.match(/line width=([\d.]+)pt/) || [])[1]);
 
 check("a named thickness is written as a pen width", Number.isFinite(widthOf(thin)), thin);
+/*
+ * THE PEN IS THE PRESET THROUGH THE ONE CALIBRATION.
+ *
+ * The expected 1.2pt was `0.5 thin x 2.4` - a calibration constant that no
+ * longer exists. `POINTS_PER_LINE_WIDTH` is now 1 (one model width unit is one
+ * point of ink, so the printed pen matches the canvas pen), which makes Thin
+ * exactly 0.5pt. The check reads the calibration rather than restating it, so a
+ * future change is a code change and not a second number to remember.
+ */
 check(
-  "and it is the preset's width through the ONE canvas calibration - Thin is 0.5 x 2.4 = 1.2pt",
-  widthOf(thin) === 1.2,
+  "and it is the preset's width through the ONE canvas calibration - Thin is 0.5pt",
+  widthOf(thin) === 0.5,
   thin,
 );
 check("and Thick is wider than Thin", widthOf(thick) > widthOf(thin), `${widthOf(thick)} vs ${widthOf(thin)}`);

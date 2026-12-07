@@ -7,7 +7,7 @@ import enggDrawingState from "../../../shared/model/drawing-state.js";
 import enggFeatureGeometry from "../../../shared/geometry/feature-geometry.js";
 import enggMathModel from "../math/math-model.js";
 import { resizeStressElement } from "../../../shared/geometry/stress-element.js";
-import { isDerivedFeature } from "../../../shared/model/feature-types.js";
+import { isDerivedFeature, isSupportType } from "../../../shared/model/feature-types.js";
 import enggAnnotate from "../model/annotations/annotate-model.js";
 import { renderCurrentDrawing, requestRender } from "../../../components/layout/workspace/canvas-render.js";
 import { COORDINATE_SYSTEM_TYPE } from "../constants.js";
@@ -19,7 +19,7 @@ import { renderProperties } from "../../../components/layout/panels/feature-pane
 import { handleAtPoint, isConstructionInProgress } from "./handles.js";
 import { processLabelPoint } from "../model/thermodynamics/process-labels.js";
 import { processBendPoint, setProcessBendFromPoint } from "../model/thermodynamics/process-curves.js";
-import { selectionBounds, selectionCorners, selectionMembers, transformSelectionObject } from "../../../shared/selection/selection-transform.js";
+import { selectionBounds, selectionCorners, selectionMembers, selectionBoxOwner, transformSelectionObject } from "../../../shared/selection/selection-transform.js";
 import { isPistonCylinder, setPistonFromPoint, setStoppersFromPoint } from "../model/thermodynamics/piston-cylinder.js";
 import { isRectangleLike, objectAtPoint, boundarySelectionAtPoint } from "./hit-testing.js";
 import { HIT_PIXELS, getPointerKind } from "./pointer-precision.js";
@@ -53,6 +53,35 @@ const ROTATION_DEAD_ZONE_PX = 8;
 
 /* The rotation step while Shift is held: 15 degrees. */
 const ROTATION_STEP = Math.PI / 12;
+
+/*
+ * DOES A PRESS ON A SUPPORT'S OWN INK MEAN "MOVE IT" RATHER THAN "RESIZE IT"?
+ *
+ * The size grip is drawn at the middle of the triangle's base, INSIDE the symbol
+ * the student is looking at, so with the ordinary handle radius it claimed most
+ * of the support - dragging the triangle resized it instead of moving it, and a
+ * support could not be picked up by its body at all.
+ *
+ * So a press that lands on the support's own DRAWN SYMBOL means the support: it
+ * moves. The grip keeps the presses that are near it but NOT on the symbol - a
+ * dot just outside the triangle - which is exactly what the grip is drawn for.
+ *
+ * Both halves are read from the shared hit test, so what is picked is what is
+ * drawn.
+ */
+function supportBodyBeatsGrip(hit, point) {
+    if (!hit || hit.handle.kind !== "support-size") {
+        return false;
+    }
+
+    if (!isSupportType(hit.object.type)) {
+        return false;
+    }
+
+    const found = objectAtPoint(point);
+
+    return Boolean(found && found.id === hit.object.id);
+}
 
 export function beginManipulationDrag(
     event
@@ -112,7 +141,7 @@ export function beginManipulationDrag(
 
     const selectedIds = drawingState.selection.selectedObjectIds;
     const box = selectionBounds(drawingState.objects, selectedIds, drawingState);
-    const hit = handleAtPoint(point);
+    let hit = handleAtPoint(point);
     const pistonHandle = hit && isPistonCylinder(hit.object) &&
         ["piston-height", "stopper-height"].includes(hit.handle.kind);
     const processLabelHandle = hit?.handle.kind.startsWith("process-label-") || hit?.handle.kind.startsWith("process-bend-");
@@ -218,11 +247,11 @@ export function beginManipulationDrag(
         return false;
     }
 
-    if (hit) {
-        /*
-         * originals is keyed by object id so the commit
-         * path can restore any drag shape uniformly.
-         */
+    /*
+     * originals is keyed by object id so the commit
+     * path can restore any drag shape uniformly.
+     */
+    const startHandleDrag = () => {
         editorState.manipulationDrag = {
             pointerId: event.pointerId,
             object: hit.object,
@@ -333,21 +362,133 @@ export function beginManipulationDrag(
                     : null
         };
 
-        const sumNodeMatch = /^sum-node-(inputs|outputs)-(\d+)$/.exec(hit.handle.kind);
-        if (sumNodeMatch) {
-            const side = sumNodeMatch[1];
-            const index = Number(sumNodeMatch[2]);
-            enggDrawingState.selectObject(drawingState, hit.object.id);
-            editorState.selectedPlantNode = { objectId: hit.object.id, side, index };
-            renderProperties();
+        /*
+         * THE PLANT SUM NODE'S PORT SELECTS THE NODE FIRST.
+         */
+        if (hit) {
+            const sumNodeMatch = /^sum-node-(inputs|outputs)-(\d+)$/.exec(hit.handle.kind);
+            if (sumNodeMatch) {
+                const side = sumNodeMatch[1];
+                const index = Number(sumNodeMatch[2]);
+                enggDrawingState.selectObject(drawingState, hit.object.id);
+                editorState.selectedPlantNode = { objectId: hit.object.id, side, index };
+                renderProperties();
+            }
+
+            drawingCanvas.setPointerCapture(
+                event.pointerId
+            );
+
+            return true;
         }
 
-        drawingCanvas.setPointerCapture(
-            event.pointerId
-        );
+        return false;
+    };
+
+    /*
+     * A SELECTED SUPPORT'S OWN INK BEATS ITS SIZE GRIP.
+     *
+     * The grip sits at the middle of the triangle's base - inside the symbol
+     * the student is looking at - so a press on the triangle means "this
+     * support" and must MOVE it rather than resize it. The grip is taken only
+     * for a press that is not on the symbol. Without this a support could not
+     * be dragged by its body at all: the grip covered most of it.
+     */
+    if (supportBodyBeatsGrip(hit, point)) {
+        hit = null;
+    }
+
+    if (hit && startHandleDrag()) {
+        return true;
+    }
+
+    /*
+     * ========================================================
+     * A PRESS INSIDE A SELECTION BOX MOVES THAT SELECTION
+     * ========================================================
+     *
+     * EVERY feature carries a selection box, and the WHOLE box is a place it
+     * can be grabbed from - not only its outline. A press inside the box moves
+     * the feature the box belongs to; a press outside every box starts the
+     * rectangle selection in `selection.js` instead.
+     *
+     * THE SMALLEST BOX WINS. Boxes overlap: a support's box stands off its
+     * beam's face and so does a moment's, a graph's frame runs across a run of
+     * pipe. Taking the smallest one lets a student grab the symbol in the middle
+     * of a member without first selecting the member, while a press on the
+     * member's own box (where it does not overlap anything else) still moves the
+     * member.
+     *
+     * The feature is SELECTED by that press as well, so "grab and drag" needs no
+     * separate selecting click - the same rule a press on an outline follows.
+     *
+     * THE BOX IS ASKED FIRST, AHEAD OF THE GRIPS. A small symbol's size grip
+     * sits a few units from its centre, so its pick circle covers most of the
+     * box - and pressing the middle of a support to drag it would resize it
+     * instead. A grip claims the press only when there is no box under it, which
+     * keeps every other feature's handles exactly as they were.
+     */
+    const boxOwner = selectionBoxOwner(
+        drawingState.objects,
+        selectedIds,
+        point,
+        drawingState
+    );
+
+    if (boxOwner) {
+        const target = boxOwner.object;
+
+        if (target.locked || isDerivedFeature(target)) {
+            setToolMessage(
+                `${target.name || "This feature"} cannot be moved`
+            );
+
+            return false;
+        }
+
+        const alreadySelected = selectedIds.includes(target.id);
+
+        enggDrawingState.selectObject(drawingState, target.id);
+
+        editorState.manipulationDrag = {
+            pointerId: event.pointerId,
+            object: target,
+            kind: "body",
+
+            /*
+             * ARMED, NOT CLAIMED. The move begins on the first `pointermove`
+             * that actually travels (see `updateManipulationDrag`), so a press
+             * that stays put is still a plain click on the feature.
+             */
+            pending: true,
+            moved: false,
+            start: { ...point },
+
+            /*
+             * WHOLE-FEATURE MOVE: the inference reference is where the student
+             * GRABBED the feature. A body drag translates everything by the
+             * pointer's delta from the press, so aligning the cursor to the grab
+             * point's row or column moves the feature exactly horizontally or
+             * vertically from where it was picked up.
+             */
+            anchor: { ...point },
+            originals: Object.fromEntries(
+                (alreadySelected
+                    ? selectionMembers(drawingState.objects, selectedIds)
+                    : [target]
+                ).map((item) => [item.id, JSON.parse(JSON.stringify(item))])
+            )
+        };
+
+        drawingCanvas.setPointerCapture(event.pointerId);
 
         return true;
     }
+
+    /*
+     * A press on an object body that is not a handle of a SELECTED feature and
+     * not covered by a box is left to the selection path below.
+     */
 
     /*
      * ========================================================
@@ -415,80 +556,6 @@ export function beginManipulationDrag(
                     )
             }
         };
-
-        return true;
-    }
-
-    /*
-     * Select can grab an outline in one gesture. For an already selected
-     * feature its box interior is also a move target, matching multi-selection.
-     * A press without movement stays a selection click, not a committed edit.
-     */
-    // Once selected, the interior of the selection box is a move target too.
-    // Keep ordinary hit testing outline-only so internal geometry stays pickable.
-    const insideSelection = selectedIds.length === 1 && box &&
-        point.x >= box.minX && point.x <= box.maxX &&
-        point.y >= box.minY && point.y <= box.maxY;
-    const object = resolved || (insideSelection
-        ? drawingState.objects.find(item => item.id === selectedIds[0]) : null);
-
-    /*
-     * A press inside an UNSELECTED outline's box starts the move as well - the
-     * student aims at the shape, not its edge - so the box interior is a move
-     * target whenever the press lands on exactly one feature's geometry.
-     */
-    const outlineHit = Boolean(resolved) && !insideSelection;
-
-    if (
-        object && !object.locked && !isDerivedFeature(object) &&
-        (insideSelection || outlineHit || object.type === COORDINATE_SYSTEM_TYPE || object.metadata?.boundaryStress || drawingState.selection
-            .selectedObjectIds
-            .includes(
-                object.id
-            ))
-    ) {
-        if (!selectedIds.includes(object.id)) {
-            enggDrawingState.selectObject(drawingState, object.id);
-        }
-        const coordinateNeedsSelection = (object.type === COORDINATE_SYSTEM_TYPE || object.metadata?.boundaryStress) && !selectedIds.includes(object.id);
-        editorState.manipulationDrag = {
-            pointerId: event.pointerId,
-            object,
-            kind: "body",
-            pending: coordinateNeedsSelection,
-            moved: false,
-            start: { ...point },
-
-            /*
-             * WHOLE-FEATURE MOVE: the inference reference is where the student
-             * GRABBED the feature.
-             *
-             * A body drag translates everything by the pointer's delta from
-             * the press, so aligning the cursor to the grab point's row or
-             * column moves the feature exactly horizontally or vertically
-             * from where it was picked up - which is the gesture the task
-             * describes as "drag it approximately horizontally".
-             */
-            anchor: { ...point },
-            originals: Object.fromEntries(
-                selectionMembers(drawingState.objects,
-                    coordinateNeedsSelection ? [object.id] : drawingState.selection.selectedObjectIds
-                ).map(
-                    item => [
-                        item.id,
-                        JSON.parse(
-                            JSON.stringify(
-                                item
-                            )
-                        )
-                    ]
-                )
-            )
-        };
-
-        drawingCanvas.setPointerCapture(
-            event.pointerId
-        );
 
         return true;
     }
@@ -1261,6 +1328,26 @@ function applyManipulation(
     }
 
     if (drag.kind === "body" || drag.kind === "group-resize") {
+        /*
+         * A SUPPORT'S BODY IS ITS MEMBER'S TO DEFINE, NOT A FREE TRANSLATION.
+         *
+         * A support's place is a FRACTION along the member it props up, and its
+         * drawn point is re-derived from that and the member's face every frame.
+         * Translating its stored point here tore it off the member and the next
+         * render snapped it straight back, which is why dragging a support's
+         * box seemed to do nothing. It is handed to the Statics handling below,
+         * which projects the pointer onto the member and writes the fraction.
+         */
+        if (isSupportType(object.type)) {
+            applyStaticsManipulation(
+                object,
+                drag,
+                point
+            );
+
+            return;
+        }
+
         /*
          * A SCHEMATIC OBJECT'S BODY IS ITS OWN TO MOVE. Its branch above has
          * already run (this point was reached only if it did not), so the
@@ -2694,7 +2781,15 @@ function applyManipulation(
      * same value the Features panel edits, so the two can
      * never disagree.
      */
-    if (isStaticsFeature(object)) {
+    /*
+     * A SUPPORT IS ALWAYS HANDLED AS A STATICS FEATURE, whether or not its
+     * `engineering.discipline` was recorded. A support's place on the sheet is a
+     * fraction along its member and its symbol is derived from the member's
+     * face, so it has to go through `applyStaticsManipulation` - the generic
+     * path would translate the symbol's stored point and leave it off the member
+     * it is meant to hold.
+     */
+    if (isStaticsFeature(object) || isSupportType(object.type)) {
         applyStaticsManipulation(
             object,
             drag,

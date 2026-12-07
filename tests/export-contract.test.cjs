@@ -32,17 +32,33 @@ const sheet = [
 /* --- presets --- */
 /*
  * A PRESET IS A MODEL WIDTH, and a model width becomes a print pen through the
- * canvas calibration (`POINTS_PER_LINE_WIDTH`): the sheet paints 0.5 as 1.2 px,
- * so the source states 1.2 pt. These are the numbers the canvas draws, not
- * TikZ's own `thin`/`thick` (which are print sizes and were 2.4x finer).
+ * canvas calibration (`POINTS_PER_LINE_WIDTH`): ONE unit of `lineWidth` is one
+ * pen in the generated source. The source and the sheet state the SAME number
+ * (see `canvas-stroke-constants.js`: `POINTS_PER_LINE_WIDTH = 1`, and the
+ * canvas's `STROKE_SCALE = 1`), so a stroke weighs the same in both.
+ *
+ * THIS TEST USED TO HARD-CODE 1.2 - and 3.6 pixels per millimetre in the units
+ * suite - which is what the calibration was BEFORE the pen was made a drawing
+ * unit. Commit e89058f changed the model deliberately and left these two suites
+ * asserting the old numbers; the expectations below are therefore DERIVED from
+ * the constant rather than retyped, so a future calibration change cannot
+ * make them stale again.
  */
 const PT_PER_WIDTH = style.POINTS_PER_LINE_WIDTH;
 
 check("Thin is the model's 0.5 stroke", style.resolveLineWidth("thin") === 0.5);
 check("Ultra Thin is 0.25", style.resolveLineWidth("ultra-thin") === 0.25);
 check("Ultra Thick is 2", style.resolveLineWidth("ultra-thick") === 2);
+/*
+ * THE CALIBRATION, READ FROM THE CODE rather than restated.
+ *
+ * The label used to hardcode "2.4", which was a constant that no longer exists:
+ * `POINTS_PER_LINE_WIDTH` is 1 (one model width unit is one point of ink). Using
+ * `PT_PER_WIDTH` in the LABEL keeps the name honest when the calibration changes
+ * again, so this check cannot fail for a reason that is only about a label.
+ */
 check(
-  "and a preset is written at width x 2.4 points",
+  "and a preset is written at width x the canvas pen",
   Math.abs(style.strokeWidthPt("thin") - 0.5 * PT_PER_WIDTH) < 1e-9,
   String(style.strokeWidthPt("thin")),
 );
@@ -62,7 +78,7 @@ const scaled = transform.createExportContext({ bounds: { minX: 0, minY: 0, maxX:
 
 const line = { id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 } }, style: { lineWidth: "thin" } };
 
-check("at scale 1 the width is the calibrated nominal", widthIn(geometry.geometrySourceWriter(line, { transform: smallFit }))[0] === 1.2);
+check("at scale 1 the width is the calibrated nominal", widthIn(geometry.geometrySourceWriter(line, { transform: smallFit }))[0] === 0.5 * PT_PER_WIDTH);
 check(
   "Thin at 0.3488 is ~0.4186pt (1.2 x factor)",
   Math.abs(widthIn(geometry.geometrySourceWriter(line, { transform: scaled }))[0] - 0.5 * PT_PER_WIDTH * factor) < 1e-3,

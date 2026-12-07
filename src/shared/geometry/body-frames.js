@@ -1,4 +1,5 @@
 /* Engineering drawing body frames - the local geometry every attachment reads. */
+import { BEAM_HALF_DEPTH, SUPPORT_FACE_CLEARANCE } from "../rendering/latex/symbol-sizes.js";
 /*
  * A support is attached to a BODY at a point on its centreline, and is
  * drawn on the OUTSIDE of that body. Both halves of that sentence
@@ -30,13 +31,19 @@
  * depth inside the member, and the symbol has to start from the
  * member's face rather than from the centreline itself.
  *
- * The value is the drawing's own convention, and it is stated here
- * rather than in each of the several places that used to guess a
- * number: two features that disagree about how deep a beam is draw
- * their support in slightly different places, which is exactly the
- * sort of fault that is dismissed as a rounding error.
+ * The value is the SHARED table's (`BEAM_HALF_DEPTH` in
+ * `rendering/latex/symbol-sizes.js`), which the beam factory stores as
+ * `depth: 12` and both the canvas and the source writer draw with. It used to
+ * be a private `3` here, which is half the bar the rest of the application
+ * drew: a support placed on an un-resized beam was asked to start from a face
+ * three units inside the bar it is meant to clear, and a fixed support's wall
+ * was buried inside the beam by the same amount.
+ *
+ * `symbol-sizes.js` is a leaf module with no imports of its own, so reading it
+ * here does not drag the renderer - or any DOM - into the source writers that
+ * load this one outside a browser.
  */
-const DEFAULT_MEMBER_HALF_DEPTH = 3;
+const DEFAULT_MEMBER_HALF_DEPTH = BEAM_HALF_DEPTH;
 
 /*
  * THE LOCAL FRAME OF A BODY, or null if it has no usable span.
@@ -518,11 +525,12 @@ function supportPlacement(
 /*
  * How far clear of the member's face a support is drawn.
  *
- * A symbol drawn starting exactly on the face overlaps the body it
- * is supporting, and at a glance reads as though it were partly
- * inside it - which is the one thing a support must not look like.
+ * NO CLEARANCE. A symbol's apex sits exactly ON the member's face, so the
+ * triangle touches the body it supports rather than hovering a gap below it.
+ * The shared `SUPPORT_FACE_CLEARANCE` owns the figure (it is zero), so this
+ * module, the painter and the source writer cannot disagree about it.
  */
-const SUPPORT_CLEARANCE = 2;
+const SUPPORT_CLEARANCE = SUPPORT_FACE_CLEARANCE;
 
 /*
  * The angle a support's symbol is drawn at, in radians, measured in
@@ -560,6 +568,137 @@ function supportAngle(
     );
 }
 
+/*
+ * ========================================================
+ * WHICH WAY A SUPPORT'S SYMBOL HANGS, IN WORLD TERMS
+ * ========================================================
+ *
+ * The ONE answer to "where does this support point", asked by the painter, the
+ * size grip and the hit test so the symbol and the things that grip it cannot
+ * disagree.
+ *
+ *   ATTACHED   the member's outward normal - the side the symbol hangs - and
+ *              the CONTACT POINT on the member's face (the render point
+ *              stepped back by the clearance). A fixed support's wall sits ON
+ *              the face, so its contact is its render point.
+ *
+ *   FREE       the stored angle, which is a SCREEN angle: down the sheet is
+ *              +90 degrees. A support the student has not turned (0) hangs
+ *              straight down, so it is drawn upright - apex up, ground below -
+ *              exactly as it is under a level member. Any other angle is the
+ *              student's own facing, honoured as it is.
+ *
+ * The result is a unit vector and a contact point, in world coordinates. A
+ * support with no usable position answers null.
+ */
+function supportFrameFor(
+    object,
+    objects = []
+) {
+    const geometry = object?.geometry || {};
+
+    const render = geometry.position;
+
+    if (!render || !isPoint(render)) {
+        return null;
+    }
+
+    const parent = object?.parentId
+        ? (objects || []).find((candidate) => candidate.id === object.parentId)
+        : null;
+
+    const frame = parent ? frameOf(parent) : null;
+
+    if (frame) {
+        /*
+         * THE LIVE FACE, not a stored `supportOut`.
+         *
+         * `supportOut` is written by the Source writer onto its own copy of the
+         * object, so the canvas cannot rely on it: reading it left every
+         * attached support falling back to the factory's `orientation: 0` and
+         * hanging upwards. The placement is recomputed from the member itself,
+         * exactly as the painter does.
+         */
+        const attachment = attachmentPoint(frame, geometry.attachment);
+
+        const placement = attachment
+            ? supportPlacement(
+                  parent,
+                  attachment,
+                  geometry.flipped === true,
+                  { fixed: object.type === "fixed-support" }
+              )
+            : null;
+
+        const side = defaultSide(frame, geometry.flipped === true);
+
+        const out = {
+            x: frame.normal.x * side,
+            y: frame.normal.y * side
+        };
+
+        const fixed = object.type === "fixed-support";
+
+        /*
+         * THE CONTACT POINT IS THE MEMBER'S FACE, FOR EVERY SUPPORT.
+         *
+         * `render` is half the member's depth out from its centreline, which IS
+         * the face; a fixed support's `render` is the face already (its
+         * placement puts it there). The apex - the triangle's tip or the wall's
+         * near end - therefore lands ON the face, so the symbol touches the
+         * body it supports rather than floating a gap below it.
+         */
+        const face = render;
+
+        const inset = fixed ? 0 : SUPPORT_CLEARANCE;
+
+        return {
+            out,
+            /* See the free-support note below: `across` is the base on paper. */
+            across: { x: out.y, y: -out.x },
+            contact: {
+                x: face.x - out.x * inset,
+                y: face.y - out.y * inset
+            },
+            placement
+        };
+    }
+
+    /* A FREE SUPPORT. Its stored angle is a screen angle; 0 means "down". */
+    const stated = Number(geometry.orientation);
+
+    /*
+     * A SUPPORT THE STUDENT HAS NOT TURNED IS UPRIGHT.
+     *
+     * The symbol is drawn by `appendSupportSymbol` from an angle where 0 is
+     * ACROSS the sheet (`out = (cos, sin)`), while the symbol's own convention
+     * is "0 means down". Treating a stored 0 as `sin(0) = 0` therefore gave a
+     * horizontal `out` - a free support laid on its side - so an unturned one
+     * takes the "down the sheet" direction here, exactly as the painter does.
+     */
+    const radians =
+        Number.isFinite(stated) && stated !== 0 ? stated : Math.PI / 2;
+
+    const out = { x: Math.cos(radians), y: Math.sin(radians) };
+
+    return {
+        out,
+        /*
+         * `across` IS THE BASE DIRECTION ON PAPER.
+         *
+         * A world point is `contact + out * u + across * v` with y growing UP,
+         * and the painter draws the symbol in SCREEN space (y growing down)
+         * before projecting it. To land on the same pixel, the world `across`
+         * has its vertical component negated relative to the screen
+         * perpendicular - without that, a base that should be horizontal came
+         * out mirrored about the symbol's axis.
+         */
+        across: { x: out.y, y: -out.x },
+        contact: { x: render.x, y: render.y },
+        placement: null
+    };
+}
+
 const enggBodyFrames = {
     DEFAULT_MEMBER_HALF_DEPTH,
     SUPPORT_CLEARANCE,
@@ -572,7 +711,8 @@ const enggBodyFrames = {
     positionOn,
     pointAt,
     supportPlacement,
-    supportAngle
+    supportAngle,
+    supportFrameFor
 };
 
 export default enggBodyFrames;
