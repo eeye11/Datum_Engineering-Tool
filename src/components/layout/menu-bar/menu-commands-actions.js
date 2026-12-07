@@ -30,6 +30,7 @@ import { textToolRefusal } from "../toolbar/text-tools.js";
 import enggSettingsDialog from "../../../shared/ui/settings-dialog.js";
 import { zoomAtCanvasPoint } from "../workspace/viewport.js";
 import enggHelpDialog from "../../../shared/ui/help-dialog.js";
+import enggAboutDialog from "../../../shared/ui/about-dialog.js";
 import enggUserGuide from "../../../shared/guide/user-guide.js";
 import { renderProperties } from "../panels/feature-panel.js";
 import { syncWorkspaceSettingToggles } from "../workspace/sheet-controller.js";
@@ -306,9 +307,11 @@ export function showSettings(pageId) {
  * FOUR ENTRIES, TWO KINDS OF THING.
  *
  * The User Guide is an interface of its own - sections, tutorials, a tool
- * reference - so it is its own module. The other three are a short block of
- * text and a close button, which is exactly what `help-dialog.js` is for, so
- * they stay there rather than being rebuilt.
+ * reference - so it is its own module. About is a document: the product
+ * statement, the acknowledgements and the release record, with its own type
+ * hierarchy - so it is its own module too (`about-dialog.js`). The other two are
+ * a short block of text and a close button, which is exactly what
+ * `help-dialog.js` is for, so they stay there rather than being rebuilt.
  *
  * The menu item is unchanged: it still calls `showHelp("guide")`, and this
  * function is still the one place that decides what that means. So there is one
@@ -317,6 +320,10 @@ export function showSettings(pageId) {
 export function showHelp(pageId) {
   if (pageId === "guide") {
     return enggUserGuide.open();
+  }
+
+  if (pageId === "about") {
+    return enggAboutDialog.open();
   }
 
   return enggHelpDialog.open(pageId);

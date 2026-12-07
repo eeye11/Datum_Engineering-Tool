@@ -3,10 +3,10 @@
  * THE HELP DIALOGS
  * ============================================================
  *
- * Four short panels: the drawing help, the feedback route, About, and - for a
- * caller that reaches it directly - the original one-page guide. One dialog and
- * one set of content, because they are the same kind of thing - a block of text
- * the student reads and closes.
+ * Four short panels: the drawing help, the feedback route, and - for a caller
+ * that reaches them directly - the original one-page guide. One dialog and one
+ * set of content, because they are the same kind of thing - a block of text the
+ * student reads and closes.
  *
  * THE USER GUIDE IS NOT ONE OF THESE ANY MORE. Help → User Guide now opens the
  * full guide (`shared/guide/user-guide.js`): sections, tutorials and a tool
@@ -14,6 +14,11 @@
  * true one-screen summary of the workspace and the dialog is still a perfectly
  * good place to read it - but the menu does not route there, so there is one
  * User Guide and not two.
+ *
+ * ABOUT IS NOT ONE OF THESE ANY MORE EITHER. Help → About DAETUM opens the
+ * product page (`shared/ui/about-dialog.js`), which is a document rather than a
+ * block of help - it carries the acknowledgements and the release record. Its
+ * page is not kept here as a second copy: one About page, one source of truth.
  *
  * TWO HONESTY RULES, WHICH ARE THE REASON THIS IS WRITTEN OUT
  * ----------------------------------------------------------
@@ -180,26 +185,6 @@ const PAGES = {
         `,
   },
 
-  about: {
-    title: "About DAETUM",
-    body: `
-            <h4>DAETUM</h4>
-            <p>
-                An engineering drawing and statics workspace: geometry, statics
-                bodies, loads and supports, associative dimensions and analysis
-                diagrams, for working through written engineering problems.
-            </p>
-
-            <h4>Version</h4>
-            <p>
-                <strong id="datumAboutVersion">&mdash;</strong>
-            </p>
-
-            <p class="datum-help-note">
-                Version information is read from the application itself.
-            </p>
-        `,
-  },
 };
 
 /*
@@ -295,12 +280,6 @@ function open(pageId) {
   openDialog = dialog;
 
   /* The version and the summary are filled from the live application. */
-  const versionSlot = dialog.querySelector("#datumAboutVersion");
-
-  if (versionSlot) {
-    versionSlot.textContent = readVersion();
-  }
-
   const summarySlot = dialog.querySelector("#datumHelpSummary");
 
   if (summarySlot) {

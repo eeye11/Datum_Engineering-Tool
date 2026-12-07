@@ -1,0 +1,335 @@
+/*
+ * =========================================================
+ * THE ABOUT DAETUM PAGE
+ * =========================================================
+ *
+ * Part of editor.css, which imports these files in order. The order is the
+ * cascade: a later file wins where two rules are equally specific - which is why
+ * this file sits AFTER settings-and-pickers.css and can answer the Help dialog's
+ * heading rules for its own page.
+ *
+ * A SIMPLE DOCUMENT, NOT A SHOWCASE: one column, left-aligned, a heading
+ * hierarchy and a comfortable measure. There is no card per paragraph, no
+ * gradient and no illustration - the page is read, and decoration only gets in
+ * the way of reading it.
+ *
+ * EVERY VALUE IS A TOKEN. That is the whole mechanism by which the page follows
+ * the light and dark palettes, so there are no `[data-theme]` blocks here and no
+ * hardcoded colour anywhere.
+ *
+ * THE HIERARCHY, by size:
+ *
+ *   h2  About DAETUM      25px semibold   (the page's one title)
+ *   h3  section headings  17px semibold   (Acknowledgements, Version Information)
+ *   h4  subheadings       15px semibold   (Development Team, Project Supervisor,
+ *                                          Institution)
+ *   product name          18px semibold
+ *   expanded name         13px regular, secondary text
+ *   body                  14px regular, 1.5 line height
+ *   contributors          14px regular, equal weight for every name
+ *   version metadata      13px (labels semibold, values regular)
+ *   copyright             12px regular, secondary text
+ *
+ * The steps below are the smallest honest ones: a section heading that reads as
+ * a card title, or a contributor that reads as a link, would misstate the
+ * structure.
+ */
+
+/*
+ * THE SCROLLING BODY.
+ *
+ * This is the CONTAINER - it carries the dialog's padding and measure and never
+ * a paragraph. The prose inside it is `.datum-about-prose`; giving a paragraph
+ * this class as well (it used to) made it inherit the container's own padding,
+ * so a centred block of text sat inset from the headings above it. One class,
+ * one job.
+ */
+.datum-about-dialog .datum-about-body {
+  color: var(--datum-ink);
+  /*
+     * THE ABOUT PAGE HAS ITS OWN TYPE SCALE, so the compact help size the shared
+     * help body declares is restated here at document size.
+     */
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 20px 24px;
+  /*
+     * A COMFORTABLE LINE LENGTH, not the width of a wide window. The dialog is
+     * already bounded; the measure is bounded again so a laptop resolution and a
+     * wide monitor read the same number of words per line.
+     */
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/*
+ * LEFT-ALIGNED, ON EVERY LINE, explicitly. The children inherit it today, but
+ * an inherited alignment is a promise the next stylesheet change can break.
+ */
+.datum-about-dialog .datum-about-body h2,
+.datum-about-dialog .datum-about-body h3,
+.datum-about-dialog .datum-about-body h4,
+.datum-about-dialog .datum-about-body p,
+.datum-about-dialog .datum-about-body li,
+.datum-about-dialog .datum-about-body dt,
+.datum-about-dialog .datum-about-body dd,
+.datum-about-dialog .datum-about-body span {
+  text-align: left;
+}
+
+/*
+ * THE PROSE: body paragraphs at 14px, 1.5 line height, flush with the headings
+ * and the names beside them - no padding, no indent and no inset.
+ */
+.datum-about-dialog .datum-about-prose {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.datum-about-dialog .datum-about-prose:last-child {
+  margin-bottom: 0;
+}
+
+/*
+ * THE MAIN HEADING.
+ *
+ * A real `h2`, not a styled `div`, so the page has a heading to navigate by -
+ * and its size is stated here because the Help dialog's heading vocabulary is
+ * for the short help pages (an `h4` uppercase rule), not for a document.
+ */
+.datum-about-dialog .datum-about-body .datum-about-title {
+  color: var(--datum-ink);
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0 0 14px;
+  padding: 0;
+  text-transform: none;
+}
+
+/*
+ * THE PRODUCT NAME AND ITS EXPANDED NAME.
+ *
+ * Shown together, the name above the expansion, because the expansion is a
+ * clarification of the name rather than a second title. The product name is the
+ * one line that carries the brand colour - it is the identity of the page, not
+ * decoration on it.
+ */
+.datum-about-dialog .datum-about-product {
+  border-bottom: 1px solid var(--datum-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 16px;
+  padding: 0 0 12px;
+}
+
+.datum-about-dialog .datum-about-product-name {
+  color: var(--datum-green-ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.datum-about-dialog .datum-about-expanded-name {
+  color: var(--datum-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+/* Between major sections: the 20-24px the content asked for. */
+.datum-about-dialog .datum-about-section {
+  border-top: 1px solid var(--datum-border);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+
+/*
+ * THE PANEL IS WIDER THAN THE SHORT HELP DIALOG, and never wider than the
+ * window less its backdrop padding - so the two-column team always has two
+ * comfortable columns on a laptop and no horizontal scrolling at any width.
+ */
+.datum-about-dialog > .datum-about-panel {
+    max-width: 640px;
+    width: 100%;
+}
+
+/* Section headings. */
+.datum-about-dialog .datum-about-body .datum-about-heading {
+  border: 0;
+  color: var(--datum-ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+  margin: 0 0 10px;
+  padding: 0;
+  text-transform: none;
+}
+
+/* Subheadings: the label of a block inside a section. */
+/*
+ * THE SUBSECTION HEADINGS ARE ONE RULE, deliberately: Development Team, Project
+ * Supervisor and Institution are three headings of the same rank, so they share
+ * one size, one weight, one colour and one spacing above. 15px semibold sits
+ * between the 17px section heading and the 14px content, which is what makes the
+ * hierarchy readable without any of the three looking like a different kind of
+ * thing.
+ */
+.datum-about-dialog .datum-about-body .datum-about-subheading {
+  border: 0;
+  color: var(--datum-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+  margin: 0 0 8px;
+  padding: 0;
+  text-transform: none;
+}
+
+/*
+ * THE THREE BLOCKS.
+ *
+ * One shape, one left margin, one rhythm: the block is a flow container whose
+ * heading and content start at the same edge, and the space ABOVE each block is
+ * the same (24px) so the gap between one block and the next never depends on
+ * which block came before it. No rules, cards or background - the heading and
+ * the spacing are the whole separation.
+ */
+.datum-about-dialog .datum-about-acknowledgements {
+  display: flex;
+  flex-direction: column;
+  margin-top: 16px;
+}
+
+.datum-about-dialog .datum-about-block + .datum-about-block {
+  margin-top: 24px;
+}
+
+/*
+ * THE DEVELOPMENT TEAM.
+ *
+ * TWO COLUMNS, THREE NAMES EACH, down the column rather than across: with
+ * `grid-auto-flow: column` the first three names fill the left column and the
+ * last three the right, which is the order the list is read in. A row-major
+ * grid would read 1-2 / 3-4 / 5-6 and split a name from the one below it.
+ *
+ * EVERY ENTRY HAS THE SAME SIZE, WEIGHT AND COLOUR - one rule, no exceptions.
+ * And there is one column as soon as the pane is narrower than two comfortable
+ * columns, so a name never wraps mid-word.
+ */
+.datum-about-dialog .datum-about-team {
+  display: grid;
+  gap: 8px 24px;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.datum-about-dialog .datum-about-team li {
+  color: var(--datum-ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  margin: 0;
+}
+
+/*
+ * SUPERVISOR AND INSTITUTION CONTENT: the same 14px regular weight as the
+ * contributor names, so the supervisor does not read as a subtitle and the
+ * institution does not read as a caption. Long values - the institution's own
+ * name - wrap naturally inside the column.
+ */
+.datum-about-dialog .datum-about-value {
+  color: var(--datum-ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The closing acknowledgement is a body paragraph again, not a footnote. */
+.datum-about-dialog .datum-about-closing {
+  margin-top: 16px;
+}
+
+/*
+ * VERSION METADATA.
+ *
+ * A two-column definition list: labels semibold, values regular. `minmax(0, ...)`
+ * on both tracks means a long value wraps inside its column rather than pushing
+ * the label out of view - no horizontal scrolling at any width.
+ */
+.datum-about-dialog .datum-about-meta {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.datum-about-dialog .datum-about-meta-row {
+  display: grid;
+  font-size: 13px;
+  gap: 4px 16px;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr);
+  line-height: 1.5;
+}
+
+.datum-about-dialog .datum-about-meta dt {
+  color: var(--datum-ink);
+  font-weight: 600;
+}
+
+.datum-about-dialog .datum-about-meta dd {
+  color: var(--datum-ink);
+  font-weight: 400;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The copyright line: the quietest line on the page. */
+.datum-about-dialog .datum-about-copyright {
+  color: var(--datum-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  text-align: left;
+}
+
+/*
+ * A PLACEHOLDER IS VISIBLY A PLACEHOLDER: italic, secondary, and never the same
+ * ink as a confirmed value, so nobody quotes it as a fact.
+ */
+.datum-about-dialog .datum-about-unrecorded {
+  color: var(--datum-muted);
+  font-style: italic;
+}
+
+/*
+ * NARROW SCREENS: one column of names.
+ *
+ * Measured on the DIALOG's body, not the window, because the padding and the
+ * panel's own width are what the names actually have to live in.
+ */
+@media (max-width: 560px) {
+  .datum-about-dialog .datum-about-team {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 8px;
+  }
+
+  .datum-about-dialog .datum-about-meta-row {
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

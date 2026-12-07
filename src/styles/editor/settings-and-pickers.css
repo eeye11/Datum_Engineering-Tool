@@ -110,6 +110,11 @@
     margin: 0;
 }
 
+/*
+ * THE HELP PANEL'S BODY type is for the SHORT HELP PAGES. The About page styles
+ * the same element from its own sheet (`about-dialog.css`), which is imported
+ * after this file and scoped to the About dialog.
+ */
 .datum-help-panel > .datum-help-dialog-body,
 .datum-settings-panel > .datum-settings-body {
     flex: 1 1 auto;

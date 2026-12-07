@@ -20,6 +20,7 @@
  */
 @import url("./editor/workspace-chrome.css");
 @import url("./editor/settings-and-pickers.css");
+@import url("./editor/about-dialog.css");
 @import url("./editor/toolbar.css");
 @import url("./editor/side-panels.css");
 @import url("./editor/features-panel.css");
