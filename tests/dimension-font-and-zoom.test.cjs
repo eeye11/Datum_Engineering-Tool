@@ -114,10 +114,20 @@ test("the label's size is one style property, read by the canvas and the source"
 
   assert.match(source, /\\fontsize\{20(\.0+)?pt\}\{/, source);
 
-  /* The construction's own type height is in drawing units, at 20 pt of paper. */
+  /*
+   * THE CONSTRUCTION'S OWN TYPE HEIGHT is in DRAWING units, converted from the
+   * SCREEN size the canvas paints through the model's camera - not a point
+   * conversion. `fontWorld` is the space the glyphs occupy on the sheet, so
+   * it is `screenPixelsToDrawing(20, zoom)`, read through the model's own
+   * scale rather than retyped.
+   */
+  /* The construction height is the screen box at the 1:1 reference - not
+   * divided by the current zoom, which would make it a viewport figure. */
+  const { BASE_PIXELS_PER_UNIT } = require(locate("canvas-typography.js"));
+  const expectedFontWorld = 20 / BASE_PIXELS_PER_UNIT;
   assert.ok(
-    near(graphics.label.fontWorld, 20 / layout.POINTS_PER_MM, 1e-9),
-    "20 pt is 20/2.835 mm of type in a drawing whose unit is 1 mm",
+    near(graphics.label.fontWorld, expectedFontWorld, 1e-9),
+    "the reserved height is the screen box in drawing units",
   );
   void model;
 });

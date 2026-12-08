@@ -53,7 +53,8 @@ test('canvas glyphs, editing textarea, and selection bounds respect typography',
   * module never had.
   */
  assert.equal(Number(text.querySelector('tspan').getAttribute('dy')),24*1.8);
- assert.equal(Number(text.getAttribute('x')),450+8*3.6);
+ /* The indent is a WORLD length, through the model's camera scale. */
+ assert.ok(Math.abs(Number(text.getAttribute('x')) - (450 + 8 * model.BASE_PIXELS_PER_UNIT)) < 1e-9);
  const before=annotations.textBoundsOf(note,state);
  const smaller=annotations.textBoundsOf({...note,style:{...note.style,fontSize:12}},state);
  assert.ok(before.maxX-before.minX>smaller.maxX-smaller.minX);

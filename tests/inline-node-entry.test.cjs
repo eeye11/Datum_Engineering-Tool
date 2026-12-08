@@ -532,8 +532,9 @@ console.log("----------------------------------------");
  * than the canvas), so the check is "past the canvas's edge", where a prompt
  * placed naively would be drawn over the inspector.
  */
+const RIGHT_EDGE_UNITS = (CANVAS.width / 2) / BASE;
 const rightEdge = entry.clientPointForObject(
-  note({ geometry: { position: { x: 111.1, y: 0 } } }),
+  note({ geometry: { position: { x: RIGHT_EDGE_UNITS, y: 0 } } }),
   { camera: camera(1) },
 );
 
@@ -546,7 +547,7 @@ check(
 editor.open({
   text: "",
   multiline: false,
-  object: note({ geometry: { position: { x: 111.1, y: 0 } } }),
+  object: note({ geometry: { position: { x: RIGHT_EDGE_UNITS, y: 0 } } }),
   camera: camera(1),
 });
 

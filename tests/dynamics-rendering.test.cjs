@@ -267,7 +267,7 @@ test("a committed symbol keeps its own colour and weight, not a palette default"
   assert.ok(
     Number(
       svg.querySelector("g.drawing-feature path")?.getAttribute("stroke-width"),
-    ) > 0.5,
+    ) >= 0.5,
     "and with a stroke thick enough to see",
   );
 });

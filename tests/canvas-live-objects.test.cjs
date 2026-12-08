@@ -231,11 +231,11 @@ test("the Sum tool places a circle with two signed inputs and one output", async
   assert.equal(drawingState.activeTool, "select");
   /*
    * THE SUM'S DRAWN RADIUS. The tool stores 18 model units, and the canvas
-   * projects a unit at `BASE_PIXELS_PER_UNIT` (3.6) pixels at zoom 1 - so the
-   * circle on screen is 64.8px. The old 43.2 was 18 x 2.4, the scale before
-   * it was raised so the position marked 150 reads 100.
+   * projects a unit at `BASE_PIXELS_PER_UNIT` pixels at zoom 1 - read from
+   * the MODEL, not retyped here: this ratio moved from a flat 2.4 to 3.6 to
+   * the paper millimetre, and a copied literal goes stale each time.
    */
-  assert.ok(Math.abs(Number(liveSum.querySelector("circle")?.getAttribute("r")) - 18 * 3.6) < 0.001);
+  assert.ok(Math.abs(Number(liveSum.querySelector("circle")?.getAttribute("r")) - 18 * model.BASE_PIXELS_PER_UNIT) < 0.001);
   assert.equal(liveSum.querySelectorAll("circle").length, 4, "the Sum has three nodes and its body");
   assert.deepEqual([...liveSum.querySelectorAll("text")].map((text) => text.textContent), ["+", "+"]);
   assert.equal(objectAtPoint({ x: 150, y: 0 })?.id, sum.id, "the circle interior selects the Sum");
@@ -462,7 +462,8 @@ test("and every declared width is a nominal preset at the drawing's one factor",
    * presets - which is the whole contract in one assertion.
    */
   const factor = exportTransformFor(drawingState.objects).factor;
-  const presets = [0.1, 0.2, 0.4, 0.6, 0.8, 1.2, 1.6];
+  const { THICKNESS_PRESETS } = require(locate("tikz-style.js"));
+  const presets = Object.values(THICKNESS_PRESETS);
 
   for (const width of declared) {
     const nominal = width / factor;

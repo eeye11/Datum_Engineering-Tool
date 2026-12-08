@@ -486,6 +486,50 @@ export function beginManipulationDrag(
     }
 
     /*
+     * A PRESS ON AN UNSELECTED FEATURE'S BODY SELECTS IT AND ARMS THE MOVE.
+     *
+     * The box-owner branch above only answers for features that are already
+     * selected, so a press on a feature nobody had selected fell through to
+     * nothing - the student had to click to select, release, and press AGAIN
+     * to move, which is the two-gesture dance the grab-and-drag rule exists
+     * to prevent. The press selects the feature (the same rule the canvas
+     * click applies) and arms a PENDING body drag, exactly as the selected
+     * case does: the move begins on the first `pointermove` that actually
+     * travels, so a press that stays put is still a plain click.
+     *
+     * A DIMENSION AND AN ANNOTATE FEATURE KEEP THEIR OWN ARMS BELOW - a press
+     * on their words is an offset move, not a body move - so they are not
+     * claimed here.
+     */
+    if (
+        pointed &&
+        !selectedIds.includes(pointed.id) &&
+        pointed.type !== "dimension" &&
+        pointed.type !== "annotate"
+    ) {
+        enggDrawingState.selectObject(drawingState, pointed.id);
+
+        editorState.manipulationDrag = {
+            pointerId: event.pointerId,
+            object: pointed,
+            kind: "body",
+
+            /* ARMED, NOT CLAIMED - the same pending contract as above. */
+            pending: true,
+            moved: false,
+            start: { ...point },
+            anchor: { ...point },
+            originals: {
+                [pointed.id]: JSON.parse(JSON.stringify(pointed))
+            }
+        };
+
+        drawingCanvas.setPointerCapture(event.pointerId);
+
+        return true;
+    }
+
+    /*
      * A press on an object body that is not a handle of a SELECTED feature and
      * not covered by a box is left to the selection path below.
      */

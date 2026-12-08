@@ -27,7 +27,8 @@ test('linear text clears the measurement line on both sides and at different zoo
   const g=dimensions.graphicsFor(d,state),[a,b]=g.line;
   const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
   const distance=Math.abs((g.textFrame.x-a.x)*dy-(g.textFrame.y-a.y)*dx)/length;
-  const size=dimensionLabelSize(d.content,state);
+  /* The label AS DRAWN: the dimension's own style, not a styleless default. */
+  const size=dimensionLabelSize(d.content,state,d.style);
   assert.ok(distance>=size.halfHeight+size.gap-1e-8,`${zoom} ${mode}: text must clear the line`);
  }
 });
@@ -38,7 +39,7 @@ test('angle labels are outside the arc and square, including long multiline labe
   const other=model.addObject(state,model.geometryFactories.line({x:0,y:0},{x:100*Math.cos(radians),y:100*Math.sin(radians)}));
   const d=model.geometryFactories.dimension({dimensionType:'angular',dimensionKind:'variable',content:'WW angle\n90°',refs:[{featureId:line.id,anchor:'start',endAnchor:'end'},{featureId:other.id,anchor:'start',endAnchor:'end'}],placement:{x:25*Math.cos(radians/2),y:25*Math.sin(radians/2)}});
   for(const zoom of [.5,1,2]){
-   state.camera.zoom=zoom;const g=dimensions.graphicsFor(d,state),size=dimensionLabelSize(d.content,state);
+   state.camera.zoom=zoom;const g=dimensions.graphicsFor(d,state),size=dimensionLabelSize(d.content,state,d.style);
    const bx=Math.cos(radians/2),by=Math.sin(radians/2);
    const nearText=g.textFrame.x*bx+g.textFrame.y*by-size.halfWidth*Math.abs(bx)-size.halfHeight*Math.abs(by);
    const farMarker=Math.max(...g.arc.map(p=>p.x*bx+p.y*by));

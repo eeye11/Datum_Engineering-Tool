@@ -1,8 +1,10 @@
 /* Layout shared by placement, measurement, preview, and export. */
 import { noteTextStyle, noteTextWidth } from "../typography/note-text-style.js";
 import {
+  BASE_PIXELS_PER_UNIT,
   DEFAULT_CANVAS_FONT_PX,
   SECONDARY_FONT_PX,
+  POINTS_PER_MM,
   fontSizeOf,
   screenPixelsToDrawing,
 } from "../typography/canvas-typography.js";
@@ -40,8 +42,17 @@ export function frameCenter(frame) {
  * the Features panel, the quick-access control and the source. It becomes
  * millimetres through the single conversion below.
  */
+/*
+ * THE ONE CALIBRATION, IMPORTED. This used to be a private `72 / 25.4`, which
+ * disagreed with the model's `72.27 / 25.4` by 0.4% - and every place that
+ * compared a dimension's reserved box against the source's own `\fontsize`
+ * or against the canvas scale drifted by that much. One constant, from
+ * `canvas-typography.js`, which states it beside the camera calibration.
+ */
 export const MM_PER_INCH = 25.4;
-export const POINTS_PER_MM = 72 / MM_PER_INCH;
+void MM_PER_INCH;
+
+export { POINTS_PER_MM };
 
 /* A printed point size, in drawing units (mm). */
 export function pointsToWorld(points) {
@@ -239,7 +250,16 @@ export function dimensionLabelSize(text, state = {}, style = {}) {
    * came to sit ON its dimension line: the line stood off by a clearance the
    * glyphs never used.
    */
-  const fontWorld = screenPixelsToDrawing(fontSize, zoom);
+  /*
+   * THE RESERVED TYPE HEIGHT IS THE SCREEN BOX, IN DRAWING UNITS, AT THE 1:1
+   * REFERENCE - deliberately NOT divided by the current zoom. This is a
+   * CONSTRUCTION figure: how much room the dimension reserves for its number
+   * on the sheet. It feeds the line's stand-off and the placement limits, and
+   * a viewport change must not move the drawing's construction - which is
+   * exactly the invariant the zoom suite pins. The zoom conversion happens
+   * when the box is PLACED on screen, never when the room is decided.
+   */
+  const fontWorld = screenPixelsToDrawing(fontSize);
 
   const width = noteTextWidth(text, typography, fontWorld);
   const height = lines.length * fontWorld * typography.lineSpacing;
@@ -264,7 +284,15 @@ export function dimensionLabelSize(text, state = {}, style = {}) {
      * the dimension line does not walk away from the geometry it measures
      * because its number got bigger.
      */
-    gap: 6 / 2.4,
+    /*
+     * THE GAP IS A SCREEN PIXEL MEASURE, converted to drawing units at the
+     * model's own camera scale. It used to be divided by 2.4 - the flat
+     * pixels-per-unit from before the calibration - which made the clearance
+     * 58% bigger than the space the painter reserves, so at low zoom a
+     * label could sit ON its line. The divisor is BASE_PIXELS_PER_UNIT,
+     * stated once in the typography module.
+     */
+    gap: 6 / BASE_PIXELS_PER_UNIT,
 
     /** The type height in drawing units, so a caller can offset by one line. */
     fontWorld,

@@ -32,6 +32,18 @@
  * dragging the model in.
  */
 import enggStaticsLabel from "../../geometry/statics-label.js";
+import enggDrawingStateModule from "../../model/drawing-state.js";
+
+/*
+ * THE SCALE THE SHEET PROJECTS AT.
+ *
+ * `BASE_PIXELS_PER_UNIT` is a property of the MODEL MODULE, not of a drawing
+ * state object - so a caller's `state` cannot carry it. The module is the one
+ * statement of the ratio, and reading it here is what makes a prompt land on
+ * the node it names rather than a stale-literal distance away.
+ */
+const basePixelsPerUnit = () =>
+  Number(enggDrawingStateModule?.BASE_PIXELS_PER_UNIT) || 3.6;
 
 /* The DOM element the drawing is painted into. */
 export function canvasElement() {
@@ -72,14 +84,25 @@ export function canvasBounds(element = canvasElement()) {
  * third and fourth arguments exist so this can be used with no drawing state at
  * all - a test, or a caller holding a saved viewport.
  */
-export function createProjection(camera, size, basePixelsPerUnit = 3.6) {
+export function createProjection(camera, size, basePixelsPerUnit) {
   const c = camera || {};
   const zoom = Number(c.zoom) || 1;
   const panX = Number(c.panX) || 0;
   const panY = Number(c.panY) || 0;
   const width = Number(size?.width) || 0;
   const height = Number(size?.height) || 0;
-  const scale = (Number(basePixelsPerUnit) || 3.6) * zoom;
+
+  /*
+   * THE MODEL'S OWN SCALE, not a copied literal. The canvas projects a drawing
+   * unit at `BASE_PIXELS_PER_UNIT x zoom` (see `drawing-state.js`), and a prompt
+   * projected at any other figure lands away from the node it names - by the
+   * node's own distance times the difference, growing with the zoom. The
+   * literal is only the fallback for a page with no model at all.
+   */
+  const scale =
+    (Number(basePixelsPerUnit) ||
+      Number(globalThis.enggDrawingState?.BASE_PIXELS_PER_UNIT) ||
+      3.6) * zoom;
 
   return {
     scale,
@@ -122,7 +145,12 @@ export function worldToClient(point, options = {}) {
   const projection = createProjection(
     camera,
     bounds,
-    options.basePixelsPerUnit,
+    /*
+     * THE STATE THE CALLER PASSED IS THE FIRST SOURCE OF THE SCALE - a test
+     * or a saved-viewport caller projects through ITS model, and a global is
+     * not guaranteed to be the same one.
+     */
+    options.basePixelsPerUnit || basePixelsPerUnit(),
   );
 
   const local = projection.toPixels(point || centreOf(bounds));
@@ -159,7 +187,7 @@ export function worldToCanvas(point, options = {}) {
   const projection = createProjection(
     camera,
     bounds,
-    options.basePixelsPerUnit,
+    options.basePixelsPerUnit || basePixelsPerUnit(),
   );
 
   const local = projection.toPixels(point || centreOf(bounds));

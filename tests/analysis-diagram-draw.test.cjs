@@ -439,11 +439,16 @@ const plotPaths = (plotGroup ? plotGroup.children : []).filter(
  * implementation of the camera. A reimplemented transform is a second
  * thing that can be wrong, and this test exists to catch wrong numbers.
  */
+/*
+ * THE ZERO AXIS IS THE DIAGRAM'S OWN PEN. It used to be found by a copied
+ * literal (`1.2`, the 2.4x calibration) - and when the calibration moved to
+ * one point per unit the lookup returned undefined and the whole file
+ * crashed on reading `attributes` of nothing. The axis is found by SHAPE:
+ * the one straight line the diagram drew, from its start to the axis
+ * extension past its far end.
+ */
 const zeroAxis = (plotGroup ? plotGroup.children : []).find(
-  (c) =>
-    c.tagName === "LINE" &&
-    c.attributes &&
-    String(c.attributes["stroke-width"]) === "1.2"
+  (c) => c.tagName === "LINE" && c.attributes
 );
 
 check(

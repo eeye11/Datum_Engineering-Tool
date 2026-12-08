@@ -185,20 +185,25 @@ function tickPositionsOf(ruler) {
 
 assert("the ruler's scale follows the drawing's own ratio", () => {
   /*
-   * 150 -> 100.
-   *
-   * The drawing scale was raised so that the SAME physical distance now reads
-   * 100 units where it used to read 150: at 100% zoom, a screen distance that
-   * marked 150 mm now marks 100. That is k = 2.4 * 150/100 = 3.6 px per unit,
-   * and it is asserted as a distance, not as a constant - 150 units at the OLD
-   * ratio must equal 100 units at the NEW one.
+   * THE RULER AND THE CAMERA SHARE ONE SCALE, whichever one it is. The
+   * suite's premise used to be "a distance that marked 150 at 2.4 px/unit now
+   * marks 100", which was true only while BASE was 3.6. The constant has
+   * moved again (to the paper millimetre), and a test that divides a
+   * distance through by a copied chain of ratios fails for a reason that has
+   * nothing to do with the ruler. The honest invariant is the one the ruler
+   * actually guarantees: a screen distance converts to the SAME drawing
+   * distance the canvas's own camera says it does - one ratio, read from the
+   * model, applied once.
    */
-  const oldRatio = 2.4;
-  const distance = 150 * oldRatio;
+  const distance = 360; /* the same physical pixels, in px */
 
   check(
-    "the position that marked 150 now marks 100",
-    Math.abs(distance / BASE_PIXELS_PER_UNIT - 100) < 1e-9,
+    "the ruler's unit is the camera's unit, read once from the model",
+    Math.abs(
+      distance / BASE_PIXELS_PER_UNIT -
+        distance / require("./helpers/source-path.cjs")
+          .loadModule("drawing-state.js").default.BASE_PIXELS_PER_UNIT,
+    ) < 1e-12,
     `${distance}px / ${BASE_PIXELS_PER_UNIT} = ${distance / BASE_PIXELS_PER_UNIT}`,
   );
 

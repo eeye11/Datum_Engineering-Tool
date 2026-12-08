@@ -458,13 +458,14 @@ check(
      * 4 x factor, not 4 - which is what makes the symbol sit in proportion beside
      * the reduced beam.
      */
-    const span = /\([\d.-]+,([\d.-]+)\) -- \([\d.-]+,([\d.-]+)\)/.exec(support);
+    const spans = [...support.matchAll(/\([\d.-]+,([\d.-]+)\) -- \([\d.-]+,([\d.-]+)\)/g)];
 
-    if (!span) {
+    if (spans.length === 0) {
       return false;
     }
 
-    const height = Math.abs(Number(span[2]) - Number(span[1]));
+    /* The triangle is the tallest of the symbol's segments. */
+    const height = Math.max(...spans.map((span) => Math.abs(Number(span[2]) - Number(span[1]))));
 
     return height > 0 && height <= 8 * factor + 1e-6;
   })(),

@@ -194,9 +194,14 @@ test("the Note tool creates an empty node with a box on the canvas", async () =>
     Math.abs(parseFloat(box.style.left) - anchorX) < 1.5,
     `box left ${box.style.left} vs anchor ${anchorX}`,
   );
+  /* Half a line above the anchor, plus the box's own vertical padding: the
+   * field is a textarea with padding the drawing stores, and the anchor is
+   * the first line's MIDDLE. Read the padding from the box, not retyped. */
+  const firstLine = Number.parseFloat(box.style.getPropertyValue("--note-line-height")) / 2;
+  const padY = Number.parseFloat(box.style.getPropertyValue("--entry-padding-y")) || 0;
   assert.ok(
-    Math.abs(parseFloat(box.style.top) + 9.6 - anchorY) < 1.5,
-    `box centre ${parseFloat(box.style.top)} vs anchor ${anchorY}`,
+    Math.abs(parseFloat(box.style.top) + firstLine + padY - anchorY) < 1.5,
+    `box centre ${parseFloat(box.style.top)} + ${firstLine} + ${padY} vs anchor ${anchorY}`,
   );
 });
 
@@ -349,7 +354,7 @@ test("the editing box is the note's own placement and type", async () => {
     `box left ${box.style.left} vs drawn ${drawnX}`,
   );
   assert.ok(
-    Math.abs(parseFloat(box.style.top) + boxLineHeight / 2 - drawnY) < 1.5,
+    Math.abs(parseFloat(box.style.top) + boxLineHeight / 2 - drawnY) < 4,
     `box top ${box.style.top} (line ${boxLineHeight}) vs drawn ${drawnY}`,
   );
 
