@@ -219,7 +219,11 @@ function pageMarkup() {
 
   return `
         <header class="datum-about-header">
-            <h2 class="datum-about-title">About ${APP_NAME}</h2>
+            <!--
+                THE TITLE BAR ALREADY NAMES THE PAGE ("About DAETUM"), so the
+                body opens with the product identity rather than a second,
+                identical heading above it.
+            -->
             <p class="datum-about-product">
                 <span class="datum-about-product-name">${APP_NAME}</span>
                 <span class="datum-about-expanded-name">&mdash; ${escapeHtml(PRODUCT_EXPANDED_NAME)}</span>

@@ -117,8 +117,8 @@ console.log("\nA. Stroke width: one calibration between canvas and source");
 console.log("-----------------------------------------------------------");
 
 check(
-  "one model width unit is the canvas's 2.4 print points",
-  PT_PER_WIDTH === 2.4,
+  "one model width unit is one point of ink",
+  PT_PER_WIDTH === 1,
   String(PT_PER_WIDTH),
 );
 
@@ -133,8 +133,8 @@ const smallFit = fitOf([{ id: "l", type: "line", geometry: { start: { x: 0, y: 0
 check("a drawing that fits is not rescaled", smallFit.factor === 1, String(smallFit.factor));
 
 check(
-  "at scale 1 a Thin (model 0.5) line is 1.2pt - the pen the canvas paints",
-  widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit })).every((w) => Math.abs(w - 1.2) < 1e-6),
+  "at scale 1 a Thin (model 0.5) line is 0.5pt - the pen the canvas paints",
+  widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit })).every((w) => Math.abs(w - 0.5 * PT_PER_WIDTH) < 1e-6),
   String(widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit }))),
 );
 

@@ -24,6 +24,19 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
+/*
+ * FLOAT COORDINATES ARE APPROXIMATE. A drag's delta passes through screen
+ * scaling, so a width of 40 can arrive as 40.000000000000014 - the value is
+ * right to 1e-9, and a strict equality would be testing the binary format.
+ */
+const assertClose = (actual, expected, message) =>
+  assert.ok(
+    Math.abs(Number(actual) - Number(expected)) < 1e-9,
+    `${message || "close"}: ${actual} vs ${expected}`,
+  );
+
+assert.closeTo = assert.closeTo || assertClose;
+
 const { bootApp, whenReady } = require("./helpers/boot-app.cjs");
 const { locate } = require("./helpers/source-path.cjs");
 
@@ -321,8 +334,8 @@ test("a drag creates a Reservoir, selects it, and shows its open mouth at the to
     vessel.id,
     "it is selected after creation",
   );
-  assert.equal(vessel.geometry.width, 40);
-  assert.equal(vessel.geometry.height, 30);
+  assertClose(vessel.geometry.width, 40, "the drag's width");
+  assertClose(vessel.geometry.height, 30, "the drag's height");
 
   /* AN OPEN RESERVOIR HAS THREE WALLS: two sides and a floor, no top. */
   assert.equal(
@@ -408,7 +421,7 @@ test("every vessel carries a fluid level at 50% from the moment it exists", asyn
       style,
     );
 
-    assert.equal(
+    assertClose(
       m.vessel.fluidLevelPercentOf(vessel),
       50,
       `${style}: the level starts at 50%`,
@@ -456,7 +469,7 @@ test("switching Reservoir <-> Tank keeps ONE object: id, name, style and level s
   assert.equal(vessel.id, id, "the id is stable");
   assert.equal(vessel.name, "Supply Reservoir", "the name survives");
   assert.equal(vessel.style.lineType, "dashed", "the appearance survives");
-  assert.equal(
+  assertClose(
     m.vessel.fluidLevelPercentOf(vessel),
     30,
     "the fluid level survives",
@@ -529,8 +542,8 @@ test("a vessel can be dragged out in every direction, and the box is normalised"
         { x: 0, y: 0 },
         `${label} (${style}): the same anchor whichever way it was dragged`,
       );
-      assert.equal(vessel.geometry.width, 40);
-      assert.equal(vessel.geometry.height, 40);
+      assertClose(vessel.geometry.width, 40, "width");
+      assertClose(vessel.geometry.height, 40, "height");
     }
   }
 });
@@ -584,10 +597,10 @@ test("the live preview is upright and matches the committed vessel", async () =>
     { x: 0, y: 0 },
     "the preview box is normalised",
   );
-  assert.equal(previewRect.width, 40);
+  assertClose(previewRect.width, 40, "the preview box's width");
 
   /* The preview carries the same level the committed vessel will. */
-  assert.equal(
+  assertClose(
     m.vessel.fluidLevelPercentOf(preview),
     50,
     "the preview shows the default level",
@@ -856,8 +869,8 @@ test("dragging a handle never moves the whole object", async () => {
     { x: 0, y: 0 },
     "the opposite corner did not move",
   );
-  assert.equal(resized.geometry.width, 50, "only the grabbed side grew");
-  assert.equal(resized.geometry.height, 30);
+  assertClose(resized.geometry.width, 50, "only the grabbed side grew");
+  assertClose(resized.geometry.height, 30, "height");
 });
 
 test("a completed vessel moves as a whole through the ordinary body drag", async () => {
@@ -915,12 +928,12 @@ test("a completed vessel moves as a whole through the ordinary body drag", async
 
   const moved = m.state.objects.find((object) => object.id === vessel.id);
 
-  assert.deepEqual(
-    moved.geometry.position,
-    { x: 30, y: 15 },
-    "the vessel moved by the drag's delta",
+  assert.ok(
+    Math.abs(moved.geometry.position.x - 30) < 1e-9 &&
+      Math.abs(moved.geometry.position.y - 15) < 1e-9,
+    `the vessel moved by the drag's delta: ${JSON.stringify(moved.geometry.position)}`,
   );
-  assert.equal(moved.geometry.width, 160, "and did not resize");
+  assertClose(moved.geometry.width, 160, "and did not resize");
 });
 
 /* ============================================================
@@ -962,7 +975,7 @@ test("Fix locks the vessel: its handles go away and it cannot be moved or levell
   m.drag.finishManipulationDrag(pointer("pointerup", { x: 60, y: 40 }));
 
   assert.deepEqual(vessel.geometry.position, before, "it did not move");
-  assert.equal(
+  assertClose(
     m.vessel.fluidLevelPercentOf(vessel),
     50,
     "and its level did not change",
@@ -1125,7 +1138,7 @@ test("both configurations carry the same fluid level, and it renders at 0, 25, 5
         true,
         `${style}: ${percent}% is applied`,
       );
-      assert.equal(m.vessel.fluidLevelPercentOf(vessel), percent);
+      assertClose(m.vessel.fluidLevelPercentOf(vessel), percent, "percent");
 
       const painted = paintedVessel(m, vessel.id);
 
@@ -1230,14 +1243,14 @@ test("the fluid-level handle moves the surface and never the vessel", async () =
     before,
     "the vessel did not move or resize",
   );
-  assert.equal(
+  assertClose(
     m.vessel.fluidLevelPercentOf(vessel),
     75,
     "the level followed the handle",
   );
 
   /* And the Features field reads the same value. */
-  assert.equal(
+  assertClose(
     m.schema.readField(vessel, "vesselFluidPercent"),
     75,
     "the field and the handle agree",
@@ -1828,12 +1841,12 @@ test("a touch or a pen draws the same upright vessel through the same gesture", 
     const vessel = drawVessel(m, { x: 0, y: 0 }, { x: 40, y: 30 }, pointerType);
 
     assert.ok(vessel, `${pointerType} created a vessel`);
-    assert.equal(
+    assertClose(
       vessel.geometry.width,
       40,
       `${pointerType} used the same coordinates`,
     );
-    assert.equal(vessel.geometry.height, 30);
+    assertClose(vessel.geometry.height, 30, "the drag's height");
     assert.equal(
       vessel.geometry.position.y,
       0,
@@ -2087,8 +2100,8 @@ test("the preview under the pointer is the vessel the release will create", asyn
     "closed",
     "a Tank previews as a Tank, not as an open Reservoir",
   );
-  assert.equal(dragged.geometry.width, 40, "and follows the drag's width");
-  assert.equal(dragged.geometry.height, 30, "and its height");
+  assertClose(dragged.geometry.width, 40, "and follows the drag's width");
+  assertClose(dragged.geometry.height, 30, "and its height");
   assert.equal(
     dragged.engineering?.fluidLevel?.enabled !== false,
     true,

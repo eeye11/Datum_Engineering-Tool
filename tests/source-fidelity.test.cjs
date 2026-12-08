@@ -14,16 +14,14 @@
  *
  * WHY THE NUMBERS BELOW.
  *
- * The Drawing Space shows the compiled picture with each stroke rescaled from
- * its print width to the model's screen width (`showStrokesAtScreenWidth`):
+ * The canvas paints one unit of `lineWidth` as ONE unit of ink, and the source
+ * states the same number in points:
  *
- *     screen px = lineWidth x 2.4
+ *     print pt = lineWidth x POINTS_PER_LINE_WIDTH   (= 1)
  *
  * The same relation has to hold in the other direction as well, or the picture
  * is drawn at one weight in the editor and another in every external renderer.
- * So a style's pen width must be `lineWidth x 2.4` POINTS, and that is what the
- * width assertions state. It is a conversion, not a magic number: the constant
- * is read from the canvas's own module in the last section.
+ * The constant is read from the canvas's own module in the last section.
  */
 
 const path = require("path");
@@ -109,15 +107,15 @@ console.log("------------");
 const thinLine = geometry.geometrySourceWriter(lineObject());
 
 check(
-  "a Thin line is written at the model's 0.5 stroke, calibrated to 1.2pt",
-  widthIn(thinLine).every((width) => Math.abs(width - 1.2) < 1e-6),
+  "a Thin line is written at the model's 0.5 stroke, calibrated to 0.5pt",
+  widthIn(thinLine).every((width) => Math.abs(width - 0.5 * style.POINTS_PER_LINE_WIDTH) < 1e-6),
   thinLine,
 );
 const thickLine = geometry.geometrySourceWriter(lineObject({ lineWidth: "thick" }));
 
 check(
-  "a Thick line is written at its 1.0 stroke, calibrated to 2.4pt",
-  widthIn(thickLine).every((width) => Math.abs(width - 2.4) < 1e-6),
+  "a Thick line is written at its 1.0 stroke, calibrated to 1pt",
+  widthIn(thickLine).every((width) => Math.abs(width - style.POINTS_PER_LINE_WIDTH) < 1e-6),
   thickLine,
 );
 
@@ -535,7 +533,7 @@ const canvasConstants = require(path.join(projectRoot, "src", "shared", "renderi
 
 check(
   "the canvas keeps its own screen scale",
-  canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH === 2.4,
+  canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH === canvasConstants.POINTS_PER_LINE_WIDTH,
   `${canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH}`,
 );
 

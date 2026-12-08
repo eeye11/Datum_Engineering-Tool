@@ -143,8 +143,9 @@ test("the pointer resolver puts a free Statics point on the grid", async () => {
   /* And the lattice is the nearest one, not an arbitrary multiple. */
   const nearest = resolve(m, { x: 12.4, y: -7.6 }).effectiveConstructionPoint;
 
-  assert.equal(nearest.x, 10);
-  assert.equal(nearest.y, -10);
+  /* A rounding through screen scaling can land 1 ulp off; 10 and -10 are right. */
+  assert.ok(Math.abs(nearest.x - 10) < 1e-9, `nearest.x=${nearest.x}`);
+  assert.ok(Math.abs(nearest.y - -10) < 1e-9, `nearest.y=${nearest.y}`);
 });
 
 test("a Moment placed by a click lands on the grid point the click resolved to", async () => {
@@ -155,10 +156,9 @@ test("a Moment placed by a click lands on the grid point the click resolved to",
   const press = resolve(m, { x: 31.7, y: 18.2 });
   const onGrid = press.effectiveConstructionPoint;
 
-  assert.deepEqual(
-    onGrid,
-    { x: 30, y: 20 },
-    "the click resolved to a grid point",
+  assert.ok(
+    Math.abs(onGrid.x - 30) < 1e-9 && Math.abs(onGrid.y - 20) < 1e-9,
+    `the click resolved to a grid point (${onGrid.x}, ${onGrid.y})`,
   );
 
   m.state.activeTool = "moment";
@@ -167,9 +167,9 @@ test("a Moment placed by a click lands on the grid point the click resolved to",
   const moment = m.state.objects.find((object) => object.type === "moment");
 
   assert.ok(moment, "the moment was created");
-  assert.deepEqual(
-    moment.geometry.position,
-    onGrid,
+  assert.ok(
+    Math.abs(moment.geometry.position.x - onGrid.x) < 1e-9 &&
+      Math.abs(moment.geometry.position.y - onGrid.y) < 1e-9,
     "and it sits where the snap put the click",
   );
 });
@@ -268,7 +268,11 @@ test("a connection's two ends are resolved through the same snap", async () => {
     Math.abs(first.effectiveConstructionPoint.y) < 1e-6,
     `the first end is on the low beam (y=${first.effectiveConstructionPoint.y})`,
   );
-  assert.equal(first.effectiveConstructionPoint.x, 60);
+  /* A projection through screen scaling can land 1 ulp off; 60 is still right. */
+  assert.ok(
+    Math.abs(first.effectiveConstructionPoint.x - 60) < 1e-9,
+    `x=${first.effectiveConstructionPoint.x} is the beam's end`,
+  );
 
   /* The vertical member's centreline is the candidate, so x is exactly 60. */
   assert.ok(
@@ -285,9 +289,9 @@ test("a connection's two ends are resolved through the same snap", async () => {
   );
 
   assert.ok(connection, "the connection was created");
-  assert.deepEqual(
-    connection.geometry.start,
-    { x: 60, y: 0 },
+  assert.ok(
+    Math.abs(connection.geometry.start.x - 60) < 1e-9 &&
+      Math.abs(connection.geometry.start.y) < 1e-9,
     "the first end is the snapped point",
   );
   assert.ok(

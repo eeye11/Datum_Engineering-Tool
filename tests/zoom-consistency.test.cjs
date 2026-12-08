@@ -227,7 +227,7 @@ process.on("uncaughtException", (error) => {
       const line = svg.querySelector("line");
       const width = line ? Number(line.getAttribute("stroke-width")) : null;
 
-      return { weight, zoom, screenWidth: width * zoom };
+      return { weight, zoom, strokeWidth: width };
     });
   });
 
@@ -249,7 +249,7 @@ process.on("uncaughtException", (error) => {
     /*
      * A PEN IS A DRAWING LENGTH, AND THE CAMERA CARRIES IT ONCE.
      *
-     * `stroke-width` is emitted in DRAWING pixels, so the browser paints it
+     * `stroke-width` is emitted in DRAWING units, so the browser paints it
      * `zoom` times over - exactly as it paints the coordinates. The width in the
      * attribute is therefore CONSTANT at every zoom, and the width on the SCREEN
      * grows with the drawing, which is what keeps a line's proportion to the
@@ -257,13 +257,12 @@ process.on("uncaughtException", (error) => {
      *
      * The assertion is the one that matters: the weight is identical at 25%, at
      * 100% and at 400%. It used to be divided by the zoom, which made a line
-     * thinner as the student zoomed IN - and before that it came from a flat 2.4
-     * pixels, which disagreed with the source's own unit.
+     * thinner as the student zoomed IN.
      */
     check(
-      `weight ${row.weight} at ${row.zoom}x paints ${(row.weight * model.BASE_PIXELS_PER_UNIT * row.zoom).toFixed(2)} px`,
-      Math.abs(row.screenWidth - row.weight * model.BASE_PIXELS_PER_UNIT * row.zoom) < 0.35,
-      `painted ${row.screenWidth}`,
+      `weight ${row.weight} at ${row.zoom}x states ${row.weight.toFixed(2)} units`,
+      Math.abs(row.strokeWidth - row.weight) < 0.35,
+      `stated ${row.strokeWidth}`,
     );
   });
 

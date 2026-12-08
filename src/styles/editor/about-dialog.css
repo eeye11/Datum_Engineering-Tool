@@ -54,11 +54,11 @@
   line-height: 1.5;
   padding: 20px 24px;
   /*
-     * A COMFORTABLE LINE LENGTH, not the width of a wide window. The dialog is
-     * already bounded; the measure is bounded again so a laptop resolution and a
-     * wide monitor read the same number of words per line.
+     * THE BODY FILLS ITS PANEL. The dialog is already bounded (640px), so a
+     * second measure here only shrank the text column inside the panel and
+     * left a strip of empty panel to its right. The panel's own width IS the
+     * page's measure, so the body takes all of it.
      */
-  max-width: 68ch;
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -94,22 +94,10 @@
 }
 
 /*
- * THE MAIN HEADING.
- *
- * A real `h2`, not a styled `div`, so the page has a heading to navigate by -
- * and its size is stated here because the Help dialog's heading vocabulary is
- * for the short help pages (an `h4` uppercase rule), not for a document.
+ * THE MAIN HEADING WAS REMOVED: the dialog's title bar already says "About
+ * DAETUM", so the body now opens with the product name rather than repeating
+ * it. The rule is gone with it, so no heading vocabulary is left unused here.
  */
-.datum-about-dialog .datum-about-body .datum-about-title {
-  color: var(--datum-ink);
-  font-size: 25px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-  margin: 0 0 14px;
-  padding: 0;
-  text-transform: none;
-}
 
 /*
  * THE PRODUCT NAME AND ITS EXPANDED NAME.

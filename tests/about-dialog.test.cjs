@@ -178,8 +178,8 @@ const text = (element) =>
   const headings = [...dialog.querySelectorAll("h2, h3, h4")].map(text);
 
   check(
-    "the main heading is a real h2",
-    dialog.querySelector("h2")?.classList.contains("datum-about-title"),
+    "the main heading is not repeated: the title bar carries the name",
+    dialog.querySelector("h2") === null,
     headings[0],
   );
 
@@ -187,7 +187,6 @@ const text = (element) =>
     "section headings follow as h3, and subheadings as h4",
     JSON.stringify(headings) ===
       JSON.stringify([
-        "About DAETUM",
         "Acknowledgements",
         "Development Team",
         "Project Supervisor",
