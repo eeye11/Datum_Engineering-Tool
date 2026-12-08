@@ -567,7 +567,7 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
      * `BASE_PIXELS_PER_UNIT` (2.4), which the source never applies - the source
      * came out 2.4 times thinner than the sheet.
      */
-    const STROKE_SCALE = 1;
+    const STROKE_SCALE = BASE_PIXELS_PER_UNIT;
     const STROKE_MIN = 0.5;
 
     /*
