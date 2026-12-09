@@ -420,7 +420,18 @@ test("B6: the features Transform has X Shift, Y Shift and Bend Radius - no angle
 
   assert.ok(!transform.includes(">Rotate<"), "an elbow has no Rotate");
   assert.ok(!/Rotate/.test(html), "and no Rotate anywhere in its panel");
-  assert.ok(/data-feature-field="visibility"/.test(html), "and the shared Visibility control");
+  /*
+   * VISIBILITY IS THE HEADER'S EYE, AND ONLY THAT.
+   *
+   * The elbowed run's visibility is toggled by the eye in the selected object's
+   * header, synchronised with the Objects panel. The Features tab deliberately
+   * offers NO Visible row - a checkbox there would be a second control over the
+   * same property - so this asserts the absence, not the presence.
+   */
+  assert.ok(
+    !/data-feature-field="visibility"/.test(html),
+    "and no second Visibility control in the panel",
+  );
 });
 
 test("B7: the radius handle is offered, the angle handle is withdrawn when fully connected", () => {

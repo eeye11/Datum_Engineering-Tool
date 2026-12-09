@@ -15,6 +15,7 @@ import {
     setTextTransform
 } from "../typography/canvas-typography.js";
 import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
+import canvasStroke from "./canvas-stroke-constants.js";
 
 
     const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -567,8 +568,21 @@ import { BASE_PIXELS_PER_UNIT } from "../typography/canvas-typography.js";
      * `BASE_PIXELS_PER_UNIT` (2.4), which the source never applies - the source
      * came out 2.4 times thinner than the sheet.
      */
-    const STROKE_SCALE = 1;
-    const STROKE_MIN = 0.5;
+    /*
+     * THE SAME CHAIN AS THE SOURCE, FROM THE ONE LEAF MODULE.
+     *
+     * `lineWidth` is a drawing millimetre; a millimetre is 2.845 paper points;
+     * a point is 1.328 page pixels. The writer multiplies by the first two, and
+     * this multiplies by all three, so a 0.5 mm pen is 1.886 px of ink here and
+     * `line width=1.4225pt` there - one pen, stated in the unit each side reads.
+     *
+     * A STROKE_WIDTH IS A CSS PIXEL and the camera paints it `zoom` times, so
+     * the width below is a DRAWING length in CSS px; `1.886` px of ink on a
+     * drawing whose geometry is 3.78 px per unit is 0.5 mm of line, which is
+     * what the model said it was.
+     */
+    const STROKE_SCALE = canvasStroke.SCREEN_PIXELS_PER_LINE_WIDTH;
+    const STROKE_MIN = canvasStroke.MIN_SCREEN_STROKE_PX;
 
     /*
      * ========================================================

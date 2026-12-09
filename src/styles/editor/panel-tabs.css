@@ -1201,15 +1201,30 @@
  * THE FEATURES PANE - THE SELECTION'S PROPERTIES
  * ============================================================
  *
- * A compact property editor: a header naming what is selected, then groups of
- * two-column rows. It reuses the application's input treatment (the shared
- * `--datum-input` well and border) so a field here looks like a field anywhere
- * else in DAETUM.
+ * A CARD-BASED property inspector. The header names what is selected, and beneath
+ * it each property group is a CARD: a bordered, rounded surface with its own
+ * heading and its rows laid out label-left, control-right.
  *
- * DEPTH COMES FROM SPACING, NOT FROM CARDS. There is no box around a group and
- * no border around a row: a small uppercase heading, a little air above it, and
- * one hairline between groups is the whole hierarchy. A panel of nested cards
- * would compete with the sheet it is describing.
+ * THE CARDS ARE WHAT MAKE THE PANEL READABLE. A single column of hairlines
+ * already separated the groups, but a student could not tell where one group
+ * ended and where a control's own box began - a field, a segmented track and a
+ * row all drew the same kind of line. A card is one step up in elevation from
+ * the panel, so a row belongs to a group by SHAPE rather than by proximity.
+ *
+ * THE CARDS ARE RESTRAINED ON PURPOSE: a 1px border, a 6px radius, no drop
+ * shadow and no gradient. The panel describes a drawing, and a panel of
+ * floating, shadowed boxes would compete with the sheet it is describing.
+ *
+ * GOLD IS AN ACCENT, NOT A SURFACE. The deep forest-green header and the pen
+ * controls are the identity; the gold appears in three small places - the rule
+ * under the header, the short mark beside a section heading, and the keyboard
+ * focus ring. Nothing else is painted in it, so a gold line always means "this
+ * is the selection, or this is where you are".
+ *
+ * THE COLOURS ARE THE PALETTE TOKENS, never fixed values, so Light Mode and Dark
+ * Mode both follow from the same rules: `--datum-card` is the panel surface in
+ * one and a raised charcoal in the other, and `--dfp-gold` is the academic gold
+ * in both.
  */
 
 #drawingPanelFeatures {
@@ -1221,6 +1236,7 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
+    gap: 8px;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
@@ -1231,16 +1247,65 @@
 
 /* ---------------------------------------------------------- header */
 
+/*
+ * THE HEADER IS THE ONE DARK SURFACE IN THE PANE.
+ *
+ * It is deep forest green in both themes, with its own light foreground: the
+ * header is the object's identity, not a property row, and holding it to the
+ * panel's own neutral surface would make it read as another card. Two shades of
+ * green at the top-right corner are a restrained "academic" lift rather than a
+ * gradient across the whole header, and the gold rule here - the "short
+ * underline" - is the panel's strongest gold accent.
+ *
+ * A MULTI-SELECTION USES THE SAME HEADER, so the object's identity and the
+ * count of it are the same shape.
+ */
 .dfp-header {
     align-items: center;
-    border-bottom: 1px solid var(--datum-border);
+    background: var(--dfp-header-bg);
+    border-bottom: 2px solid var(--dfp-gold);
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--dfp-header-line);
+    color: var(--dfp-header-ink);
     display: flex;
-    gap: 7px;
-    padding: 0 2px 7px;
+    gap: 8px;
+    padding: 9px 11px 8px;
+}
+
+/*
+ * THE HEADER'S TYPE AND NAME ARE ITS OWN FOREGROUND.
+ *
+ * The header is dark whatever the theme, so its text cannot take the panel's
+ * ink: a shared `--datum-ink` would be near-black on dark green in Light Mode
+ * and near-white on the same green in Dark Mode - one of them always wrong.
+ */
+.dfp-header-type {
+    color: var(--dfp-header-ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dfp-header-name {
+    color: var(--dfp-header-muted);
+    font-size: 10.5px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dfp-header .drawing-objects-visibility {
+    color: var(--dfp-header-ink);
+    flex: 0 0 auto;
+    margin-left: auto;
 }
 
 .dfp-header-icon {
-    color: var(--datum-green);
+    color: var(--dfp-gold);
     display: inline-flex;
     flex: 0 0 18px;
     height: 18px;
@@ -1254,10 +1319,10 @@
 
 .dfp-header-icon-count {
     align-items: center;
-    background: var(--datum-green-tint);
+    background: var(--dfp-gold);
     border-radius: 9px;
-    color: var(--datum-green-ink);
-    font-size: 9.5px;
+    color: var(--dfp-header-bg);
+    font-size: 10px;
     font-variant-numeric: tabular-nums;
     font-weight: 700;
     justify-content: center;
@@ -1267,113 +1332,102 @@
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
+    gap: 1px;
     min-width: 0;
 }
 
+/* ---------------------------------------------------------- cards */
+
 /*
- * THE HEADER'S EYE ICON.
+ * A PROPERTY GROUP IS A CARD.
  *
- * It is the Objects panel's own button, reused, pushed to the far right of the
- * header. Same icon, same accessible label, same `visible` property - the
- * header and the inventory are two views of one state.
+ * A bordered surface, a heading with the gold tick, and the rows inside it. The
+ * radius is 6px - rounded enough to read as a card, square enough for an
+ * engineering panel - and the surface is one step above the panel so the card
+ * separates from its neighbours without a shadow.
  */
-.dfp-header .drawing-objects-visibility {
-    flex: 0 0 auto;
-    margin-left: auto;
-}
-
-.dfp-header-type {
-    color: var(--datum-green-ink);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-
-.dfp-header-name {
-    color: var(--datum-muted);
-    font-size: 9.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* ---------------------------------------------------------- groups */
-
 .dfp-section {
-    padding-top: 10px;
-}
-
-/* A hairline above every group but the first, so the groups read as groups. */
-.dfp-header + .dfp-section:not(.dfp-section-bare),
-.dfp-section + .dfp-section:not(.dfp-section-bare) {
-    border-top: 1px solid var(--datum-border);
-    margin-top: 10px;
-    padding-top: 8px;
-}
-
-.dfp-section-bare {
-    padding-top: 7px;
-}
-
-.dfp-section-heading {
-    color: var(--datum-muted);
-    font-size: 8px;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    margin-bottom: 4px;
-    padding: 0 2px;
-    text-transform: uppercase;
+    background: var(--datum-card);
+    border: 1px solid var(--datum-card-border);
+    border-radius: 6px;
+    padding: 2px 10px 8px;
 }
 
 /*
- * A TOOL-SPECIFIC SECTION IS A DROPDOWN.
- *
- * It sits at the SAME level as Object, Appearance and Transform - the same
- * hairline above it, the same heading type - and differs only in that its
- * heading is a button that opens and closes the rows beneath it. That is what
- * keeps the panel's shape consistent: a student reads one list of sections and
- * the tool's own settings are one of them, not a nested box inside another.
+ * NO SPACER CARD. The groups are separated by the pane's flex gap, so a
+ * decorative bare card would add a second kind of spacing for no information.
  */
+.dfp-section-bare {
+    padding-top: 2px;
+}
+
+/*
+ * THE CARD HEADING.
+ *
+ * A short gold rule, then the heading in the theme's ink. The gold rule is the
+ * "small accent" the design asks for: it marks the start of a group without a
+ * full-width highlight, and it is the same mark on every card.
+ */
+.dfp-section-heading {
+    align-items: center;
+    color: var(--datum-heading);
+    display: flex;
+    font-size: 10.5px;
+    font-weight: 700;
+    gap: 7px;
+    letter-spacing: 0.02em;
+    margin: 0 -10px;
+    padding: 9px 10px 7px;
+}
+
+.dfp-section-heading::before {
+    background: var(--dfp-gold);
+    border-radius: 1px;
+    content: "";
+    flex: 0 0 3px;
+    height: 12px;
+}
+
+/* A collapsed card's heading IS the button; it keeps the same mark. */
 .dfp-section-collapsible > .dfp-section-toggle {
     align-items: center;
     background: none;
     border: 0;
+    border-bottom: 1px solid var(--datum-card-border);
+    border-radius: 0;
+    color: var(--datum-heading);
     cursor: pointer;
     display: flex;
-    /*
-     * THE TOGGLE KEEPS THE SECTION HEADING'S TYPE.
-     *
-     * This is a `<button>`, and a button carries the browser's own type - a 16px
-     * regular face - so the panel has to override that. It must NOT state a size
-     * or a weight of its own, though: the button is also a `.dfp-section-heading`,
-     * and that rule is what gives a heading its 8px, bold, uppercase type.
-     *
-     * `font: inherit` was the defect. The shorthand reset the size and weight to
-     * the PAGE default, and `font-size: inherit` would be no better - `inherit`
-     * on this element takes the size of its PARENT section (16px), not the
-     * heading type declared on the element itself. So only the FAMILY is stated
-     * here, which the browser's button font would otherwise take from the UA
-     * stylesheet, and everything else falls through to the heading rule.
-     */
     font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    gap: 7px;
     justify-content: space-between;
-    margin-bottom: 0;
-    padding: 0 2px;
+    margin: 0 -10px;
+    padding: 9px 10px 7px;
     text-align: left;
-    width: 100%;
+    width: calc(100% + 20px);
+}
+
+.dfp-section-collapsible > .dfp-section-toggle::before {
+    background: var(--dfp-gold);
+    border-radius: 1px;
+    content: "";
+    flex: 0 0 3px;
+    height: 12px;
+}
+
+.dfp-section-collapsible.is-open > .dfp-section-toggle {
+    border-bottom-color: var(--datum-card-border);
 }
 
 .dfp-section-collapsible > .dfp-section-toggle:hover {
-    color: var(--datum-ink);
+    color: var(--datum-green-ink);
 }
 
 .dfp-section-collapsible > .dfp-section-toggle:focus-visible {
-    outline: 2px solid var(--datum-green);
-    outline-offset: 1px;
+    outline: 2px solid var(--dfp-gold);
+    outline-offset: -2px;
 }
 
 .dfp-section-toggle-label {
@@ -1381,7 +1435,7 @@
     font-size: inherit;
     font-weight: inherit;
     letter-spacing: inherit;
-    text-transform: inherit;
+    margin-right: auto;
 }
 
 .dfp-section-caret {
@@ -1402,7 +1456,7 @@
 }
 
 .dfp-section-body {
-    padding-top: 4px;
+    padding-top: 2px;
 }
 
 .dfp-section-body[hidden] {
@@ -1411,26 +1465,42 @@
 
 /* ---------------------------------------------------------- rows */
 
+/*
+ * A ROW: label on the left, control on the right, on a divider between rows.
+ *
+ * The divider is a very quiet `--datum-card-row` line, inset by the card's
+ * padding, so it reads as a separator inside the card and not as a second
+ * border. The FIRST row has none, so the heading's underline is the only line
+ * above it.
+ */
 .dfp-row {
     align-items: center;
+    border-top: 1px solid var(--datum-card-row);
     display: grid;
-    gap: 8px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-    min-height: 22px;
-    padding: 2px;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    min-height: 30px;
+    padding: 5px 0;
+}
+
+.dfp-section-heading + .dfp-row,
+.dfp-section-toggle + .dfp-section-body > .dfp-row:first-child,
+.dfp-section-body > .dfp-row:first-child,
+.dfp-section-body > .dfp-row-note + .dfp-row:first-of-type {
+    border-top: 0;
 }
 
 .dfp-row-label {
-    color: var(--datum-muted);
-    font-size: 9.5px;
-    line-height: 1.2;
+    color: var(--datum-label);
+    font-size: 10.5px;
+    line-height: 1.3;
     overflow-wrap: anywhere;
 }
 
 .dfp-row-control {
     align-items: center;
     display: flex;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
 }
 
@@ -1443,113 +1513,36 @@
 }
 
 .dfp-row-control > .dfp-quantity-unit {
-    flex: 0 0 40%;
+    flex: 0 0 42%;
 }
 
-/* A segmented group is as wide as its track and shares it evenly. */
 .dfp-row-control > .dfp-segmented {
     flex: 1 1 auto;
 }
 
-/*
- * THE DIAGRAM EDITOR BUTTONS (Sketch Editor / Plot Editor).
- *
- * They open a dialog rather than changing a value, so they are shaped like the
- * pane's other controls - same height, same radius, same type size - but carry
- * the accent's ink so they read as ACTIONS among the property fields beside
- * them. One set of rules for both buttons, so the two editors look like a pair.
- */
-.dfp-row-control > .dfp-button {
-    background: var(--datum-input);
-    border: 1px solid var(--datum-input-border);
-    border-radius: var(--radius-sm);
-    color: var(--datum-ink);
-    cursor: pointer;
-    flex: 1 1 auto;
-    font: inherit;
-    font-size: 10px;
-    height: 20px;
-    line-height: 18px;
-    padding: 0 8px;
-}
-
-.dfp-row-control > .dfp-button:hover,
-.dfp-row-control > .dfp-button:focus-visible {
-    border-color: var(--datum-green);
-    color: var(--datum-green);
-    outline: none;
-}
-
-.dfp-row-control > .dfp-button:active {
-    background: var(--datum-hover, var(--datum-input));
-}
-
-/*
- * THE MOMENT'S DIRECTION: the Reverse button, and the sense it is set to.
- *
- * The button is shaped like the pane's other action buttons and takes the
- * room; the readout beside it states which way the moment turns, in words a
- * student reads - "anticlockwise"/"clockwise" - so the control says what it
- * will do rather than only that it reverses something. A mixed selection shows
- * "mixed" in the muted ink and a dashed outline, the same signal the pane's
- * other mixed controls give.
- */
-.dfp-row-control > .dfp-direction {
-    align-items: center;
-    display: flex;
-    flex: 1 1 auto;
-    gap: 6px;
-    min-width: 0;
-}
-
-.dfp-direction-toggle {
-    background: var(--datum-input);
-    border: 1px solid var(--datum-input-border);
-    border-radius: var(--radius-sm);
-    color: var(--datum-ink);
-    cursor: pointer;
-    flex: 0 0 auto;
-    font: inherit;
-    font-size: 10px;
-    height: 20px;
-    line-height: 18px;
-    padding: 0 8px;
-}
-
-.dfp-direction-toggle:hover,
-.dfp-direction-toggle:focus-visible {
-    border-color: var(--datum-green);
-    color: var(--datum-green);
-    outline: none;
-}
-
-.dfp-direction-toggle[data-mixed="true"] {
-    border-style: dashed;
-}
-
-.dfp-direction-state {
-    color: var(--datum-muted);
-    font-size: 10px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 /* ---------------------------------------------------------- controls */
 
+/*
+ * THE CONTROLS ARE ONE HEIGHT, ON EVERY CARD.
+ *
+ * A 24px box is the smallest a pointer can hit comfortably and the largest that
+ * still fits three rows in the space four old rows took. Every kind - a select,
+ * a text field, a number, a segmented track, a swatch, a button - uses it, so a
+ * column of mixed rows still lines up.
+ */
 .dfp-select,
 .dfp-text,
 .dfp-number {
     background: var(--datum-input);
     border: 1px solid var(--datum-input-border);
-    border-radius: var(--radius-sm);
+    border-radius: 4px;
     caret-color: var(--datum-green);
     color: var(--datum-ink);
     font: inherit;
-    font-size: 10px;
-    height: 20px;
-    line-height: 18px;
-    padding: 0 4px;
+    font-size: 10.5px;
+    height: 24px;
+    line-height: 22px;
+    padding: 0 6px;
 }
 
 .dfp-select:hover,
@@ -1560,24 +1553,24 @@
 
 .dfp-select:focus-visible,
 .dfp-text:focus-visible,
-.dfp-number:focus-visible {
-    border-color: var(--datum-green);
-    outline: 2px solid var(--datum-focus);
-    outline-offset: -1px;
+.dfp-number:focus-visible,
+.dfp-note-text:focus-visible {
+    border-color: var(--dfp-gold);
+    outline: 2px solid var(--dfp-gold-ring);
+    outline-offset: 0;
 }
 
-/*
- * MIXED FIELDS ARE NOT EMPTY FIELDS, AND MUST NOT LOOK IT.
- * An indeterminate checkbox or a blank number is already visually distinct; a
- * text box or a select is not, so its placeholder is the only cue - and the
- * placeholder is the control's own quiet grey, never the accent, because a
- * mixed value is a state of the selection rather than a warning.
- */
-.dfp-select[data-mixed="true"] {
+/* A DISABLED OR READ-ONLY FIELD LOOKS IT, AND NEVER CLAIMS TO BE EDITABLE. */
+.dfp-text.is-readonly,
+.dfp-select:disabled,
+.dfp-number:disabled {
+    background: var(--datum-card-row);
+    border-color: var(--datum-card-border);
     color: var(--datum-muted);
-    font-style: italic;
+    cursor: default;
 }
 
+.dfp-select[data-mixed="true"],
 .dfp-number[data-mixed="true"],
 .dfp-text[data-mixed="true"] {
     color: var(--datum-muted);
@@ -1587,23 +1580,55 @@
 .dfp-unit {
     color: var(--datum-muted);
     flex: 0 0 auto;
-    font-size: 9px;
+    font-size: 9.5px;
+}
+
+.dfp-readonly {
+    color: var(--datum-ink);
+    font-size: 10.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A note's words need more than one line. */
+.dfp-note-text {
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: 4px;
+    color: var(--datum-ink);
+    font: inherit;
+    font-size: 10.5px;
+    line-height: 1.45;
+    min-height: 54px;
+    padding: 6px;
+    resize: vertical;
+    width: 100%;
+}
+
+.dfp-row-note {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.dfp-row-note .dfp-row-label {
+    margin-bottom: 3px;
 }
 
 /* ---------------------------------------------------------- segmented */
 
 /*
- * A SEGMENTED CONTROL: one pill with dividers, the chosen segment filled. It is
- * the same 20px height as every other row control, so a panel with a mixed set
- * of control kinds still lines up.
+ * A SEGMENTED CONTROL: one bordered track with dividers, the chosen segment
+ * filled in the accent. It is the same 24px height as every other control, so a
+ * card mixing selects and segments still lines up.
  */
 .dfp-segmented {
     align-items: center;
     background: var(--datum-input);
     border: 1px solid var(--datum-input-border);
-    border-radius: var(--radius-sm);
+    border-radius: 4px;
     display: flex;
-    height: 20px;
+    height: 24px;
     min-width: 0;
     overflow: hidden;
 }
@@ -1611,16 +1636,16 @@
 .dfp-seg {
     background: transparent;
     border: 0;
-    border-left: 1px solid var(--datum-border);
+    border-left: 1px solid var(--datum-card-border);
     color: var(--datum-muted);
     cursor: pointer;
     flex: 1 1 0;
     font: inherit;
-    font-size: 9.5px;
-    line-height: 18px;
+    font-size: 10px;
+    line-height: 22px;
     min-width: 0;
     overflow: hidden;
-    padding: 0 3px;
+    padding: 0 4px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -1641,14 +1666,10 @@
 }
 
 .dfp-seg:focus-visible {
-    outline: 2px solid var(--datum-focus);
+    outline: 2px solid var(--dfp-gold);
     outline-offset: -2px;
 }
 
-/*
- * A MIXED SEGMENTED GROUP HAS NO FILLED SEGMENT; the dashed inner edge says so
- * without adding a label to the row.
- */
 .dfp-segmented[data-mixed="true"] {
     border-style: dashed;
 }
@@ -1657,75 +1678,68 @@
     color: var(--datum-muted);
     content: "—";
     flex: 0 0 auto;
-    font-size: 9.5px;
+    font-size: 10px;
     line-height: 1;
-    padding: 0 1px 0 5px;
+    padding: 0 2px 0 6px;
     pointer-events: none;
 }
 
 /* ---------------------------------------------------------- colour */
 
 /*
- * THE COLOUR CONTROL IS A SWATCH BUTTON, AND IT OPENS THE SHARED PICKER.
- *
- * It is a real `<button>` carrying the value in `data-value`, so what is shown is
- * what the picker opens with - and there is no native colour input in the panel
- * at all, which is what keeps the toolbar's picker the only one in the
- * application.
+ * A COLOUR IS A SWATCH IN A BOUNDED BOX: a chip, then the value, inside a
+ * 24px control like every other field. It opens THE shared picker, so the
+ * student sees the same colours here as in the toolbar.
  */
 .dfp-colour {
     align-items: center;
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-sm);
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: 4px;
     cursor: pointer;
     display: flex;
     flex: 1 1 auto;
     font: inherit;
-    gap: 6px;
-    height: 20px;
+    gap: 7px;
+    height: 24px;
     min-width: 0;
-    padding: 0 2px;
+    padding: 0 6px;
     text-align: left;
 }
 
 .dfp-colour-chip {
     background: var(--dfp-colour, var(--datum-canvas-ink));
-    border: 1px solid var(--datum-input-border);
-    border-radius: 2px;
-    flex: 0 0 18px;
-    height: 15px;
+    border: 1px solid var(--datum-card-border);
+    border-radius: 3px;
+    flex: 0 0 16px;
+    height: 16px;
 }
 
 .dfp-colour-text {
     color: var(--datum-ink);
     font-family: var(--datum-font-mono);
-    font-size: 9px;
+    font-size: 9.5px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    text-transform: uppercase;
     white-space: nowrap;
+}
+
+.dfp-colour:hover {
+    border-color: var(--datum-border-strong);
 }
 
 .dfp-colour:hover .dfp-colour-chip {
     border-color: var(--datum-green);
 }
 
-.dfp-colour:hover {
-    background: var(--datum-green-wash);
-}
-
 .dfp-colour:focus-visible {
-    outline: 2px solid var(--datum-focus);
-    outline-offset: -1px;
+    border-color: var(--dfp-gold);
+    outline: 2px solid var(--dfp-gold-ring);
+    outline-offset: 0;
 }
 
-/*
- * A MIXED COLOUR IS A HATCHED, NEUTRAL SWATCH. It cannot be any one object's
- * colour - that would claim the colour described them all - and it cannot be
- * blank, which would read as "no colour". A mid grey with a fine hatch says
- * "several" without naming one, and the dashes say the same in outline.
- */
 .dfp-colour.is-mixed .dfp-colour-chip {
     background:
         repeating-linear-gradient(
@@ -1740,46 +1754,206 @@
     color: var(--datum-muted);
     font-family: var(--datum-font);
     font-style: italic;
+    text-transform: none;
 }
 
 /* ---------------------------------------------------------- toggle */
 
+/*
+ * A TOGGLE IS A 30x18 SWITCH, NOT A CHECKBOX.
+ *
+ * A bare checkbox beside a label reads as a form item left over from another
+ * application. A track with a knob states the property as a switch, and the off
+ * state is still bounded - a field that vanished when it was off would be a
+ * control that could not be turned back on.
+ */
 .dfp-toggle {
     align-items: center;
     cursor: pointer;
     display: inline-flex;
-    height: 20px;
+    height: 24px;
 }
 
-/*
- * A NATIVE CHECKBOX, SIZED FOR THIS PANEL. `accent-color` is what makes it the
- * application's accent instead of the browser's blue; the mixed state is drawn
- * by the platform as a dash in the accent, which is exactly the indeterminate
- * mark a mixed value wants.
- */
 .dfp-checkbox {
-    accent-color: var(--datum-green);
+    appearance: none;
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: 9px;
     cursor: pointer;
-    height: 14px;
+    height: 18px;
     margin: 0;
-    width: 14px;
+    position: relative;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+    width: 30px;
+}
+
+.dfp-checkbox::after {
+    background: var(--datum-muted);
+    border-radius: 50%;
+    content: "";
+    height: 12px;
+    left: 2px;
+    position: absolute;
+    top: 2px;
+    transition: transform 0.12s ease, background-color 0.12s ease;
+    width: 12px;
+}
+
+.dfp-checkbox:checked {
+    background: var(--datum-green-tint);
+    border-color: var(--datum-green);
+}
+
+.dfp-checkbox:checked::after {
+    background: var(--datum-green);
+    transform: translateX(12px);
+}
+
+/* Indeterminate is the platform's mixed state: a dash where the knob sits. */
+.dfp-checkbox:indeterminate {
+    border-style: dashed;
+}
+
+.dfp-checkbox:indeterminate::after {
+    background: var(--datum-muted);
+    border-radius: 1px;
+    height: 2px;
+    transform: translateX(6px);
+    width: 8px;
 }
 
 .dfp-checkbox:focus-visible {
-    outline: 2px solid var(--datum-focus);
-    outline-offset: 1px;
+    outline: 2px solid var(--dfp-gold);
+    outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------- buttons */
+
+.dfp-row-control > .dfp-button,
+.dfp-row > .dfp-button {
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: 4px;
+    color: var(--datum-ink);
+    cursor: pointer;
+    flex: 1 1 auto;
+    font: inherit;
+    font-size: 10px;
+    height: 24px;
+    line-height: 22px;
+    padding: 0 8px;
+}
+
+.dfp-row-control > .dfp-button:hover,
+.dfp-row-control > .dfp-button:focus-visible,
+.dfp-row > .dfp-button:hover,
+.dfp-row > .dfp-button:focus-visible {
+    border-color: var(--datum-green);
+    color: var(--datum-green-ink);
+    outline: none;
+}
+
+.dfp-row > .dfp-button.primary {
+    background: var(--datum-green);
+    border-color: var(--datum-green);
+
+    /* The accent's own foreground token, so the filled button follows the palette. */
+    color: var(--datum-surface);
+}
+
+.dfp-row-control > .dfp-direction {
+    align-items: center;
+    display: flex;
+    flex: 1 1 auto;
+    gap: 7px;
+    min-width: 0;
+}
+
+.dfp-direction-toggle {
+    background: var(--datum-input);
+    border: 1px solid var(--datum-input-border);
+    border-radius: 4px;
+    color: var(--datum-ink);
+    cursor: pointer;
+    flex: 0 0 auto;
+    font: inherit;
+    font-size: 10px;
+    height: 24px;
+    line-height: 22px;
+    padding: 0 8px;
+}
+
+.dfp-direction-toggle:hover,
+.dfp-direction-toggle:focus-visible {
+    border-color: var(--datum-green);
+    color: var(--datum-green-ink);
+    outline: none;
+}
+
+.dfp-direction-toggle[data-mixed="true"] {
+    border-style: dashed;
+}
+
+.dfp-direction-state {
+    color: var(--datum-muted);
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------------------------------------------------------- data tables */
+
+/*
+ * A DATA TABLE (a pressure profile's points, a plot's functions) is rows of
+ * controls inside its card, without a label column - so it uses the card's full
+ * width and its own compact gap instead of the two-column row grid.
+ */
+.dfp-data-row {
+    align-items: center;
+    border-top: 1px solid var(--datum-card-row);
+    display: flex;
+    gap: 5px;
+    padding: 5px 0;
+}
+
+.dfp-data-row:first-of-type {
+    border-top: 0;
+}
+
+.dfp-data-row > .dfp-number,
+.dfp-data-row > .dfp-text {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.dfp-data-row > .dfp-button {
+    flex: 0 0 auto;
+}
+
+.dfp-data-heading {
+    border-top: 0;
+    padding-bottom: 1px;
+}
+
+.dfp-data-heading .dfp-row-label {
+    color: var(--datum-muted);
+    flex: 1 1 0;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
 /* ---------------------------------------------------------- transform */
 
 /*
- * THE STEPPER PAIR sits beside the field, inside the row. Both buttons are on the
- * SAME side, stacked - the arrangement the specification shows - rather than one
- * on each end of the box, because a numeric field's own spinner is also there and
- * two spinners at opposite ends are read as one control with no obvious halves.
+ * THE STEPPER PAIR sits beside the field, inside the row, stacked and on the
+ * same side. The numeric input's own spinner is hidden in these rows, so the
+ * two do not fight over the right-hand edge of the box.
  */
 .dfp-transform-row .dfp-row-control {
-    gap: 3px;
+    gap: 4px;
 }
 
 .dfp-transform-input {
@@ -1789,17 +1963,17 @@
 
 .dfp-steppers {
     display: grid;
-    flex: 0 0 15px;
-    gap: 1px;
+    flex: 0 0 18px;
+    gap: 2px;
     grid-template-rows: 1fr 1fr;
-    height: 20px;
+    height: 24px;
 }
 
 .dfp-step {
     align-items: center;
     background: var(--datum-input);
     border: 1px solid var(--datum-input-border);
-    border-radius: 2px;
+    border-radius: 3px;
     color: var(--datum-muted);
     cursor: pointer;
     display: flex;
@@ -1823,14 +1997,10 @@
 }
 
 .dfp-step:focus-visible {
-    outline: 2px solid var(--datum-focus);
+    outline: 2px solid var(--dfp-gold);
     outline-offset: -1px;
 }
 
-/*
- * The numeric input's native spinner is hidden in the transform rows: the paired
- * buttons ARE the stepper, and two of them in the same 20px would fight.
- */
 .dfp-transform-input::-webkit-inner-spin-button,
 .dfp-transform-input::-webkit-outer-spin-button {
     -webkit-appearance: none;

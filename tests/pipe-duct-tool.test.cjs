@@ -243,7 +243,7 @@ test("the Features tab has exactly Object, Appearance and Transform, in that ord
   );
 });
 
-test("the Object section holds Name, Label, Fix and Visibility", () => {
+test("the Object section holds Name, Label and Fix - and no Visibility row", () => {
   ready();
 
   const editor = require(locate("features-editor.js"));
@@ -252,17 +252,22 @@ test("the Object section holds Name, Label, Fix and Visibility", () => {
 
   const objectGroup = m.schema.groupsFor(run).find((group) => group.heading === "Object");
 
+  /*
+   * VISIBILITY IS NOT HERE. It is the eye in the selected object's header,
+   * synchronised with the Objects panel - ONE control over one property. A
+   * checkbox in the panel would be a second door to the same value.
+   */
   assert.deepEqual(
     objectGroup.fields.map((field) => field.key),
-    ["name", "label", "fixed", "visibility"]
+    ["name", "label", "fixed"]
   );
 
   const html = editor.featuresMarkupForSelection([run]);
 
   assert.ok(/data-feature-field="name"/.test(html), "Name must be editable");
   assert.ok(
-    /data-feature-field="visibility"/.test(html),
-    "Visibility is the same property the Objects panel's eye icon writes"
+    !/data-feature-field="visibility"/.test(html),
+    "Visibility is the header's eye, not a panel row"
   );
 });
 

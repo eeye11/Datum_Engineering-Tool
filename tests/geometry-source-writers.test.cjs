@@ -109,15 +109,20 @@ check("a named thickness is written as a pen width", Number.isFinite(widthOf(thi
 /*
  * THE PEN IS THE PRESET THROUGH THE ONE CALIBRATION.
  *
- * The expected 1.2pt was `0.5 thin x 2.4` - a calibration constant that no
- * longer exists. `POINTS_PER_LINE_WIDTH` is now 1 (one model width unit is one
- * point of ink, so the printed pen matches the canvas pen), which makes Thin
- * exactly 0.5pt. The check reads the calibration rather than restating it, so a
- * future change is a code change and not a second number to remember.
+ * A THIN PEN IS 0.5 mm OF PAPER, WHICH IS 1.4226 pt.
+ *
+ * One unit of `lineWidth` is one drawing millimetre and the picture is authored
+ * `[x=1mm, y=1mm]`, so the printed pen is `0.5 x 72.27/25.4`. The factor was 1
+ * for a while, which wrote Thin as 0.5pt - 2.845 times thinner than the line the
+ * sheet drew - and this check asserted that. It now reads the calibration from
+ * the module rather than restating it, so a future change is a code change and
+ * not a second number to remember.
  */
+const POINTS_PER_MM = style.POINTS_PER_LINE_WIDTH;
+
 check(
-  "and it is the preset's width through the ONE canvas calibration - Thin is 0.5pt",
-  widthOf(thin) === 0.5,
+  "and it is the preset's width through the ONE calibration - Thin is 1.4226pt",
+  Math.abs(widthOf(thin) - 0.5 * POINTS_PER_MM) < 1e-9 && Math.abs(widthOf(thin) - 1.4226) < 1e-3,
   thin,
 );
 check("and Thick is wider than Thin", widthOf(thick) > widthOf(thin), `${widthOf(thick)} vs ${widthOf(thin)}`);

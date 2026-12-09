@@ -139,7 +139,18 @@ export function drawAxesAndGrid(
 
   const settings = normaliseGrid(grid);
   const visible = visibleOf(viewport);
-  const renderable = gridRenderable(settings, viewport);
+
+  /*
+   * THE CAMERA, READ BEFORE THE GRID DECIDES WHAT IS READABLE.
+   *
+   * `gridRenderable` answers "are these lines far enough apart to read?" in
+   * SCREEN pixels, so it is told the zoom the surface is showing at. It used to
+   * be asked at 1:1, which hid a grid that would have been readable once the
+   * student zoomed in and never let one come back.
+   */
+  const view = Number(zoom) > 0 ? Number(zoom) : 1;
+
+  const renderable = gridRenderable(settings, viewport, { zoom: view });
 
   /*
    * ONE INTERVAL PER AXIS, USED BY EVERY LAYER.
@@ -170,11 +181,10 @@ export function drawAxesAndGrid(
    *
    * Every label this painter emits is CANVAS TEXT: a screen size, placed at a
    * projected point, with the camera's scale divided back out of the glyphs (see
-   * `textTransform`). `zoom` defaults to 1 - a graph handed no camera (the
-   * sketch editor draws a fixed one) draws at 1:1, which is exactly what it did
-   * before and is still the right answer.
+   * `textTransform`). `view` (read above) defaults to 1 - a graph handed no
+   * camera (the sketch editor draws a fixed one) draws at 1:1, which is exactly
+   * what it did before and is still the right answer.
    */
-  const view = Number(zoom) > 0 ? Number(zoom) : 1;
   const transform = view === 1 ? null : `scale(${Math.round((1 / view) * 1e6) / 1e6})`;
 
   /*
@@ -402,31 +412,57 @@ export function drawAxesAndGrid(
     drawn.push("origin");
   }
 
+  /*
+   * THE SIDE A TICK AND ITS NUMBER STAND ON. `inside`, `outside` and `both`;
+   * the marks and the numbers read it from here so they cannot choose
+   * differently - an inside x axis once drew 5 px marks INTO the plot while its
+   * numbers stayed below, so the axis appeared to hide its own scale.
+   */
+  const direction = settings.tickDirection;
+
   /* ---- tick marks ------------------------------------------------------ */
   if (settings.showTicks && wanted("ticks")) {
     const length = settings.tickLengthPx;
-    const direction = settings.tickDirection;
 
     /*
      * A TICK IS A HAND LENGTH, so it is measured in PIXELS from the axis and
-     * not in model units. `inside`, `outside` and `both` choose which side of
-     * the axis it stands on.
+     * not in model units.
+     */
+    /*
+     * THE SCREEN DIRECTION OF "TOWARD THE NUMBERS" on each axis.
+     *
+     * The x numbers hang BELOW a horizontal axis: in the SVG's frame y grows
+     * downward, so that is +1. The y numbers sit to the LEFT of a vertical axis,
+     * so that is -1 in x. Reading these once, rather than typing a sign into each
+     * layer, is what keeps a tick and its number on the same side.
+     */
+    const towardsNumbers = { x: 1, y: -1 };
+
+    /*
+     * THE FAR END OF A TICK, as a signed offset in the axis's own screen
+     * direction:
+     *
+     *   inside   [0, toward]              the side the numbers are on
+     *   outside  [0, away]                the side the plot is on
+     *   both     [-length/2, +length/2]   either side of the axis line
      *
      * A MARK THAT SITS ON A FRAME EDGE GROWS INWARD ONLY. On an axis that is out
-     * of view the mark stands on the nearest edge of the plotting area, and
-     * half of an outside tick there would fall off it - so the three directions
-     * are the same on that edge, and differ on a real axis.
+     * of view the mark stands on the nearest edge of the plotting area, and half
+     * of an outside tick there would fall off it - so the three directions are
+     * the same on that edge, and differ on a real axis.
      */
-    const spanFor = (axis) => {
-      if (direction === "inside") {
-        return [-length, 0];
+    const offsetFor = (axis, onEdge) => {
+      const toward = towardsNumbers[axis];
+
+      if (onEdge || direction === "inside") {
+        return [0, toward * length];
       }
 
       if (direction === "both") {
-        return [-length, length];
+        return [(-toward * length) / 2, (toward * length) / 2];
       }
 
-      return [-length, length];
+      return [0, -toward * length];
     };
 
     /*
@@ -436,7 +472,8 @@ export function drawAxesAndGrid(
      */
 
     if (settings.showXAxis) {
-      const [low, high] = spanFor("x");
+      /* The x tick stands VERTICALLY, so it is a length of screen y. */
+      const [from, to] = offsetFor("x", !xAxisInView);
 
       gridValues(visible.xMin, visible.xMax, step.x).forEach((value) => {
         const at = mapPoint({ x: value, y: xTickAt() });
@@ -444,9 +481,9 @@ export function drawAxesAndGrid(
         push(
           createSvgElement("line", {
             x1: at.x,
-            y1: at.y + low,
+            y1: at.y + from,
             x2: at.x,
-            y2: at.y + high,
+            y2: at.y + to,
             class: `${className}-tick`,
             stroke: strokeFor("tick"),
             "stroke-width": widthFor("tick"),
@@ -459,16 +496,17 @@ export function drawAxesAndGrid(
     }
 
     if (settings.showYAxis) {
-      const [low, high] = spanFor("y");
+      /* The y tick stands HORIZONTALLY, so it is a length of screen x. */
+      const [from, to] = offsetFor("y", !yAxisInView);
 
       gridValues(visible.yMin, visible.yMax, step.y).forEach((value) => {
         const at = mapPoint({ x: yTickAt(), y: value });
 
         push(
           createSvgElement("line", {
-            x1: at.x - high,
+            x1: at.x + from,
             y1: at.y,
-            x2: at.x - low,
+            x2: at.x + to,
             y2: at.y,
             class: `${className}-tick`,
             stroke: strokeFor("tick"),
@@ -517,9 +555,24 @@ export function drawAxesAndGrid(
       push(element);
     };
 
+    /*
+     * A NUMBER STANDS ON THE SIDE THE TICK DOES NOT FILL.
+     *
+     * An OUTSIDE tick lies between the axis and its numbers, so the number 14 px
+     * below (or 8 px to the left) sits just clear of the tick's far end. An
+     * INSIDE tick lies on the plot's side instead, so its number must cross to
+     * the axis's OTHER side - otherwise a 5 px mark and a 9 px gap would overlap
+     * and the number would lie across the axis it belongs to.
+     */
+
     if (settings.showXAxis) {
-      /* Numbers sit under the axis, or above a top edge that carries them. */
-      const below = xAxisInView || visible.yMin > 0;
+      /*
+       * OUTSIDE: under the axis, or above a top edge that carries the numbers.
+       * INSIDE: on the far side of the axis from the tick.
+       */
+      const below = direction === "inside"
+        ? !(xAxisInView || visible.yMin > 0)
+        : xAxisInView || visible.yMin > 0;
 
       gridValues(visible.xMin, visible.xMax, step.x).forEach((value) => {
         if (value === 0 && xAxisInView && yAxisInView) {
@@ -533,8 +586,13 @@ export function drawAxesAndGrid(
     }
 
     if (settings.showYAxis) {
-      /* Numbers sit to the left of the axis, or to the right of a left edge. */
-      const toLeft = yAxisInView || visible.xMin > 0;
+      /*
+       * OUTSIDE: left of the axis, or right of a left edge that carries them.
+       * INSIDE: on the far side of the axis from the tick.
+       */
+      const toLeft = direction === "inside"
+        ? !(yAxisInView || visible.xMin > 0)
+        : yAxisInView || visible.xMin > 0;
 
       gridValues(visible.yMin, visible.yMax, step.y).forEach((value) => {
         if (value === 0 && xAxisInView && yAxisInView) {

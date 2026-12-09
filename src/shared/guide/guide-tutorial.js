@@ -66,6 +66,7 @@ import {
 import {
   objectForStep,
   outlineOf,
+  currentObjects,
   handlePoint,
   selectionHandles,
 } from "./guide-drawing.js";
@@ -1053,6 +1054,188 @@ function shiftClick(click, dy) {
 }
 
 /*
+ * WHERE THE DEMONSTRATION SHOULD BE DRAWN, IN DRAWING COORDINATES.
+ *
+ * THE GUIDE CURSOR MUST KNOW WHAT IS ALREADY ON THE SHEET. A demonstration is
+ * a worked example of the next click; if it is always drawn around the view's
+ * centre, then after a few steps the objects the student has already made sit
+ * exactly there, and the cursor appears to point at the wrong place - or to
+ * draw through a pipe that is already drawn. That is the "the cursor looks
+ * wrong" report.
+ *
+ * So the demonstration is placed where the next click is actually going to
+ * land:
+ *
+ *   1. MID-CONSTRUCTION, the tool already holds a point, and the demonstration
+ *      belongs THERE - it continues the run the student is drawing.
+ *   2. OTHERWISE on clear sheet, near the view's centre but moved off every
+ *      existing tutorial object, so it does not overlap what is drawn.
+ *
+ * The avoidance is an outward spiral from the centre: the first clear spot wins,
+ * which keeps the example close to where the student is looking while never
+ * landing on top of the work already done.
+ */
+export async function demoCentre(step, view, camera) {
+  /* Continuation of a construction: the tool's own pending point. */
+  try {
+    const editor = await import("../../features/workspace/editor-state.js");
+    const points = editor.drawingState?.interaction?.points;
+
+    if (
+      step?.action?.kind === "create" &&
+      Array.isArray(points) &&
+      points.length &&
+      Number.isFinite(Number(points[points.length - 1]?.x))
+    ) {
+      const last = points[points.length - 1];
+
+      return { x: Number(last.x), y: Number(last.y) };
+    }
+  } catch (error) {
+    /* No editor yet: fall through to the clear-sheet search. */
+  }
+
+  const centre = view.centre;
+  const occupied = await occupiedRects();
+
+  if (!occupied.length) {
+    return centre;
+  }
+
+  /*
+   * A STEP THAT PLACES A SQUARE, ROUGHLY A TENTH OF THE VIEW. Anything the
+   * demonstration draws is about this big, so a spot is "clear" when this box
+   * around it touches none of the objects already on the sheet.
+   */
+  const reach = Math.max(
+    view.units.width * 0.12,
+    view.units.height * 0.12,
+    (Number(view.spacing) || 0) * 4,
+    8,
+  );
+
+  const stepSize = reach * 1.5;
+
+  const clear = (x, y) =>
+    !occupied.some(
+      (rect) =>
+        Math.abs(x - rect.x) < rect.halfW + stepSize &&
+        Math.abs(y - rect.y) < rect.halfH + stepSize,
+    );
+
+  if (clear(centre.x, centre.y)) {
+    return centre;
+  }
+
+  /* Outward spiral: rings of candidate points, nearest first. */
+  for (let ring = 1; ring <= 8; ring += 1) {
+    const radius = reach * ring;
+
+    for (let angle = 0; angle < 360; angle += 45) {
+      const radians = (angle * Math.PI) / 180;
+
+      const x = centre.x + Math.cos(radians) * radius;
+      const y = centre.y + Math.sin(radians) * radius;
+
+      if (clear(x, y)) {
+        return { x, y };
+      }
+    }
+  }
+
+  return centre;
+}
+
+/*
+ * THE BOXES THE TUTORIAL'S OBJECTS ALREADY OCCUPY, in drawing coordinates.
+ *
+ * A best-effort read: an object that cannot be measured is skipped rather than
+ * refused, so one odd feature cannot stop the demonstration from being placed.
+ */
+async function occupiedRects() {
+  const rects = [];
+
+  const add = (object) => {
+    const box = boundsOfObject(object);
+
+    if (box) {
+      rects.push(box);
+    }
+  };
+
+  try {
+    /*
+     * THE SHEET THE STUDENT IS DRAWING ON. A tutorial runs on its own scratch
+     * sheet, but `drawingState.objects` is that sheet either way - it is the
+     * objects the canvas is showing, which is exactly what the demonstration
+     * must keep clear of. (Reading only the tutorial workspace missed the
+     * objects once the workspace flag was not set, so the demo sat on them.)
+     */
+    const editor = await import("../../features/workspace/editor-state.js");
+    const objects = editor.drawingState?.objects;
+
+    if (Array.isArray(objects)) {
+      objects.forEach(add);
+    }
+
+    /* A prelude object lives on the workspace and may not be in the sheet yet. */
+    const workspace = await import("./guide-workspace.js");
+
+    workspace.tutorialObjects().forEach(add);
+  } catch (error) {
+    return rects;
+  }
+
+  return rects;
+}
+
+/* A feature's own extent, as a centre and a half-size, or null. */
+function boundsOfObject(object) {
+  const points = [];
+
+  const push = (point) => {
+    if (point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))) {
+      points.push({ x: Number(point.x), y: Number(point.y) });
+    }
+  };
+
+  const geometry = object?.geometry || {};
+
+  [
+    geometry.position,
+    geometry.start,
+    geometry.end,
+    geometry.center,
+    geometry.point,
+  ].forEach(push);
+
+  if (Array.isArray(geometry.points)) geometry.points.forEach(push);
+
+  if (!points.length) {
+    return null;
+  }
+
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+
+  const radius = Math.abs(Number(geometry.radius)) || 0;
+  const width = Math.abs(Number(geometry.width)) || 0;
+  const height = Math.abs(Number(geometry.height)) || 0;
+
+  return {
+    x: (minX + maxX) / 2,
+    y: (minY + maxY) / 2,
+    halfW: Math.max((maxX - minX) / 2, radius, width / 2, 2),
+    halfH: Math.max((maxY - minY) / 2, radius, height / 2, 2),
+  };
+}
+
+/*
  * THE DEMONSTRATION, CONVERTED TO SCREEN PIXELS.
  *
  * THE CREATION OF A MULTI-CLICK SHAPE IS SHOWN FROM THE CLICKS THE STUDENT HAS
@@ -1064,13 +1247,180 @@ function shiftClick(click, dy) {
  * `applyGeometry` would draw, so what the step shows and what the student's
  * own click leaves cannot describe two different shapes.
  */
+/*
+ * THE DEMONSTRATION FOR A MEASUREMENT OR AN ANNOTATION, ON THE REAL GEOMETRY.
+ *
+ * Returns null for anything that is not a click-on-existing-geometry create, so
+ * `demoShape` falls back to the ordinary gesture demonstration.
+ */
+async function annotationSpec(step, frame, camera) {
+  const action = step?.action;
+
+  if (action?.kind !== "create" || !ANNOTATION_TYPES.has(String(action.type))) {
+    return null;
+  }
+
+  const subject = await measurementSubject();
+
+  if (!subject) {
+    return null;
+  }
+
+  const outline = outlineOf(subject);
+
+  if (!outline) {
+    return null;
+  }
+
+  const anchors = anchorsOf(outline);
+
+  if (!anchors.length) {
+    return null;
+  }
+
+  /*
+   * WHAT THE STEP POINTS AT:
+   *
+   *   a dimension  the first two corners - the ends it measures between
+   *   an angle     the two edges, shown by their midpoints
+   *   anything else at the first corner, which is where it attaches
+   */
+  const type = String(action.type);
+
+  let picks;
+
+  if (type === "dimension") {
+    picks = anchors.slice(0, 2);
+  } else if (type === "angle") {
+    picks = anchors.slice(0, 2);
+  } else {
+    picks = anchors.slice(0, 1);
+  }
+
+  return {
+    kind: "points",
+    total: picks.length,
+    complete: false,
+    /*
+     * THE PICKS ARE ON THE GEOMETRY, so they must not be shifted to clear the
+     * panel - moving them would put the demonstration off the corners it is
+     * pointing at. `demoPoints` leaves an anchored sequence where it is.
+     */
+    anchored: true,
+    clicks: picks.map((point) => ({
+      point: toScreen(point, frame, camera),
+      completes: false,
+      prompt: false,
+      handle: null,
+      shape: null,
+      centre: null,
+      geometry: null,
+    })),
+  };
+}
+
+/* The tool types that are placed ON existing geometry rather than new space. */
+const ANNOTATION_TYPES = new Set([
+  "dimension",
+  "angle",
+  "note",
+  "label",
+  "callout",
+  "symbol",
+  "leader",
+  "table",
+  "arrow",
+  "tolerance",
+]);
+
+/*
+ * THE OBJECT A MEASUREMENT IS ABOUT.
+ *
+ * The Feature (what a step edits) is preferred; otherwise the first object on
+ * the sheet that is not itself an annotation - measuring a dimension would be
+ * measuring a number rather than the drawing.
+ */
+async function measurementSubject() {
+  try {
+    const objects = await currentObjects();
+
+    return (
+      objects.find((object) => object.type === "rectangle") ||
+      objects.find((object) => object.type === "line") ||
+      objects.find(
+        (object) =>
+          !ANNOTATION_TYPES.has(object.type) &&
+          object.type !== "dimension" &&
+          object.type !== "annotation",
+      ) ||
+      null
+    );
+  } catch (error) {
+    return null;
+  }
+}
+
+/* An outline's corners and ends, in drawing units. */
+function anchorsOf(outline) {
+  if (!outline) {
+    return [];
+  }
+
+  if (outline.kind === "segment") {
+    return [outline.start, outline.end].filter(Boolean);
+  }
+
+  if (Array.isArray(outline.points)) {
+    return outline.points.filter(Boolean);
+  }
+
+  if (outline.kind === "circle") {
+    const { centre, radius } = outline;
+
+    return [
+      { x: centre.x - radius, y: centre.y },
+      { x: centre.x + radius, y: centre.y },
+    ];
+  }
+
+  if (outline.kind === "point") {
+    return [outline.point];
+  }
+
+  return [];
+}
+
 async function demoShape(step, frame, camera) {
   /*
    * THE STEP DECIDES HOW MANY CLICKS TO SHOW, and `demoFor` reads it from the
    * step's own `action.click.through` (or `demoClicks`) - so the picture and the
    * instruction always describe the same click. See `guide-demo.js`.
+   *
+   * THE DEMONSTRATION IS PLACED BESIDE WHAT IS ALREADY DRAWN. A demonstration
+   * is a worked example of the NEXT click, and the next click should land on
+   * clear sheet - not on top of the objects the earlier steps already made. So
+   * the view's centre is moved to a point that avoids them (see
+   * `demoCentre`), and a step mid-construction still anchors on the tool's own
+   * pending point.
    */
-  const spec = demoFor(step, demoView(frame, camera));
+  const view = demoView(frame, camera);
+
+  view.centre = await demoCentre(step, view, camera);
+
+  /*
+   * A MEASUREMENT OR A LABEL IS DRAWN ON THE GEOMETRY IT DESCRIBES.
+   *
+   * `demoFor` has no gesture for a dimension, an angle or a callout - those are
+   * placed on points that already exist, and the canvas is told nothing that can
+   * be snapped to by a demo in the middle of empty sheet. So for these the
+   * demonstration is drawn ON THE SUBJECT'S OWN ANCHORS: the plate's corners
+   * for its length, its two edges for its angle, its edge for a callout. The
+   * student is shown exactly the corner to click, which is what makes the
+   * dimension snap to the geometry instead of landing near it.
+   */
+  const annotation = await annotationSpec(step, frame, camera);
+
+  const spec = annotation || demoFor(step, view);
 
   if (!spec) {
     return null;
@@ -1083,6 +1433,7 @@ async function demoShape(step, frame, camera) {
     total: spec.total || (spec.clicks ? spec.clicks.length : 0),
     complete: Boolean(spec.complete),
     handle: spec.handle || null,
+    anchored: Boolean(spec.anchored),
     clicks: (spec.clicks || []).map((click) => ({
       point: toScreen(click.point, frame, camera),
       completes: Boolean(click.completes),

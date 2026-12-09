@@ -61,6 +61,7 @@ dom.window.document.body.appendChild(canvas);
 const { loadModule } = require("./helpers/source-path.cjs");
 
 const { drawingState } = loadModule("editor-state.js");
+const enggDrawingState = loadModule("drawing-state.js").default;
 const mathModel = loadModule("math-model.js").default;
 const mathCreation = loadModule("math-creation.js").default;
 const entityRender = loadModule("entity-render.js");
@@ -401,6 +402,126 @@ check(
   "and the reopened graph draws",
   count(reopenedSvg, "path") >= 2,
   String(count(reopenedSvg, "path")),
+);
+
+/* ====================================================== the camera */
+
+console.log("\nThe graph stays fixed on the drawing space");
+console.log("-----------------------------------------");
+
+/*
+ * A LABEL IS PLACED IN SCREEN SPACE, THROUGH THE SAME PROJECTION AS ITS AXIS.
+ *
+ * The axis names used to be written at `mapping.right` / `mapping.top` - GRAPH
+ * coordinates - straight into a painter that draws SCREEN pixels. They landed
+ * near the sheet's origin and stayed there while the grid, the axes and the
+ * curves moved with the camera, so a zoom or a pan left the names behind and
+ * they appeared to fly off the graph. These checks pin the fix: the names move
+ * with the camera, and by exactly the camera's factor.
+ */
+reset();
+
+const pinned = mathCreation.createMathPlotFromDrag(
+  { x: 0, y: 0 },
+  { x: 200, y: 200 },
+);
+
+const axisNamesAt = (zoom, panX = 0, panY = 0) => {
+  const previous = drawingState.camera;
+
+  drawingState.camera = { zoom, panX, panY };
+
+  const svg = render(pinned);
+
+  drawingState.camera = previous;
+
+  return [...svg.querySelectorAll('[data-label="axis-name"]')].map((node) => ({
+    text: node.textContent,
+    x: Number(node.getAttribute("x")),
+    y: Number(node.getAttribute("y")),
+  }));
+};
+
+const atOne = axisNamesAt(1);
+const atTwo = axisNamesAt(2);
+const atPan = axisNamesAt(1, 40, 25);
+
+const name = (list, text) => list.find((entry) => entry.text === text);
+
+check("the axis names are drawn", atOne.length >= 2, JSON.stringify(atOne));
+
+const xOne = name(atOne, "x");
+const xTwo = name(atTwo, "x");
+
+check(
+  "a zoom moves the X axis name by the camera, not to the origin",
+  Boolean(xOne && xTwo) &&
+    Math.abs(xTwo.x - xOne.x) > 1 &&
+    Math.abs(xTwo.y - xOne.y) > 1,
+  `zoom 1 ${JSON.stringify(xOne)}, zoom 2 ${JSON.stringify(xTwo)}`,
+);
+
+/*
+ * THE EXPECTED ZOOM MOVE IS A DOUBLING ABOUT THE CAMERA'S PIVOT, MINUS THE
+ * LABEL'S OWN FIXED OFFSET.
+ *
+ * The sheet projects through `centre + (x - panX) * k * z`, so at double the zoom
+ * the ANCHOR sits twice as far from the pivot. The name is then drawn 10px to the
+ * right of its anchor - a screen-space nudge that does NOT scale - so the label
+ * itself sits at `anchor + 10`, and its distance from the pivot is that minus the
+ * scale-independent 10px. Checking the anchor is the property that matters: it is
+ * the point the fix made follow the camera, and it doubles with the zoom.
+ */
+const pivot = enggDrawingState.engineeringToScreen(
+  { x: 0, y: 0 },
+  bounds,
+  { ...drawingState, camera: { zoom: 1, panX: 0, panY: 0 } },
+);
+
+const LABEL_OFFSET = 10;
+
+const anchorOf = (label) => ({ x: label.x - LABEL_OFFSET, y: label.y });
+
+const ratio = (from, to) => (to - pivot.y) / (from - pivot.y);
+
+const anchorOne = anchorOf(xOne);
+const anchorTwo = anchorOf(xTwo);
+
+check(
+  "and it scales with the camera like the grid does",
+  Boolean(xOne && xTwo) &&
+    Math.abs((anchorTwo.x - pivot.x) / (anchorOne.x - pivot.x) - 2) < 1e-6 &&
+    Math.abs(ratio(anchorOne.y, anchorTwo.y) - 2) < 1e-6,
+  `zoom 1 ${JSON.stringify(xOne)}, zoom 2 ${JSON.stringify(xTwo)}, pivot ${JSON.stringify(pivot)}`,
+);
+
+const xPan = name(atPan, "x");
+
+/*
+ * THE EXPECTED MOVE COMES FROM THE APPLICATION'S OWN PROJECTION.
+ *
+ * A pan of (40, 25) drawing units moves every projected point by the same screen
+ * delta, so the expectation is read from `engineeringToScreen` itself rather than
+ * from a hand-written convention that could be wrong about the axis direction.
+ * `enggDrawingState` is the function's home; the editor's `drawingState` object is
+ * the document, not the model's namespace.
+ */
+const screenOf = (panX, panY) =>
+  enggDrawingState.engineeringToScreen(
+    { x: 0, y: 0 },
+    bounds,
+    { ...drawingState, camera: { zoom: 1, panX, panY } },
+  );
+
+const a = screenOf(0, 0);
+const b = screenOf(40, 25);
+
+check(
+  "a pan carries the name with the sheet",
+  Boolean(xOne && xPan) &&
+    Math.abs(xPan.x - (xOne.x + (b.x - a.x))) < 1e-6 &&
+    Math.abs(xPan.y - (xOne.y + (b.y - a.y))) < 1e-6,
+  `no pan ${JSON.stringify(xOne)}, pan ${JSON.stringify(xPan)}`,
 );
 
 /* ====================================================== summary */

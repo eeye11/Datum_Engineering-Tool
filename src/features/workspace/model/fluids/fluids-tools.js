@@ -200,13 +200,16 @@ export const FLUIDS_CAPABILITIES = Object.freeze({
 		label: "Create",
 		tools: [
 			/*
-			 * FLOW PATHS: an expandable group, because its three entries are the
-			 * parts of one run - the straight length, the turn and the tee.
-			 * `submenu: true` is the flag Statics' Bodies and Loads carry, so it
-			 * expands in place through the shared inline mechanism and needs no
-			 * Fluids-specific branch of its own.
+			 * PIPE / DUCT IS A SURFACE-LEVEL TOOL, NOT A GROUP.
+			 *
+			 * Flow Paths used to be a submenu holding Pipe / Duct, Elbow and
+			 * Junction. The two fittings are no longer buttons of their own: they are
+			 * CREATED THROUGH A PIPE / DUCT, which is the way they occur in practice -
+			 * a corner gets an elbow when the run turns, and a junction forms where a
+			 * run meets another. So the group has nothing left to reveal, and Pipe /
+			 * Duct stands directly under Create, one press from the student.
 			 */
-			{ id: "fluids-flow-paths", label: "Flow Paths", submenu: true },
+			{ id: "pipe-duct", label: "Pipe / Duct", capability: FLUIDS_CAPABILITIES.ROUTE },
 
 			/*
 			 * FLOW INDICATORS & ANNOTATIONS: the second group, immediately after the
@@ -221,6 +224,12 @@ export const FLUIDS_CAPABILITIES = Object.freeze({
 			 * heading and arms on the press - there is no Equipment dropdown
 			 * between the student and a Pump.
 			 */
+			/*
+			 * REDUCER / EXPANDER was the fourth member of the old Flow Paths group;
+			 * it is an inline fitting placed on its own, so it becomes a direct
+			 * Create tool rather than losing its home with that group.
+			 */
+			{ id: "reducer-expander", label: "Reducer / Expander", capability: FLUIDS_CAPABILITIES.INLINE_FITTING },
 			{ id: "reservoir-tank", label: "Reservoir / Tank", capability: FLUIDS_CAPABILITIES.VESSEL },
 			{ id: "pump", label: "Pump", capability: FLUIDS_CAPABILITIES.INLINE_EQUIPMENT },
 			{ id: "valve", label: "Valve", capability: FLUIDS_CAPABILITIES.INLINE_EQUIPMENT },
@@ -292,43 +301,25 @@ export const FLUIDS_CAPABILITIES = Object.freeze({
  * this table - so the tools the sidebar shows and the registry the activation
  * layer reads are the same statement of fact.
  *
- * The contents are exactly the requirement's:
+ * The contents are:
  *
- *     Flow Paths       Pipe / Duct, Elbow, Junction
- *     Flow Indicators  Flow Arrow, Fluid Level, Pressure Tap
+ *     Flow Indicators  Flow Arrow
  *
- * Pipe Diameter is deliberately absent: it is a measurement, not one of the
- * three indicators the requirement names.
+ * THERE IS NO FLOW PATHS GROUP. Pipe / Duct is a surface-level tool (see the
+ * Create group above), and the fitting feature kinds it generates - `elbow`
+ * at a corner, `junction` where runs meet - stay in the model so those
+ * fittings still draw, save, load and round-trip.
+ *
+ * Pipe Diameter is deliberately absent: it is a measurement, not an indicator.
+ *
+ * FLUID LEVEL IS NOT A TOOL. It was one of the Flow Indicators, but a fluid
+ * level is a property OF a vessel - it is set on the Reservoir / Tank's own
+ * Transform row, where it belongs, rather than drawn as a separate marker on
+ * the sheet. The feature kind stays in the model (`fluid-level.js`), so a
+ * drawing saved with one still loads and draws it; it is only taken out of the
+ * toolset, which is what removes the button.
  */
 export const FLUIDS_TOOL_MENUS = {
-	"fluids-flow-paths": [
-		/*
-		 * PIPE / DUCT IS IMPLEMENTED. It travels the FLUIDS `route` capability:
-		 * `activateTool` arms the route session in `pipe-duct-tool.js`, which owns
-		 * the press-drag-release gesture, the run feature, the elbow generated at a
-		 * supported corner and the TikZ each of them writes. It is deliberately
-		 * NOT `planned` - that state refuses activation before arming, which is
-		 * exactly the "not available yet" the tool used to report.
-		 */
-		{ id: "pipe-duct", label: "Pipe / Duct", capability: FLUIDS_CAPABILITIES.ROUTE },
-		/*
-		 * ELBOW IS IMPLEMENTED TOO. It travels the same `route` capability as
-		 * Pipe / Duct, because it is drawn with the same press-drag-release
-		 * gesture and commits its own one-object fitting (see
-		 * `pipe-duct-tool.js` -> `commitElbowGesture`). The two share the
-		 * connection record, so an elbow drawn by hand and one generated at a
-		 * corner are the same feature type with the same lifecycle.
-		 */
-		{ id: "elbow", label: "Elbow", capability: FLUIDS_CAPABILITIES.ROUTE },
-		/*
-		 * JUNCTION IS IMPLEMENTED WITH THE SAME GESTURE: the press places the hub
-		 * and the drag sets the main run - the distance is never stored - and it
-		 * commits one fitting owning three or more branches.
-		 */
-		{ id: "junction", label: "Junction", capability: FLUIDS_CAPABILITIES.ROUTE },
-        { id: "reducer-expander", label: "Reducer / Expander", capability: FLUIDS_CAPABILITIES.INLINE_FITTING }
-	],
-
 	"fluids-flow-indicators": [
 		/*
 		 * FLOW ARROW IS A FREE DIRECTIONAL ARROW. The press-drag-release draws it
@@ -336,11 +327,11 @@ export const FLUIDS_TOOL_MENUS = {
 		 * lands ON a pipe gives the attached direction indicator - so the arrow is
 		 * usable on an empty sheet as well as on a run.
 		 */
-		{ id: "flow-arrow", label: "Flow Arrow", capability: FLUIDS_CAPABILITIES.FLOW_ARROW },
-		/* A FLUID LEVEL marks the surface inside a Reservoir / Tank. */
-		{ id: "fluid-level", label: "Fluid Level", capability: FLUIDS_CAPABILITIES.FLUID_LEVEL }
+		{ id: "flow-arrow", label: "Flow Arrow", capability: FLUIDS_CAPABILITIES.FLOW_ARROW }
 	]
 };
+
+
 
 /*
  * ========================================================

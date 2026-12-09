@@ -161,6 +161,24 @@
     --datum-gold-tint: var(--precision-gold-100);
 
     /*
+     * THE FEATURES CARD'S ACADEMIC GOLD.
+     *
+     * The interface's secondary highlight was folded into the one teal hue, so
+     * `--datum-gold` carries no gold at all and nothing on the panel could use
+     * one. The specification asks for RESTRAINED academic gold on the Features
+     * inspector - a short rule under the header, the selected segment, the focus
+     * ring - so the panel gets its own three names rather than reaching into the
+     * tutorial's tokens (which mean "the guide is pointing here").
+     *
+     * IT IS USED BY THE FEATURES CARDS ONLY: the accent rule under the header, a
+     * hairline on the active control, and the keyboard focus ring. It never
+     * paints a body of text or a property value, so it stays an accent.
+     */
+    --datum-feature-gold: #B08A3E;
+    --datum-feature-gold-line: #C9A45C;
+    --datum-feature-gold-tint: rgba(176, 138, 62, 0.10);
+
+    /*
      * THE GUIDE'S ACADEMIC GOLD.
      *
      * The interface's secondary highlight was folded into the one teal hue, so
@@ -221,6 +239,42 @@
     --datum-panel: var(--precision-slate-100);
     --datum-surface: #ffffff;
     --datum-raised: #ffffff;
+
+    /*
+     * ========================================================
+     * THE FEATURES INSPECTOR: CARDS, HEADER AND ACADEMIC GOLD
+     * ========================================================
+     *
+     * The Features tab is a column of cards on the secondary panel. Three tokens
+     * describe that structure - the CARD surface, its BORDER, and the quiet
+     * rule BETWEEN rows - so the whole inspector follows the palette rather than
+     * carrying fixed values. Light Mode puts near-white cards on the ice-mint
+     * panel with muted teal-grey borders; Dark Mode raises them to charcoal.
+     *
+     * THE GOLD IS THE REAL ACADEMIC GOLD (#B8860B), not the palette's folded
+     * teal. The inspector's identity is the deep forest-green header, and gold
+     * is its counterpoint: a rule under the header, a short tick beside a card
+     * heading, and the focus ring. It is NEVER a surface colour, so it stays an
+     * accent in both themes.
+     *
+     * `--dfp-gold-ring` is the focus ring's own value: a translucent gold, so
+     * the ring reads as a halo around the control rather than as a second
+     * border.
+     */
+    --datum-card: #ffffff;
+    --datum-card-border: #D8E5E3;
+    --datum-card-row: #EDF3F2;
+    --datum-heading: #05595C;
+    --datum-label: #3E5A5A;
+
+    --dfp-gold: #B8860B;
+    --dfp-gold-soft: #E9D8A6;
+    --dfp-gold-ring: rgba(184, 134, 11, 0.35);
+
+    --dfp-header-bg: #093F43;
+    --dfp-header-line: #0B5155;
+    --dfp-header-ink: #FFFFFF;
+    --dfp-header-muted: #BEE3DF;
 
     /*
      * ========================================================
@@ -556,6 +610,11 @@
     --datum-gold-ink: #4DD0C5;
     --datum-gold-tint: #203B3C;
 
+    /* The Features card's gold, lifted for a charcoal surface - same hue. */
+    --datum-feature-gold: #D8B266;
+    --datum-feature-gold-line: #B08A3E;
+    --datum-feature-gold-tint: rgba(216, 178, 102, 0.14);
+
     /*
      * THE GUIDE'S GOLD, LIFTED FOR THE DARK THEME. The hue is kept - the help
      * cursor has to be recognisably the same mark - and the outline flips to the
@@ -611,6 +670,30 @@
     --datum-panel: #1B3032;
     --datum-surface: #1B3032;
     --datum-raised: var(--precision-night-800);
+
+    /*
+     * THE FEATURES INSPECTOR IN DARK MODE.
+     *
+     * The cards are ONE STEP above the panel - a warm charcoal with a slightly
+     * cool border - so they separate from each other without a shadow, and the
+     * gold lifts to the brighter #D8A733 it needs on a dark ground. The header
+     * stays the same deep forest green it is in Light Mode: the identity of the
+     * selection does not change with the theme.
+     */
+    --datum-card: #223C3E;
+    --datum-card-border: #365052;
+    --datum-card-row: #2A4749;
+    --datum-heading: #C8E9E5;
+    --datum-label: #B7D3D0;
+
+    --dfp-gold: #D8A733;
+    --dfp-gold-soft: #6B5416;
+    --dfp-gold-ring: rgba(216, 167, 51, 0.4);
+
+    --dfp-header-bg: #093F43;
+    --dfp-header-line: #0B5155;
+    --dfp-header-ink: #FFFFFF;
+    --dfp-header-muted: #BEE3DF;
 
     --datum-chrome: #1B3032;
     /*
@@ -831,6 +914,11 @@
         --datum-gold: #4DD0C5;
         --datum-gold-ink: #4DD0C5;
         --datum-gold-tint: #203B3C;
+
+        /* The Features card's gold, lifted for the OS-dark fallback. */
+        --datum-feature-gold: #D8B266;
+        --datum-feature-gold-line: #B08A3E;
+        --datum-feature-gold-tint: rgba(216, 178, 102, 0.14);
 
         /*
          * THE GUIDE'S GOLD, LIFTED FOR THE OS-DARK FALLBACK.

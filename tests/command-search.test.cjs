@@ -181,14 +181,11 @@ const find = (query) => search.searchCommands(query, 20);
 for (const [query, type, pattern, why] of [
   ["pipe", "tool", /Pipe \/ Duct/, "the Pipe / Duct tool"],
   ["pipes", "tool", /Pipe \/ Duct/, "a plural typing of the same"],
-  ["elbow", "tool", /Elbow/, "the Elbow tool"],
-  ["Fluid Level", "tool", /Fluid Level/, "the Fluid Level tool"],
   ["flow arrow", "tool", /Flow Arrow/, "the Flow Arrow tool"],
   ["flow direction", "tool", /Flow Direction/, "the Flow Direction Diagram"],
   ["pump", "tool", /Pump/, "the Pump tool"],
   ["valve", "tool", /Valve/, "the Valve tool"],
   ["flow meter", "tool", /Flow Meter/, "the Flow Meter tool"],
-  ["junction", "tool", /Junction/, "the Junction tool"],
   ["reference point", "tool", /Reference Point/, "the Reference Point tool"],
   ["reference line", "tool", /Reference Line/, "the Reference Line tool"],
   ["coordinate system", "tool", /Coordinate System/, "the Coordinate System"],
@@ -196,7 +193,6 @@ for (const [query, type, pattern, why] of [
   ["udl", "tool", /Distributed Load/, "a distributed load by its nickname"],
   ["3-point arc", "tool", /3-Point Arc/, "an Arc construction method"],
   ["fluids", "section", /Fluids/, "the Fluids category"],
-  ["flow paths", "section", /Flow Paths/, "the Flow Paths group"],
   ["statics", "section", /Statics/, "the Statics category"],
   ["thermodynamics", "section", /Thermodynamics/, "the Thermodynamics category"],
   ["zoom", "command", /Zoom/, "the zoom commands"],
@@ -228,12 +224,24 @@ for (const [query, type, pattern, why] of [
 console.log("\n  a result says where it lives\n");
 
 {
-  const elbow = find("elbow").find((result) => result.type === "tool");
+  /*
+   * A PIPE / DUCT IS A SURFACE-LEVEL TOOL, and it names its section. Elbow and
+   * Junction are no longer tools - they are fittings a run creates - so a search
+   * for them finds no tool result, only the Fluids section that holds the tool
+   * which makes them.
+   */
+  const pipe = find("pipe").find((result) => result.type === "tool");
 
   check(
-    "the Elbow tool names its section",
-    /Fluids/.test(elbow.location) && /Flow Paths/.test(elbow.location),
-    elbow.location,
+    "the Pipe / Duct tool names its section",
+    /Fluids/.test(pipe.location),
+    pipe.location,
+  );
+
+  check(
+    "Elbow and Junction are no longer tool results",
+    !find("elbow").some((result) => result.type === "tool" && /elbow/i.test(result.label)) &&
+      !find("junction").some((result) => result.type === "tool" && /junction/i.test(result.label)),
   );
 
   const fluids = find("fluids").find((result) => result.type === "section");
@@ -247,7 +255,7 @@ for (const [query, expected, why] of [
   ["PIPE", /Pipe \/ Duct/, "upper case"],
   ["Pipe/Duct", /Pipe \/ Duct/, "punctuation"],
   ["pipe-duct", /Pipe \/ Duct/, "hyphens"],
-  ["  elbow  ", /Elbow/, "stray spaces"],
+  ["  pipe  ", /Pipe \/ Duct/, "stray spaces"],
   ["flud", /Fluids|Flow/, "a typo"],
   ["colur", /Features|Colour|Color|Line/, "the American/misspelt spelling of colour"],
   ["color", /Features|Colour|Color|Line/, "the American spelling"],
@@ -284,12 +292,15 @@ console.log("\n  and the best match comes first\n");
     save.map((result) => result.label).join(" | "),
   );
 
-  const elbow = search.searchCommands("elbow");
+  const pipe = search.searchCommands("pipe");
+  const pipeTool = pipe.find((result) => result.type === "tool" && result.label === "Pipe / Duct");
 
   check(
-    "and the Elbow tool is offered before the section that holds it",
-    elbow[0]?.label === "Elbow" && elbow[0]?.type === "tool",
-    elbow.slice(0, 3).map((result) => `[${result.type}] ${result.label}`).join(" | "),
+    "and the Pipe / Duct tool is offered before the Fluids section that holds it",
+    Boolean(pipeTool) &&
+      pipe.indexOf(pipeTool) <
+        pipe.findIndex((result) => result.type === "section" && /fluids/i.test(result.label)),
+    pipe.slice(0, 5).map((result) => `[${result.type}] ${result.label}`).join(" | "),
   );
 
   const fluids = search.searchCommands("fluids");

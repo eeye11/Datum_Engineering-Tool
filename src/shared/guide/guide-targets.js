@@ -69,6 +69,23 @@ const FEATURES_FOLD = "drawingFeaturesPanelToggle";
 const TOOLS_FOLD = "drawingToolPanelToggle";
 
 /*
+ * THE TOOLSETS THAT ARE NOT A TOOL ID AT ALL.
+ *
+ * The editor opens on Geometry and its panel is the one that always exists -
+ * every other toolset's panel is rendered into the SAME `#drawingToolPanel`,
+ * with `data-tool-category` naming which is showing. A tool button is therefore
+ * ALWAYS inside the panel, whichever toolset is currently drawn there, and the
+ * button itself says nothing about which toolset it belongs to. The one thing
+ * that does is the TOOL SET IT WOULD RENDER INTO, which is the panel's own
+ * category once that toolset is opened - and the way to know it is to ask the
+ * toolbar's table, not to assume Geometry.
+ *
+ * So a tool's owning toolset is looked up from the toolbar's own definitions
+ * (`toolsetOfTool`), which is the same table the panel renders from. Nothing
+ * here keeps a second copy of it.
+ */
+
+/*
  * THE TOOLSET THE EDITOR ALWAYS HAS. Geometry is the one it opens on, so a tool
  * that belongs to no other named toolset (Select, the Coordinate System) is
  * looked for there, where the Tools panel is certain to draw it.
@@ -527,6 +544,181 @@ async function openToolset(category) {
   }
 }
 
+/*
+ * WHICH TOOLSET ACTUALLY DRAWS A GIVEN TOOL BUTTON.
+ *
+ * The Tools panel draws ONE toolset at a time, so a tool button is only in the
+ * document while its own toolset is open. A tutorial step therefore cannot say
+ * "highlight the Beam button" until STATICS is open - and a `tool(...)` target
+ * carries no category of its own, which is why every tool step used to open
+ * Geometry and point at empty space.
+ *
+ * So the toolset is DISCOVERED, not declared: each category button is pressed,
+ * one at a time, and the first toolset whose panel then contains the button is
+ * the one that owns it. That is the same press a student makes to find a tool,
+ * it reads the live toolbar rather than a second table, and it cannot drift
+ * from what the toolbar renders.
+ *
+ * The press is undone - the toolset that was showing before is restored - when
+ * the tool is not found in the first one tried, so a miss does not leave the
+ * student on a section they did not ask for.
+ */
+async function revealOwningToolset(target) {
+  const dom = doc();
+
+  if (!dom) {
+    return;
+  }
+
+  const wanted = target?.category || null;
+  const id = target?.id;
+
+  /*
+   * A CHILD TOOL IS NOT DRAWN UNTIL ITS GROUP IS OPEN, so the search opens any
+   * collapsible parent rows in the current panel first - the same press a
+   * student makes - and only then looks for the button.
+   */
+  const openAllGroups = async () => {
+    const collapsed = Array.from(
+      dom.querySelectorAll(
+        '#drawingToolPanel .drawing-tool[aria-controls][aria-expanded="false"]',
+      ),
+    );
+
+    for (const group of collapsed) {
+      group.click();
+      await nextFrame();
+    }
+  };
+
+  const findButton = () =>
+    id
+      ? Array.from(
+          dom.querySelectorAll(
+            `.drawing-tool[data-tool-id="${cssEscape(String(id))}"]`,
+          ),
+        ).find((button) => !hiddenByAncestor(button)) || null
+      : null;
+
+  const buttonFor = () => findButton();
+
+  /* A scoped target, or a tool already on screen: nothing to search for. */
+  if (wanted) {
+    await openToolset(wanted);
+    await nextFrame();
+    return;
+  }
+
+  if (!id) {
+    return;
+  }
+
+  /* The category may already show it - after its groups are opened. */
+  if (buttonFor()) {
+    return;
+  }
+
+  await openAllGroups();
+
+  if (buttonFor()) {
+    return;
+  }
+
+  const categories = Array.from(
+    dom.querySelectorAll(".drawing-category[data-category]"),
+  );
+
+  const panel = dom.getElementById("drawingToolPanel");
+  const wasShowing = panel?.getAttribute("data-tool-category") || null;
+
+  for (const categoryButton of categories) {
+    const category = categoryButton.getAttribute("data-category");
+
+    if (!category || categoryButton.classList.contains("active")) {
+      continue;
+    }
+
+    categoryButton.click();
+    await nextFrame();
+
+    if (buttonFor()) {
+      return;
+    }
+
+    await openAllGroups();
+
+    if (buttonFor()) {
+      return;
+    }
+  }
+
+  /*
+   * NOT FOUND ANYWHERE: FALL BACK TO THE TOOLSET THE EDITOR OPENS ON, so the
+   * guide still points at a real panel rather than leaving the student on the
+   * last one it tried. Select and the Coordinate System are drawn there for
+   * certain.
+   */
+  await openToolset(wasShowing || TOOLSET_ALWAYS_ON);
+  await nextFrame();
+}
+
+/*
+ * OPEN THE GROUP A SUBMENU CHILD LIVES IN.
+ *
+ * A child tool - a Beam inside Bodies, a Conduction Path inside Heat Transfer
+ * Path - is only drawn once its parent row is expanded, so the button is not in
+ * the document until then. The parent row is the `.drawing-tool` whose
+ * `aria-controls` names the container the child sits in, so it is found from the
+ * child's own ancestry rather than from a table of group names.
+ */
+async function revealParentGroup(element) {
+  if (!element) {
+    return;
+  }
+
+  const container = element.closest(".drawing-inline-tools");
+
+  if (!container) {
+    return;
+  }
+
+  const id = container.getAttribute("id");
+
+  const parent = id
+    ? doc().querySelector(
+        `.drawing-tool[aria-controls="${cssEscape(String(id))}"]`,
+      )
+    : null;
+
+  if (parent && parent.getAttribute("aria-expanded") !== "true") {
+    parent.click();
+    await nextFrame();
+  }
+}
+
+/*
+ * THE PARENT ROW FOR A SUBMENU CHILD THAT IS NOT DRAWN YET.
+ *
+ * `revealParentGroup` needs the child element, which does not exist while its
+ * group is closed. So a child target ALSO names the parent it hides behind
+ * (Bodies, Flow Paths, Loads, Graph...), and that parent row is opened first -
+ * the same press the student makes to reveal the tool.
+ */
+async function revealGroupByName(group) {
+  if (!group) {
+    return;
+  }
+
+  const parent = doc().querySelector(
+    `.drawing-tool[data-tool-id="${cssEscape(String(group))}"]`,
+  );
+
+  if (parent && parent.getAttribute("aria-expanded") !== "true") {
+    parent.click();
+    await nextFrame();
+  }
+}
+
 /* Which panel tab a target lives in, if any. */
 function tabFor(target) {
   if (!target) {
@@ -578,9 +770,23 @@ export async function revealTarget(target, { state = null } = {}) {
   }
 
   if (target?.kind === "tool" || target?.kind === "group") {
-    await openToolset(target.category || TOOLSET_ALWAYS_ON);
+    /*
+     * THE TOOLSET IS THE TOOL'S OWN, NOT GEOMETRY.
+     *
+     * A step about the Beam tool must show STATICS - opening Geometry and then
+     * pointing at a button that is not drawn there is what made every
+     * non-Geometry tutorial flash the Geometry toolset and lose its cursor.
+     * `revealOwningToolset` opens the toolset the button is actually drawn in
+     * (or the one the target names), and `revealGroupByName` opens the parent
+     * row a submenu child hides behind, so the cursor lands on the tool itself.
+     */
+    await revealOwningToolset(target);
     await unfold(TOOLS_FOLD, { open: true });
+    await revealGroupByName(target?.group);
     await nextFrame();
+
+    /* The tool may now exist because its group was opened: reveal its parent. */
+    await revealParentGroup(findTarget(target));
   }
 
   if (target?.category && target?.kind === "control") {

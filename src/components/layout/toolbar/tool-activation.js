@@ -16,15 +16,13 @@ import { STATICS_CHILD_TOOLS, STATICS_PLACEMENT_TOOLS, STATICS_SPAN_TOOLS, isBod
 import { DYNAMICS_ANGLE_TOOLS, DYNAMICS_BOX_TOOLS, DYNAMICS_PLACEMENT_TOOLS, DYNAMICS_SPAN_TOOLS, dynamicsInstruction, isDynamicsTool } from "../../../features/workspace/dynamics/dynamics-tools.js";
 import enggFluidsTools from "../../../features/workspace/model/fluids/fluids-tools.js";
 import { fluidsArmedTool, fluidsInstruction, isFluidsTool } from "../../../features/workspace/interaction/fluids-tool.js";
-import { beginElbowConstruction, beginRouteConstruction } from "../../../features/workspace/interaction/pipe-duct-tool.js";
-import { beginJunctionConstruction } from "../../../features/workspace/interaction/junction-tool.js";
+import { beginRouteConstruction } from "../../../features/workspace/interaction/pipe-duct-tool.js";
 import {
   resumeFlowArrowConstruction
 } from "../../../features/workspace/interaction/flow-arrow-tool.js";
 import {
   beginInlineToolSession,
   beginVesselToolSession,
-  beginFluidLevelToolSession,
   beginFlowDirectionToolSession,
   beginPressureProfileToolSession,
   beginFlowProfileToolSession,
@@ -356,8 +354,6 @@ export function activateTool(
          * needs no second press on the button.
          */
         requestedTool === "pipe-duct" ||
-        requestedTool === "junction" ||
-        requestedTool === "elbow" ||
         requestedTool === "flow-arrow" ||
 
         /*
@@ -369,7 +365,6 @@ export function activateTool(
         requestedTool === "valve" ||
         requestedTool === "flow-meter" ||
         requestedTool === "reservoir-tank" ||
-        requestedTool === "fluid-level" ||
         requestedTool === "flow-direction-diagram" ||
         requestedTool === "pressure-profile" ||
         requestedTool === "flow-profile" ||
@@ -462,37 +457,15 @@ export function activateTool(
     }
 
     /*
-     * THE ELBOW IS THE SAME KIND OF TOOL - a press, a drag and a release.
-     * Arming it begins no construction: there is nothing until the student
-     * presses, exactly as for a run.
+     * ELBOW AND JUNCTION ARE NOT TOOLS ANY MORE.
+     *
+     * They are FITTINGS a Pipe / Duct CREATES: a run that turns at a corner
+     * generates an elbow, and a run that meets another's interior generates a
+     * junction (see `pipe-duct-tool.js` -> `commitRouteSegment` and
+     * `createJunctionForInteriorConnection`). So there is no button that arms
+     * them directly, and nothing here to activate - the student draws the
+     * pipework and the fittings appear with it.
      */
-    /*
-     * THE JUNCTION IS THE THIRD OF THE SAME KIND. Press, drag, release: the
-     * press is the hub and the drag its main run.
-     */
-    if (requestedTool === "junction") {
-        beginJunctionConstruction();
-
-        renderEngineeringTools(
-            activeCategory()
-        );
-
-        renderCurrentDrawing();
-
-        return;
-    }
-
-    if (requestedTool === "elbow") {
-        beginElbowConstruction();
-
-        renderEngineeringTools(
-            activeCategory()
-        );
-
-        renderCurrentDrawing();
-
-        return;
-    }
 
     /*
      * THE FLOW ARROW IS THE FOURTH OF THE SAME KIND - a press, a drag and a
@@ -523,7 +496,6 @@ export function activateTool(
     	"valve": beginInlineToolSession,
     	"flow-meter": beginInlineToolSession,
     	"reservoir-tank": beginVesselToolSession,
-    	"fluid-level": beginFluidLevelToolSession,
     	"flow-direction-diagram": beginFlowDirectionToolSession,
     	"pressure-profile": beginPressureProfileToolSession,
     	"flow-profile": beginFlowProfileToolSession,

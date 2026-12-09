@@ -14,6 +14,7 @@ import { renderProperties } from "../../../components/layout/panels/feature-pane
 import { setToolMessage } from "../../../components/layout/toolbar/toolbar-render.js";
 import {
     DYNAMICS_PLACEMENT_TOOLS,
+    dynamicsCreationStyle,
     dynamicsObjectName,
     dynamicsInstruction,
     isDynamicsTool,
@@ -51,10 +52,25 @@ export function createDynamicsFeature(
 
     const points = [first, second].filter(Boolean);
 
+    /*
+     * A NEW DYNAMICS OBJECT IS DRAWN IN BLACK.
+     *
+     * The creation style is the sheet's defaults with the ink resolved to BLACK
+     * (see `dynamicsCreationStyle`), not the theme's line colour. That function
+     * existed for exactly this and was NEVER CALLED, so every Dynamics tool took
+     * the empty style it was handed and the geometry factory filled it from the
+     * theme default - a dark teal on a light sheet, an ice white on a dark one.
+     * A symbol left at its default then arrived in TikZ as a teal
+     * `\definecolor`, and the drawing changed colour with the interface.
+     *
+     * THE STUDENT'S OWN CHOICE STILL WINS. A palette stroke from the toolbar, a
+     * saved explicit style, or a style handed in by an eyedropper is spread over
+     * the default, so only a creation that CHOSE NO COLOUR gets black.
+     */
     const object = createDynamicsObject(
         resolved,
         points,
-        style
+        { ...dynamicsCreationStyle(), ...style }
     );
 
     if (!object) {

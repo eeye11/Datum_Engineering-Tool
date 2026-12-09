@@ -862,6 +862,15 @@ void MIN_SCREEN_STROKE_PX;
  * stated - slightly thin, never invisible - until the object is next edited and
  * its source regenerated at the current width.
  */
+/*
+ * THE PICTURE'S STROKE, IN THE CSS PIXELS THE SHEET PAINTS.
+ *
+ * It goes through `screenWidthOfPrintPoints`, the ONE conversion from a print
+ * point to a page pixel - 96 px to the inch over 72.27 pt to the inch. Reading
+ * the number as a pixel (which is what this did) made every compiled stroke
+ * 1.328 times too thin, and the model-drawn overlay that much too heavy; the
+ * two could not agree about one pen no matter what the model said.
+ */
 function shownStrokeWidth(printWidth) {
     const width = Number(printWidth);
 
@@ -869,7 +878,7 @@ function shownStrokeWidth(printWidth) {
         return null;
     }
 
-    return Math.max(MIN_SCREEN_STROKE_PX, width);
+    return enggCanvasStroke.screenWidthOfPrintPoints(width);
 }
 
 function showStrokesAtScreenWidth(layer) {

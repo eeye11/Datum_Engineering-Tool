@@ -100,7 +100,7 @@ check(
   /*
    * THE STATICS HEADINGS, IN DECLARATION ORDER.
    *
-   * Statics declares each section as `{ id: "statics-…", label: "…", tools: [`
+   * Statics declares each section as `{ id: "statics-Ã¢â‚¬Â¦", label: "Ã¢â‚¬Â¦", tools: [`
    * with comment blocks between them, so the pairs are collected directly from
    * that shape rather than from a regex anchored on the newline after the id.
    */
@@ -140,11 +140,8 @@ const expectedTools = {
   Select: ["select"],
   Create: [
     "pipe-duct",
-    "elbow",
-    "junction",
-    "reducer-expander",
     "flow-arrow",
-    "fluid-level",
+    "reducer-expander",
     "reservoir-tank",
     "pump",
     "valve",
@@ -181,8 +178,8 @@ Object.entries(expectedTools).forEach(([section, ids]) => {
   check(
     "Create lists its groups and tools in the required order",
     entries.join(" | ") ===
-      "Flow Paths | Flow Indicators & Annotations | Reservoir / Tank | " +
-        "Pump | Valve | Flow Meter",
+      "Pipe / Duct | Flow Indicators & Annotations | Reducer / Expander | " +
+        "Reservoir / Tank | Pump | Valve | Flow Meter",
     entries.join(" | "),
   );
 
@@ -199,34 +196,46 @@ Object.entries(expectedTools).forEach(([section, ids]) => {
   );
 
   check(
-    "Reservoir / Tank, Pump, Valve and Flow Meter are individual tools",
+    "Pipe / Duct, Reducer / Expander, Reservoir / Tank, Pump, Valve and Flow Meter are individual tools",
     directToolsIn(create)
       .map((tool) => tool.id)
       .join(" | ") ===
-      "reservoir-tank | pump | valve | flow-meter",
+      "pipe-duct | reducer-expander | reservoir-tank | pump | valve | flow-meter",
     directToolsIn(create)
       .map((tool) => tool.id)
       .join(" | "),
   );
 
   check(
-    "only Flow Paths and Flow Indicators are groups",
+    "only Flow Indicators is a group",
     (create?.tools || [])
       .filter((tool) => tool.submenu)
       .map((tool) => tool.label)
-      .join(" | ") === "Flow Paths | Flow Indicators & Annotations",
+      .join(" | ") === "Flow Indicators & Annotations",
     (create?.tools || [])
       .filter((tool) => tool.submenu)
       .map((tool) => tool.label)
       .join(" | "),
   );
+
+  check(
+    "Pipe / Duct is a surface-level tool, not behind a Flow Paths group",
+    (create?.tools || []).some(
+      (tool) => tool.id === "pipe-duct" && !tool.submenu,
+    ) &&
+      !(create?.tools || []).some((tool) => tool.id === "fluids-flow-paths"),
+  );
 }
 
 /* The contents of the two groups, exactly as the requirement names them. */
 const groupContents = {
-  "fluids-flow-paths": ["pipe-duct", "elbow", "junction", "reducer-expander"],
-  /* Flow Arrow and Fluid Level only - Pressure Tap is not a listed tool. */
-  "fluids-flow-indicators": ["flow-arrow", "fluid-level"],
+  /*
+   * THERE IS NO FLOW PATHS GROUP. Pipe / Duct is a surface-level Create tool,
+   * and Elbow and Junction are fittings it creates (a corner, a join) rather
+   * than buttons of their own. Flow Arrow only otherwise; Fluid Level was
+   * removed (a property of a vessel) and Pressure Tap is not a listed tool.
+   */
+  "fluids-flow-indicators": ["flow-arrow"],
 };
 
 Object.entries(groupContents).forEach(([groupId, ids]) => {
@@ -240,16 +249,16 @@ Object.entries(groupContents).forEach(([groupId, ids]) => {
 });
 
 /* ============================================================
- * 3. EIGHTEEN TOOLS, NO MORE AND NO FEWER
+ * 3. FIFTEEN TOOLS, NO MORE AND NO FEWER
  * ============================================================ */
 
-console.log("\n  the eighteen listed tools\n");
+console.log("\n  the fifteen listed tools\n");
 
 const allIds = groups.flatMap((group) => toolsIn(group).map((tool) => tool.id));
 
 check(
-  "there are exactly eighteen tools",
-  allIds.length === 18,
+  "there are exactly fifteen tools",
+  allIds.length === 15,
   `found ${allIds.length}: ${allIds.join(", ")}`,
 );
 
@@ -277,7 +286,7 @@ check(
 
 check(
   "the flat registry holds one entry per tool",
-  Object.keys(fluids.FLUIDS_TOOLS).length === 18,
+  Object.keys(fluids.FLUIDS_TOOLS).length === 15,
   Object.keys(fluids.FLUIDS_TOOLS).join(", "),
 );
 
@@ -317,25 +326,16 @@ const BUILT = [
   "pipe-duct",
 
   /*
-   * ELBOW IS IMPLEMENTED: the same press-drag-release gesture, its own
-   * one-object fitting, and the same connection record an automatically
-   * generated fitting uses.
+   * ELBOW AND JUNCTION ARE NOT LISTED BECAUSE THEY ARE NOT TOOLS. They are
+   * fittings a Pipe / Duct creates, so they have no tool entry to mark built -
+   * their FEATURE kinds are still registered in the model.
    */
-  "elbow",
-
-  /*
-   * JUNCTION IS IMPLEMENTED TOO: the same gesture, one fitting owning three or
-   * more branches, and the same connection record.
-   */
-  "junction",
 
   /*
    * FLOW ARROW IS IMPLEMENTED: a free arrow everywhere, and the pipe-attached
    * indicator when the press lands on a run.
    */
   "flow-arrow",
-
-  "fluid-level",
 
   /*
    * AND EVERY SCHEMATIC TOOL IS NOW IMPLEMENTED. Each has its own model, its
@@ -555,14 +555,21 @@ check(
    * The scope is complete: each of the eighteen listed tools travels a working
    * system, so the "not available yet" state is carried by nothing in this
    * section. Pressure Tap was removed with it - the specification's Flow
-   * Indicators & Annotations group holds the Flow Arrow and the Fluid Level.
+   * Indicators group holds the Flow Arrow.
    */
   allIds.every((id) => fluids.fluidsCapability(id) !== capabilities.PLANNED) &&
     fluids.fluidsCapability("pressure-tap") === null,
 );
 check(
-  "fluidsCapability reports the schematic capability for a fluid level",
-  fluids.fluidsCapability("fluid-level") === capabilities.FLUID_LEVEL,
+  "Fluid Level is no longer a tool",
+  fluids.fluidsCapability("fluid-level") === null &&
+    !fluids.FLUIDS_TOOL_IDS.includes("fluid-level"),
+);
+check(
+  "Elbow and Junction are fittings a Pipe / Duct creates, not tools",
+  !fluids.FLUIDS_TOOL_IDS.includes("elbow") &&
+    !fluids.FLUIDS_TOOL_IDS.includes("junction") &&
+    fluids.FLUIDS_TOOL_IDS.includes("pipe-duct"),
 );
 check(
   "fluidsArmedTool arms a reference tool's own shared id",
@@ -582,13 +589,19 @@ console.log("\n  the groups expand inline through the Statics mechanism\n");
     renderer.indexOf("function renderToolGroup"),
   );
 
-  ["fluids-flow-paths", "fluids-flow-indicators"].forEach((id) => {
+  ["fluids-flow-indicators"].forEach((id) => {
     check(
       `"${id}" is registered for inline expansion`,
       inlineTable.includes(`"${id}": false`),
       "only a key in that table is rendered as an inline subsection",
     );
   });
+
+  check(
+    "Flow Paths is NOT an inline group any more",
+    !inlineTable.includes('"fluids-flow-paths": false') &&
+      !fluids.FLUIDS_TOOL_MENUS["fluids-flow-paths"],
+  );
 
   check(
     "the inline subsection is the shared Statics one, not a popup",

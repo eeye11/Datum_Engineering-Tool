@@ -49,6 +49,8 @@
  * `style.opacity` (1 when absent) is the only source of that number.
  */
 
+import canvasStroke from "../../../shared/rendering/canvas-stroke-constants.js";
+
 /*
  * ============================================================
  * ONE CALIBRATION: THE CANVAS PEN
@@ -58,27 +60,40 @@
  * pixel, and the camera then paints that many drawing units of ink. It is NOT
  * millimetres of paper.
  *
- * This used to multiply by `0.1 * (72.27 / 25.4)` - the drawing's millimetre
- * scale - which the canvas never applies. So a 0.5 beam was painted 1.9 units
- * wide on the sheet while its own source stated `line width=0.1423pt`: exactly
- * TEN TIMES thinner, because the factor carried a spurious tenth. The half-
- * millimetre calibration above is that tenth, restored: `lineWidth` becomes the
- * pen the canvas actually draws, and the source states it unchanged.
+ * A DRAWING IS AUTHORED IN MILLIMETRES, so its paper size is `lineWidth x
+ * 72.27 / 25.4` points - the value `POINTS_PER_LINE_WIDTH` states, imported
+ * from the one leaf module that owns it. The export factor is applied on top of
+ * that once, in `strokeWidthPt`.
  *
- *     print pt = model lineWidth
- *     screen   = that same number of drawing units
- *
- * The export factor is still applied on top, once, in `strokeWidthPt`.
+ * THE FACTOR WAS 1 FOR A WHILE, and that is the reported defect: the beam's
+ * 0.5 mm pen was written as 0.4335 pt - a figure 2.845 times too small - while
+ * the sheet painted it 3.78 px per unit and the compiled picture stayed a
+ * hairline. The "spurious tenth" that was removed with it was a real unit: a
+ * millimetre of paper IS 2.845 points.
  */
-export const POINTS_PER_LINE_WIDTH = 1;
+/*
+ * ONE UNIT OF `lineWidth` IS ONE DRAWING MILLIMETRE, IN PAPER POINTS.
+ *
+ * It is NOT 1. It was set to 1 when `72.27/25.4` was dismissed as a "spurious
+ * tenth", which made every generated stroke 2.845 times thinner than the pen it
+ * described - the reported beam stated a 0.5 mm pen as `line width=0.4335pt`.
+ *
+ * The conversion is owned by `canvas-stroke-constants.js`, the leaf module both
+ * sides import, so the source and the sheet cannot disagree about it again.
+ */
+export const POINTS_PER_LINE_WIDTH = canvasStroke.POINTS_PER_LINE_WIDTH;
+
+/* One drawing millimetre, in paper points (`72.27 / 25.4`). */
+export const POINTS_PER_MM = canvasStroke.POINTS_PER_MM;
 
 /*
- * THE CANVAS'S SCREEN SCALE, in pixels per nominal point.
+ * THE CANVAS'S CSS-PIXEL WIDTH FOR ONE UNIT OF `lineWidth`.
  *
- * One unit of `lineWidth` IS the pen the canvas paints, so no further scale is
- * needed. Kept as a named export because tool templates reference it.
+ * The same chain as the source - millimetre, point, page pixel - so the compiled
+ * picture and the model-coloured sheet weigh the same. Kept as a named export
+ * because tool templates reference it.
  */
-export const STROKE_SCALE = 1;
+export const STROKE_SCALE = canvasStroke.SCREEN_PIXELS_PER_LINE_WIDTH;
 
 /* The colour a drawing is made of when the student has not chosen one. */
 export const DEFAULT_STROKE = "#000000";
@@ -100,10 +115,9 @@ export const DEFAULT_LINE_WIDTH = "thin";
 /*
  * A DASH'S LENGTH IS A DRAWING LENGTH, NOT A UNIT OF `lineWidth`.
  *
- * `POINTS_PER_LINE_WIDTH` is 1 - one unit of `lineWidth` is one point of ink,
- * which is the pen the canvas paints. It is NOT a factor for the dash patterns
- * below, which are stated in points directly (a 3pt dash is three points long at
- * any width). See `POINTS_PER_LINE_WIDTH` above.
+ * The dash patterns below are stated in points directly (a 3pt dash is three
+ * points long at any width), so `POINTS_PER_LINE_WIDTH` is NOT applied to them.
+ * See the note on it above.
  */
 
 /*

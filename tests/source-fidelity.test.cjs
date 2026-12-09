@@ -107,15 +107,15 @@ console.log("------------");
 const thinLine = geometry.geometrySourceWriter(lineObject());
 
 check(
-  "a Thin line is written at the model's 0.5 stroke, calibrated to 0.5pt",
-  widthIn(thinLine).every((width) => Math.abs(width - 0.5 * style.POINTS_PER_LINE_WIDTH) < 1e-6),
+  "a Thin line is written at the model's 0.5 stroke, calibrated to 1.4226pt",
+  widthIn(thinLine).every((width) => Math.abs(width - 0.5 * style.POINTS_PER_LINE_WIDTH) < 1e-4),
   thinLine,
 );
 const thickLine = geometry.geometrySourceWriter(lineObject({ lineWidth: "thick" }));
 
 check(
-  "a Thick line is written at its 1.0 stroke, calibrated to 1pt",
-  widthIn(thickLine).every((width) => Math.abs(width - style.POINTS_PER_LINE_WIDTH) < 1e-6),
+  "a Thick line is written at its 1.0 stroke, calibrated to 2.8453pt",
+  widthIn(thickLine).every((width) => Math.abs(width - style.POINTS_PER_LINE_WIDTH) < 1e-4),
   thickLine,
 );
 
@@ -531,15 +531,41 @@ console.log("-------------------------------");
 
 const canvasConstants = require(path.join(projectRoot, "src", "shared", "rendering", "canvas-stroke-constants.js"));
 
+/*
+ * THE SCREEN SCALE IS THE MODEL'S WIDTH IN CSS PIXELS - the source's chain with
+ * the page scale applied once more:
+ *
+ *     lineWidth (mm) -> x 72.27/25.4 points -> x 96/72.27 page pixels
+ *
+ * It is NOT equal to `POINTS_PER_LINE_WIDTH`, which is the same chain ONLY as
+ * far as points. Treating the two as one number wrote the point figure into a
+ * pixel space, so a 0.5 mm pen became 2.845 px of ink on a sheet where one
+ * drawing unit is 3.78 px - the beam was 94.9 times too heavy at 100% zoom.
+ */
 check(
-  "the canvas keeps its own screen scale",
-  canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH === canvasConstants.POINTS_PER_LINE_WIDTH,
+  "the canvas's screen scale is the model width in page pixels",
+  Math.abs(canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH - (72.27 / 25.4) * (96 / 72.27)) < 1e-12 &&
+    Math.abs(canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH - 1.3281) < 1e-3,
   `${canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH}`,
 );
 
 check(
-  "and it shows a compiled stroke at the width that stroke states",
-  Math.abs(canvasConstants.screenWidthOfPrintPoints(2) - 2) < 0.01,
+  "and it shows a compiled stroke in the page pixels the sheet paints",
+  Math.abs(canvasConstants.screenWidthOfPrintPoints(2) - 2 * (96 / 72.27)) < 1e-9,
+  String(canvasConstants.screenWidthOfPrintPoints(2)),
+);
+
+/*
+ * THE ROUND TRIP: one pen, stated in each side's own unit, must be one width on
+ * the sheet. This is the property the reported beam broke, asserted as a single
+ * equality rather than as two calibrations that happen to be written down.
+ */
+const penInPixels = canvasConstants.screenWidthOfPrintPoints(style.strokeWidthPt(0.5));
+
+check(
+  "a Thin pen is the SAME width through the source and through the model",
+  Math.abs(penInPixels - 0.5 * canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH) < 1e-3,
+  `${penInPixels} vs ${0.5 * canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH}`,
 );
 
 console.log(`\n${pass} passed, ${fail} failed`);

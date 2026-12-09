@@ -648,7 +648,7 @@ export function snapPoint(
  * shown only while its lines are far enough apart to be read - which is a
  * RENDERING decision and is reported as such, never stored in the settings.
  */
-export function gridRenderable(grid, viewport, { minimumSpacingPx = 6 } = {}) {
+export function gridRenderable(grid, viewport, { minimumSpacingPx = 6, zoom = 1 } = {}) {
   const settings = normaliseGrid(grid);
 
   if (!viewport) {
@@ -678,9 +678,25 @@ export function gridRenderable(grid, viewport, { minimumSpacingPx = 6 } = {}) {
     y: major.y / settings.minorDivisions,
   };
 
-  const majorPx = Math.min(major.x * viewport.scaleX, major.y * viewport.scaleY);
+  /*
+   * THE SPACING IS MEASURED IN SCREEN PIXELS, ON THE SMALLER OF THE TWO AXES.
+   *
+   * `scaleX`/`scaleY` are the SURFACE's scale (the placed-graph adapter states
+   * them in drawing units, which is pixels at 100%), and `zoom` is the camera.
+   * A grid is readable only when its tightest spacing holds a real gap, and
+   * that answer must follow the magnification: a 4 px minor grid is a wash at
+   * 100% and eight clear pixels at 200%, so a camera-aware test lets it appear
+   * as the student zooms in rather than hiding it at every level for ever.
+   *
+   * NO CAMERA IS NO MAGNIFICATION. A surface that states its scale in pixels
+   * already includes any zoom it has (the sketch editor draws at a fixed size),
+   * so it hands no zoom in and the answer is its own scale unchanged.
+   */
+  const view = Number(zoom) > 0 ? Number(zoom) : 1;
 
-  const minorPx = Math.min(minor.x * viewport.scaleX, minor.y * viewport.scaleY);
+  const majorPx = Math.min(major.x * viewport.scaleX, major.y * viewport.scaleY) * view;
+
+  const minorPx = Math.min(minor.x * viewport.scaleX, minor.y * viewport.scaleY) * view;
 
   return {
     major: majorPx >= minimumSpacingPx,

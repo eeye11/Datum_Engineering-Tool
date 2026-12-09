@@ -51,7 +51,6 @@ const expandedToolbarSections = {
      * `renderToolbarTool` wrap the button with a `.drawing-inline-tools`
      * subsection and what makes the click handler toggle it.
      */
-    "fluids-flow-paths": false,
     "fluids-flow-indicators": false,
     "steady-state-devices": false,
     "thermodynamic-cycles": false,

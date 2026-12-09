@@ -52,14 +52,14 @@ check("Ultra Thick is 2", style.resolveLineWidth("ultra-thick") === 2);
 /*
  * THE CALIBRATION, READ FROM THE CODE rather than restated.
  *
- * The label used to hardcode "2.4", which was a constant that no longer exists:
- * `POINTS_PER_LINE_WIDTH` is 1 (one model width unit is one point of ink). Using
- * `PT_PER_WIDTH` in the LABEL keeps the name honest when the calibration changes
- * again, so this check cannot fail for a reason that is only about a label.
+ * `PT_PER_WIDTH` is the model's millimetre in points (`72.27/25.4`), which is
+ * what turns a 0.5 mm pen into the 1.4226 pt the compiler draws. The writer
+ * rounds to four decimals, so the comparison allows for that rather than
+ * comparing the rounded value with full precision.
  */
 check(
   "and a preset is written at width x the canvas pen",
-  Math.abs(style.strokeWidthPt("thin") - 0.5 * PT_PER_WIDTH) < 1e-9,
+  Math.abs(style.strokeWidthPt("thin") - 0.5 * PT_PER_WIDTH) < 1e-4,
   String(style.strokeWidthPt("thin")),
 );
 
@@ -78,9 +78,13 @@ const scaled = transform.createExportContext({ bounds: { minX: 0, minY: 0, maxX:
 
 const line = { id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 } }, style: { lineWidth: "thin" } };
 
-check("at scale 1 the width is the calibrated nominal", widthIn(geometry.geometrySourceWriter(line, { transform: smallFit }))[0] === 0.5 * PT_PER_WIDTH);
 check(
-  "Thin at 0.3488 is ~0.4186pt (1.2 x factor)",
+  "at scale 1 the width is the calibrated nominal",
+  Math.abs(widthIn(geometry.geometrySourceWriter(line, { transform: smallFit }))[0] - 0.5 * PT_PER_WIDTH) < 1e-4,
+  String(widthIn(geometry.geometrySourceWriter(line, { transform: smallFit }))[0]),
+);
+check(
+  "Thin at 0.3488 is ~0.4963pt (1.4226 x factor)",
   Math.abs(widthIn(geometry.geometrySourceWriter(line, { transform: scaled }))[0] - 0.5 * PT_PER_WIDTH * factor) < 1e-3,
   String(widthIn(geometry.geometrySourceWriter(line, { transform: scaled }))[0]),
 );

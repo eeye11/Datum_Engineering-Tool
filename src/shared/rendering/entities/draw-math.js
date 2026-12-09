@@ -669,7 +669,20 @@ export function drawMathGraph({ svg, parentSvg, entity, style, toScreen }) {
       origin.x <= mapping.right + 1e-9;
 
     if (xAxisVisible && String(graphGrid.xAxisLabel ?? "").trim()) {
-      text(svg, { x: mapping.right + 10, y: origin.y }, graphGrid.xAxisLabel, {
+      /*
+       * THE NAME GOES THROUGH THE SAME TRANSFORM AS THE AXIS IT NAMES.
+       *
+       * `mapping.right` and `mapping.top` are GRAPH coordinates - a value in the
+       * graph's own x/y system - and the painter draws in SCREEN pixels. Writing
+       * them straight into `text` put the label at the sheet's origin in screen
+       * space, where it stayed while the graph's axes moved with the camera: the
+       * axis name appeared to fly off the graph on any zoom or pan, and no zoom
+       * level put it back. `toScreen` is the same projection the grid and the
+       * curve already use, so the label is anchored to the axis by construction.
+       */
+      const at = toScreen({ x: mapping.right, y: origin.y });
+
+      text(svg, { x: at.x + 10, y: at.y }, graphGrid.xAxisLabel, {
         fill: stroke,
         size: SECONDARY_FONT_PX,
         anchor: "start",
@@ -678,7 +691,9 @@ export function drawMathGraph({ svg, parentSvg, entity, style, toScreen }) {
     }
 
     if (yAxisVisible && String(graphGrid.yAxisLabel ?? "").trim()) {
-      text(svg, { x: origin.x, y: mapping.top - 10 }, graphGrid.yAxisLabel, {
+      const at = toScreen({ x: origin.x, y: mapping.top });
+
+      text(svg, { x: at.x, y: at.y - 10 }, graphGrid.yAxisLabel, {
         fill: stroke,
         size: SECONDARY_FONT_PX,
         role: "axis-name",

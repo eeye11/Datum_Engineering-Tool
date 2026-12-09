@@ -251,7 +251,7 @@ const click = (element) =>
 
   await wait(80);
 
-  await enggUserGuide.startTutorialById("geometry-draw-a-line");
+  await enggUserGuide.startTutorialById("geometry-create-a-point");
 
   await wait(400);
 
@@ -478,13 +478,13 @@ const click = (element) =>
   check(
     "their undo history is intact, with nothing added by the tutorial",
     drawing.history.past.length === before.historyDepth,
-    `${before.historyDepth} → ${drawing.history.past.length}`,
+    `${before.historyDepth} â†’ ${drawing.history.past.length}`,
   );
 
   check(
     "and unsaved work is still flagged as unsaved",
     documentCommands.documentDirtyState() === before.dirty,
-    `dirty ${before.dirty} → ${documentCommands.documentDirtyState()}`,
+    `dirty ${before.dirty} â†’ ${documentCommands.documentDirtyState()}`,
   );
 
   check(
@@ -506,7 +506,7 @@ const click = (element) =>
 
   await wait(80);
 
-  await enggUserGuide.startTutorialById("geometry-draw-a-line");
+  await enggUserGuide.startTutorialById("geometry-create-a-point");
 
   await wait(400);
 

@@ -379,10 +379,12 @@ function tutorialListHtml(section, mode = currentMode()) {
 
   return `
     <p class="datum-guide-lead">
-      Each tutorial walks through one workflow, one step at a time. Every
-      tutorial covers the same three stages: create the object, edit it directly
-      on the drawing, then edit it precisely in the Features tab. A tutorial
-      points at the real controls and never changes your drawing.
+      Each tutorial walks through one workflow, one step at a time, and there are
+      only one or two per section, so a section is learned as a place rather than
+      button by button. Most cover the same three stages - create the object, edit
+      it directly on the drawing, then edit it precisely in the Features tab - and
+      some instead build a diagram or run an analysis. A tutorial points at the
+      real controls and never changes your drawing.
     </p>
 
     <ul class="datum-guide-list" role="list" data-help-target="guide-tutorial-list">

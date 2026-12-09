@@ -98,19 +98,15 @@ export function graphViewport(entity, model) {
     visible,
 
     /*
-     * ONE VIEWPORT UNIT IS ONE SCREEN PIXEL, so the scales are stated the way
-     * the painter reads them.
+     * THE SCALE IN DRAWING UNITS PER GRAPH UNIT, which is the painter's own
+     * measure of "how far apart are these grid lines?" on the sheet.
      *
-     * `gridRenderable` asks "are these lines far enough apart to read?" and
-     * measures the answer in pixels. A placed graph is drawn in drawing
-     * millimetres, and the canvas paints one drawing unit as one base pixel at
-     * 100% - so a scale measured in millimetres IS a scale measured in pixels,
-     * and the grid survives the same readability test it always did.
-     *
-     * Stating it the other way round (model units per millimetre) inverted the
-     * test: a 2-unit grid on a 12-unit span computed as 0.17 "pixels" apart and
-     * was suppressed as unreadable, so a graph that should have shown its grid
-     * drew none.
+     * THE CAMERA IS THE PAINTER'S TO APPLY. It is handed the zoom and multiplies
+     * it in, so the grid's readability follows the magnification - a minor grid
+     * too fine to read at 100% appears as the student zooms in, and disappears
+     * again as they zoom out. Multiplying here as well would count the zoom
+     * twice in this surface and not at all in the editors, so the two would
+     * disagree about the same graph.
      */
     scaleX: spanX > 0 ? width / spanX : 1,
     scaleY: spanY > 0 ? height / spanY : 1,

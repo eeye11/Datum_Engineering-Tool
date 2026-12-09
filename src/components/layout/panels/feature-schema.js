@@ -2782,6 +2782,7 @@ const FIELDS = {
 
     fillMode: {
         kind: "segmented",
+        label: "Fill",
         applies: (object) => FILLABLE.has(object.type) || FLOW_PATH_FILLABLE.has(object.type),
         read: fillModeOf,
         write: setFillMode,
@@ -2791,8 +2792,17 @@ const FIELDS = {
         ]
     },
 
+    /*
+     * THE FILL COLOUR EXISTS ONLY WHILE THERE IS A FILL.
+     *
+     * With the mode at None the object has nothing to colour, and a swatch there
+     * would offer a choice that changes nothing on the sheet. Switching the mode
+     * to Solid seeds the colour from the outline, so the row that appears is the
+     * fill the student can already see, ready to be changed.
+     */
     fill: {
         kind: "colour",
+        label: "Fill Colour",
         applies: (object) =>
             (FILLABLE.has(object.type) || FLOW_PATH_FILLABLE.has(object.type)) &&
             fillModeOf(object) === "solid",
@@ -2802,7 +2812,19 @@ const FIELDS = {
 
     stroke: {
         kind: "colour",
-        applies: (object) => STROKE_TYPES.has(object.type),
+        /*
+         * A POINT HAS A COLOUR TOO.
+         *
+         * A point is drawn with the same pen as every other mark - its marker
+         * is stroked in `style.stroke` - but it is not a STROKE TYPE: it has no
+         * outline to dash or thicken, so it is kept out of that set. That left
+         * the point with no Colour row at all, and a tutorial (and any student)
+         * with no way to recolour it. The Colour row therefore applies to a
+         * point as well, while the line STYLE and THICKNESS rows beside it stay
+         * gated to the stroke types, because a dot has no line to style.
+         */
+        applies: (object) =>
+            STROKE_TYPES.has(object.type) || object.type === "point",
         read: strokeOf,
         write: setStroke
     },
@@ -3404,6 +3426,42 @@ function normaliseArrow(value) {
     return ARROW_VALUES.has(text) ? text : "none";
 }
 
+/*
+ * ============================================================
+ * THE SHARED APPEARANCE ROWS
+ * ============================================================
+ *
+ * Line Style, Outline Colour, Thickness, and the custom width behind it, then
+ * Fill and Fill Colour. THESE FOUR ARE THE SHARED PEN, and every object drawn
+ * with a stroke gets them - see `STROKE_TYPES`. The two fill rows are declared
+ * here as well because they belong to the same vocabulary; their own `applies`
+ * predicates keep them off every object that cannot be filled, so declaring
+ * them costs nothing and there is no second appearance table to drift.
+ *
+ * IT IS ONE LIST. A section table that names Appearance imports it rather than
+ * typing the six keys out again, so a row added here reaches every tool that
+ * uses the shared Appearance - which is the uniformity the specification
+ * requires, enforced by the table rather than by remembering.
+ */
+const SHARED_APPEARANCE_FIELDS = Object.freeze([
+    "lineType",
+    "stroke",
+    "lineWidth",
+    "customWidth",
+    "fillMode",
+    "fill"
+]);
+
+/*
+ * THE SHARED OBJECT ROWS, IN THE SPECIFIED ORDER.
+ *
+ * Name is the object's display name, Label is the text drawn beside it, and Fix
+ * is the editing lock - it applies only where the object genuinely supports
+ * being held (`isLockable`), so a tool without the capability simply shows no
+ * row. VISIBILITY IS NOT IN THE LIST: it is the eye in the header.
+ */
+const CANONICAL_OBJECT_FIELDS = Object.freeze(["name", "label", "fixed"]);
+
 /* ============================================================
  * THE GROUPS
  * ============================================================
@@ -3554,17 +3612,41 @@ export const GROUPS = [
         fields: ["dynamics.referenceMarker"]
     },
 
-	{ id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
-	{ id: "object", heading: "Object", fields: ["name", "label",  "visibility", "fixed"], reserveTransform: true },
-	{ id: "transform", heading: "Transform", fields: ["bendRadius", "pipeWidth"], transform: true },
+    /*
+     * THE SHARED SECTIONS, DECLARED ONCE, HERE.
+     *
+     * Object is Name, Label, Fix - AND NEVER VISIBILITY. Visibility is the eye
+     * in the selected object's header, synchronised with the Objects panel; a
+     * checkbox for the same property in the features list is a second control
+     * over it, which the specification forbids. The key is refused here (see
+     * `orderSections`) and is absent from every table below.
+     *
+     * APPEARANCE NAMES THE SHARED ROW LIST, IT DOES NOT RESTATE IT. The pen is
+     * one list (`SHARED_APPEARANCE_FIELDS`), so a row added there reaches every
+     * tool, and a tool's own controls are added beside the pen by their own
+     * group rather than by rewriting this one.
+     *
+     * TRANSFORM CARRIES NO SHARED ROW EITHER. X Shift, Y Shift and Rotate are
+     * drawn by the pane, and a tool's own transform values are declared by the
+     * groups below - `pipeWidth` and `bendRadius` belong to the pipe and the
+     * fitting, and their rows refuse every other type.
+     */
+    { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
+    { id: "object", heading: "Object", fields: [...CANONICAL_OBJECT_FIELDS], reserveTransform: true },
+    { id: "transform", heading: "Transform", fields: [], transform: true },
 
     { id: "stress-element", heading: "Stress Element", fields: ["stressElement.angle", "stressElement.showAngle", "stressElement.normalStressX", "stressElement.normalStressXColour", "stressElement.normalStressY", "stressElement.normalStressYColour", "stressElement.shearStress", "stressElement.shearStressColour"] },
     { id: "boundary-dimensions", heading: "Element Dimensions", fields: ["boundary.dimensionWidth", "boundary.dimensionHeight"] },
     { id: "boundary-colours", heading: "Boundary Stress Colours", fields: ["boundary.normalColour", "boundary.shearColour"] },
     ...BOUNDARY_EDGES.map(edge => ({ id: `boundary-${edge}`, heading: `${edge[0].toUpperCase() + edge.slice(1)} Edge`, fields: ["normalEquation", "shearEquation", "profile", "normalStart", "normalEnd", "normalLabel", "shearStart", "shearEnd", "shearLabel"].map(key => `boundary.${edge}_${key}`) })),
-    { id: "appearance", heading: "Appearance", fields: ["stroke", "lineWidth", "customWidth"] },
-    { id: "object", heading: "Object", fields: ["name", "label",  "visibility", "fixed"], reserveTransform: true },
-    { id: "transform", heading: "Transform", fields: [], transform: true }
+
+    /*
+     * THE PIPE / DUCT'S AND ELBOW'S OWN TRANSFORM VALUES. Each row refuses
+     * every object it does not describe, so a Pipe Width appears on a run and
+     * a Bend Radius on a fitting - in the one shared Transform card.
+     */
+    { id: "pipe-width", heading: "Transform", fields: ["pipeWidth"], transform: true },
+    { id: "bend-radius", heading: "Transform", fields: ["bendRadius"], transform: true }
 ];
 
 	/*
@@ -3605,7 +3687,7 @@ export const GROUPS = [
  	const STATICS_SECTIONS = Object.freeze({
  	    bodies: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed"] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
  	    /*
@@ -3616,12 +3698,12 @@ export const GROUPS = [
  		     */
  	    loads: [
  	        { id: "object", heading: "Object", fields: [...STATICS_LOAD_OBJECT_FIELDS] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
  	    supports: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed"] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
  	        /*
  	         * X, Y AND ROTATE, THEN THE SYMBOL'S OWN SIZE.
  	         *
@@ -3633,17 +3715,17 @@ export const GROUPS = [
  	    ],
  	    connections: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed"] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
  	    analysis: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed", "staticsAnalysisSource"] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
  	    references: [
  	        { id: "object", heading: "Object", fields: ["name", "label", "fixed"] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ],
 
@@ -3652,14 +3734,16 @@ export const GROUPS = [
  	     *
  	     * The three sections are the same; what changes is what is INSIDE them. Its
  	     * axes and their names are the symbol's own properties - which axis is
- 	     * drawn, and what it is called - so they sit in Object and Appearance
- 	     * rather than in a section of their own. The requirement names exactly
- 	     * those three sections, and a reference is not an exception to it: a
- 	     * student still has to be able to say which axes to draw.
+ 	     * drawn, and what it is called - so they sit in Appearance, with the pen,
+ 	     * rather than in a section of their own. They are NOT Object rows: Object
+ 	     * is Name and Fix for every tool, and a pair of switches beside the name
+ 	     * would make a Coordinate System's Object card a different shape from an
+ 	     * Arc's. The requirement names exactly those sections, and a reference is
+ 	     * not an exception to it.
  	     */
  	    coordinateSystem: [
- 	        { id: "object", heading: "Object", fields: ["name", "label", "fixed", "showXAxis", "showYAxis", "showLabels"] },
- 	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "xLabel", "yLabel", "originLabel"] },
+ 	        { id: "object", heading: "Object", fields: ["name", "fixed"] },
+ 	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS, "showXAxis", "showYAxis", "showLabels", "xLabel", "yLabel", "originLabel"] },
  	        { id: "transform", heading: "Transform", fields: [], transform: true }
  	    ]
  	});
@@ -3667,12 +3751,12 @@ export const GROUPS = [
  	export const SCHEMATIC_GROUPS = Object.freeze({
             reducer: [
                 { id: "object", heading: "Object", fields: ["name", "fixed", "reducerMode"] },
-                { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+                { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
                 { id: "transform", heading: "Transform", fields: [], transform: true }
             ],
     	    equipment: [
     	        { id: "object", heading: "Object", fields: [ "label", "fixed", "equipmentPlacement", "equipmentPipeA", "equipmentPipeB", "valveDepiction"] },
-    	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+    	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
     	        /*
     	         * X, Y AND ROTATE, THEN THE SYMBOL'S OWN SIZE.
     	         *
@@ -3686,7 +3770,7 @@ export const GROUPS = [
     	    ],
     	    vessel: [
     	        { id: "object", heading: "Object", fields: ["name", "label",  "fixed", "vesselStyle"] },
-    	        { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+    	        { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
     	        /*
     	         * TRANSFORM: the box, its configuration and the fluid level.
     	         *
@@ -3832,14 +3916,12 @@ export const GROUPS = [
 	     * A group whose fields do not apply to the selection is dropped by
 	     * `groupsFor`, so no empty heading is ever drawn.
 	     */
-	    const HEAT_APPEARANCE = [
-	        "lineType",
-	        "stroke",
-	        "lineWidth",
-	        "customWidth",
-	        "fillMode",
-	        "fill"
-	    ];
+	    /*
+	     * THE SHARED PEN, BY NAME. Heat Transfer's Appearance is the SAME list every
+	     * other stroked object uses, so a change to the shared row list reaches it
+	     * without a second table here.
+	     */
+	    const HEAT_APPEARANCE = SHARED_APPEARANCE_FIELDS;
 
 	    /*
 	     * THE LABEL SECTION.
@@ -4045,18 +4127,19 @@ function engineeringOf(object) {
 }
 
 /*
- * VISIBILITY: ONE PROPERTY, ONE DEFINITION, TWO KEYS.
+ * VISIBILITY: ONE PROPERTY, ONE DEFINITION, ONE CONTROL.
  *
- * The header's eye and the Objects panel's eye both toggle `object.visible`,
- * and this is the third control over that same property - not a second copy of
- * it. It is declared once here and aliased under both `visibility` (the row's
- * key) and `visible` (the property's own name), so every caller writes the one
- * field the renderer, the hit test and the source writer already honour.
+ * `object.visible` is toggled by the eye in the selected object's header, which
+ * is synchronised with the Objects panel. The definition below is the schema's
+ * statement of that property - it reads and writes exactly the stored field -
+ * and it is PERMANENTLY INAPPLICABLE, so no Features card offers a second row
+ * for it. It exists so a caller that names the property gets a real answer
+ * rather than an invented one.
  */
 const visibilityField = {
     kind: "toggle",
     label: "Visible",
-    applies: (object) => typeof object?.type === "string" && object.type !== "annotate",
+    applies: () => false,
     read: (object) => object.visible !== false,
     write: (object, value) => {
         object.visible = Boolean(value);
@@ -4103,25 +4186,29 @@ Object.assign(FIELDS, {
     label: labelField,
 
     /*
-     * VISIBILITY IS THE SAME PROPERTY THE EYE ICON WRITES.
+     * VISIBILITY IS NOT A FEATURES ROW.
      *
-     * The header's eye and the Objects panel's eye both toggle `object.visible`,
-     * and this field is the third control over that one property - not a second
-     * copy of it. It is declared here so the Object section can offer it as a
-     * row, and it writes through the model's own `setObjectVisible`, so a change
-     * made here is committed, undoable and announced exactly like the eye's.
+     * The eye in the selected object's header toggles `object.visible`, and it
+     * is synchronised with the Objects panel's eye - one property, one visible
+     * control. The Features tab deliberately offers NO row for it, because a
+     * checkbox here would be a second control over the same fact, which the
+     * specification forbids.
+     *
+     * THE DEFINITION IS KEPT AND PERMANENTLY INAPPLICABLE rather than deleted:
+     * `visibility` and `visible` are referenced by name in the schema's section
+     * tables, and a dangling name is worse than an unused one. Its `read` still
+     * answers honestly, so a test or a command that asks for the value gets the
+     * real one - it is only the PANEL row that no longer exists, and
+     * `orderSections` refuses the key outright as well.
      */
-    visibility: visibilityField,
+    visibility: { ...visibilityField, applies: () => false },
 
     /*
-     * `visible` IS THE SAME FIELD, under the property's own name.
-     *
-     * The panel's row is keyed `visibility`; the stored property is
-     * `object.visible`. Both keys resolve to one definition, so a caller that
-     * names the property directly - a test, a command, a saved macro - writes
-     * the same thing the row does rather than silently doing nothing.
+     * `visible` IS THE SAME FIELD, under the property's own name - and it is
+     * the STORED property, so this one keeps working for a caller that names it
+     * directly. It is not a panel row either.
      */
-    visible: visibilityField,
+    visible: { ...visibilityField, applies: () => false },
 
     /*
      * PIPE WIDTH.
@@ -4377,9 +4464,12 @@ export function setFeatureObjectLookup(lookup) {
 /*
  * THE ARROW'S OWN FIELDS, IN THE ORDER THE PANEL READS THEM.
  *
- * Object first - what it is attached to, whether it is held - then the arrow's
- * controls. Appearance follows in the shared section, because Line Style,
- * Colour and Thickness are the same values the whole application uses.
+ * What it is attached to, then whether it is held, then the arrow's controls.
+ * NO NAME AND NO LABEL: those are the shared Object rows, which the panel
+ * draws for every tool, and the arrow's Object card is built by the shared
+ * Object section exactly as a pipe's is - so it is the same card, in the same
+ * order, with only the rows this tool genuinely adds. The reference to its
+ * host is `attachedPipe`, which is read-only and belongs here.
  *
  * The group is listed BEFORE the shared sections and is filtered by `groupsFor`
  * to an arrow's own selection, so a pipe never sees a Flow Arrow's controls.
@@ -6916,6 +7006,20 @@ export function definitionOf(key) {
     return FIELDS[key] || rankineDataField(key) || dynamicField(key) || processBendField(key);
 }
 
+/*
+ * THE FIELD TABLE ITSELF, READ-ONLY.
+ *
+ * `definitionOf` answers for a key that is KNOWN; this answers for the whole
+ * table, so a test, a report or a tool can enumerate every property the schema
+ * declares rather than having to guess the keys. It is the live table, not a
+ * copy: a definition added after this call is visible here, because every
+ * declaration path (`FIELDS[key] = ...` and the `Object.assign` blocks below)
+ * writes into this one object.
+ */
+export function fieldTable() {
+    return FIELDS;
+}
+
 const RANKINE_DATA_LABELS = {
     state1: "State 1", state2: "State 2", state3: "State 3", state4: "State 4",
     state5: "State 5", state6: "State 6", reheater: "Reheater", highTurbine: "HP Turbine", lowTurbine: "LP Turbine",
@@ -7009,25 +7113,24 @@ export function fieldLabel(field, key) {
  * merged under the Transform heading, because the section a property sits in
  * is the default position / appearance / geometry of the object.
  *
+ * A FLOW ARROW HAS NO SECTION OF ITS OWN.
+ *
+ * Its Object rows belong in the shared Object card, exactly like an Arc's, and
+ * the panel draws them there: a tool that answered with a card of its own
+ * produced an Object card and then no Appearance, and an object with a
+ * card-shaped exception is precisely what the universal structure forbids.
+ *
  * A CONTROL SYMBOL IS THE EXCEPTION. A Plant, a Block, a Gain and a Sum are
  * not shapes with a position and an appearance: their own section (Input
  * nodes, Output nodes, the Gain's value, the Sum's signs) is the whole point
  * of the object, and folding it into Transform would bury it under a heading
  * that says nothing about it. Those groups are named here so they survive as
  * sections of their own, in the order they are listed.
- *
- * A FLOW ARROW IS THE SECOND EXCEPTION, for the same reason on a Fluids
- * symbol: its attachment, direction and size are the whole of what it is, and
- * the test calls its own section "Object" - the heading FLOW_ARROW_GROUP
- * already carries - so it must not be folded into another heading either.
  */
 const SECTION_ORDER = ["object", "appearance", "transform"];
 
 /* A control symbol's own section, kept as a section rather than folded away. */
 const CONTROL_SYMBOL_SECTIONS = ["plant", "gain", "sum"];
-
-/* A flow arrow's own section, kept for the same reason. */
-const FLOW_ARROW_SECTIONS = ["flow-arrow"];
 
 /*
  * A SCHEMATIC TOOL'S OWN NAMED SECTIONS, KEPT AS SECTIONS.
@@ -7045,8 +7148,35 @@ const FLOW_ARROW_SECTIONS = ["flow-arrow"];
  */
 const SCHEMATIC_NAMED_SECTIONS = ["profile-axes", "label"];
 
+export function __debugOrderSections(groups) {
+    return orderSections(groups);
+}
+
+export function __debugMergeSections(groups) {
+    const byId = new Map();
+
+    for (const group of groups) {
+        if (SECTION_ORDER.includes(group.id)) {
+            byId.set(group.id, { id: group.id, fields: [...group.fields] });
+        }
+    }
+
+    return [...byId.values()];
+}
+
 function orderSections(groups) {
     const byId = new Map();
+
+    if (globalThis.__DBG) console.log("DBG in", groups.map((g) => [g.id, (g.fields || []).map((f) => (typeof f === "string" ? f : f.key)).join(",")]));
+
+    if (globalThis.__DBG) console.log("DBG in", JSON.stringify(groups.map((g) => [g.id, Array.isArray(g.fields) ? g.fields.length : "none"])));
+
+    /*
+     * WHICH IDS THE TABLE REALLY STOOD FOR, and the tool groups that merely
+     * used one of those names - a Line's arrow controls were declared under
+     * `object`, and they belong in Appearance as ROWS, not in the Object card.
+     */
+    const toolGroups = [];
 
     /*
      * A SECTION'S IDENTITY IS ITS ID, AND THE FIRST DECLARATION OWNS IT.
@@ -7061,11 +7191,39 @@ function orderSections(groups) {
      *
      * The first declaration is the canonical one: it is the shared Object /
      * Appearance every object starts from. A later copy is a NARROWER variant
-     * for one tool, so it may only ADD the fields the canonical list does not
-     * already offer, and it can never contribute a field the canonical list
-     * already owns.
+     * for one tool, so its rows are offered ONCE, at the canonical place, and
+     * nothing it names is added a second time.
+     *
+     * IT IS FILTERED AGAINST THE CANONICAL LIST, NOT APPENDED TO IT.
+     *
+     * A later copy of `appearance` can only be narrower than the shared one, and
+     * a later copy of `object` can only restate Name / Label / Fix / Visibility.
+     * Appending what it names "that the canonical list does not already offer"
+     * is what produced the defect this rule now prevents: a variant declared
+     * for one tool carried `name`, `fixed` and `visibility`, the canonical
+     * `appearance` did not, and EVERY object in the application ended up with
+     * Object rows inside its Appearance card - a second Name, a second Fix and
+     * a Visible checkbox whose own definition says it must never be in the
+     * panel. Visibility is the eye in the header; it is refused here for every
+     * tool, whatever a table says.
      */
-    const merge = (id, group) => {
+    const CANONICAL_ONLY = new Set(["appearance", "object"]);
+
+    /*
+     * A LATER COPY OF THE SHARED SECTION MAY NOT REVIEW ITS FILL LIST.
+     *
+     * `SHARED_APPEARANCE_FIELDS` is the canonical Appearance row list, so a
+     * variant that names only `stroke`, `lineWidth` and `customWidth` means
+     * "the stroke rows, and the fill rows where the object can be filled" -
+     * not "no fill for anyone". Without this, the LAST narrower copy decided
+     * the fill for every tool.
+     *
+     * `variant` TELLS THE TWO KINDS OF MERGE APART. A DECLARED section table's
+     * later copy is a variant and is held to the canonical list; a FOLDED tool
+     * group (a note's own text, a coordinate system's axes) is the tool's own
+     * content and is added in full, because there is no canonical list of it.
+     */
+    const merge = (id, group, variant = false) => {
         const existing = byId.get(id);
 
         if (!existing) {
@@ -7080,47 +7238,126 @@ function orderSections(groups) {
          * Name and Fix); the field is offered ONCE, at the first place it
          * appeared.
          */
-        const seen = new Set(existing.fields.map((field) => field.key));
+        const seen = new Set(
+            existing.fields.map((field) => (typeof field === "string" ? field : field.key))
+        );
+        const canonical = variant && CANONICAL_ONLY.has(id);
 
         group.fields.forEach((field) => {
-            if (!seen.has(field.key)) {
+            const key = typeof field === "string" ? field : field.key;
+
+            if (!key || seen.has(key)) {
+                return;
+            }
+
+            if (!canonical) {
                 existing.fields.push(field);
-                seen.add(field.key);
+                seen.add(key);
+                return;
+            }
+
+            /*
+             * A CANONICAL SECTION'S FORMAT: a variant's order is not adopted,
+             * but a row the canonical list keeps behind a capability flag - the
+             * fill rows, which apply only where the object is fillable - is
+             * re-admitted beside the canonical stroke rows.
+             */
+            if (SHARED_APPEARANCE_FIELDS.includes(key)) {
+                const at = existing.fields.findIndex((entry) =>
+                    (typeof entry === "string" ? entry : entry.key) === "customWidth"
+                );
+
+                existing.fields.splice(at >= 0 ? at + 1 : existing.fields.length, 0, field);
+                seen.add(key);
             }
         });
     };
 
     groups.forEach((group) => {
-        merge(group.transform === true ? "transform" : group.id, group);
+        /*
+         * VISIBILITY IS NOT A FEATURES ROW. The eye in the header is the one
+         * control over it, and a table that names the key is read as it stands:
+         * the key is dropped here, so no tool can put it back under another
+         * heading either.
+         */
+        const id = group.transform === true ? "transform" : group.id;
+        const fields = group.fields.filter((key) => key !== "visibility" && key !== "visible");
+
+        /*
+         * ONE SHARED CARD, WHATEVER THE TABLE SAYS.
+         *
+         * A later copy of `object` / `appearance` / `transform` is a VARIANT and
+         * is merged into the canonical card; it is never a section of its own
+         * and never a tool group. A group whose id is not one of the shared
+         * three is the tool's own and is folded into Appearance below, as a set
+         * of ROWS - not as a section, and not into the Object card, which is the
+         * defect that put a second Name and a Visible checkbox inside every
+         * Appearance card.
+         */
+        if (SECTION_ORDER.includes(id)) {
+            merge(id, { ...group, fields }, true);
+
+            return;
+        }
+
+        toolGroups.push({ ...group, fields });
     });
 
     /*
-     * A SECOND PASS FOLDS THE TOOL-SPECIFIC GROUPS INTO APPEARANCE OR TRANSFORM.
-     * A group that carries a `transform` flag - or whose id the caller named as
-     * a transform group - goes to Transform; every other tool group (a marker's
-     * style, a polygon's sides, a coordinate system's axes) is about HOW the
-     * object is drawn, so it joins Appearance.
+     * A SECOND PASS FOLDS THE TOOL-SPECIFIC GROUPS INTO THE SECTION THEY
+     * BELONG TO. The pass works on `toolGroups` - the groups that are NOT one
+     * of the shared three - so a tool group that happens to be keyed `object`
+     * (a Line's arrow controls were) is folded as ROWS and can never turn the
+     * Object or Appearance card into itself:
+     *
+     *   a group carrying a `transform` flag joins Transform (a body's corner
+     *   radius, a spring's coil count);
+     *   every other tool group is about HOW the object is drawn, so it joins
+     *   Appearance.
      */
-    const folded = [...byId.values()].filter(
-        (group) =>
-            !SECTION_ORDER.includes(group.id) &&
-            !CONTROL_SYMBOL_SECTIONS.includes(group.id) &&
-            !FLOW_ARROW_SECTIONS.includes(group.id) &&
-            !SCHEMATIC_NAMED_SECTIONS.includes(group.id)
-    );
+    toolGroups.forEach((group) => {
+        /*
+         * A NAMED SECTION STAYS A SECTION. A control symbol's own controls and
+         * a profile's Axes are the whole point of those objects, not more
+         * Appearance rows, so they are kept by their own id and ordered below.
+         */
+        if (CONTROL_SYMBOL_SECTIONS.includes(group.id) || SCHEMATIC_NAMED_SECTIONS.includes(group.id)) {
+            if (!byId.has(group.id)) {
+                byId.set(group.id, { ...group, fields: [] });
+            }
 
-    folded.forEach((group) => byId.delete(group.id));
+            merge(group.id, group);
 
-    if (folded.length) {
-        const sink =
-            byId.get("appearance") || { id: "appearance", heading: "Appearance", fields: [] };
+            return;
+        }
 
-        byId.set("appearance", sink);
+        const target = group.transform === true ? "transform" : "appearance";
 
-        folded.forEach((group) => merge("appearance", group));
-    }
+        if (!byId.has(target)) {
+            byId.set(target, { id: target, heading: "Appearance", fields: [] });
+        }
 
-    const transform = byId.get("transform");
+        /*
+         * A TOOL GROUP MAY NOT CARRY THE OBJECT CARD'S ROWS.
+         *
+         * Several tool tables restate `name` and `fixed` in a section of their
+         * own (a dimension's `dimension-object`, a load's Object list). Those
+         * rows apply to EVERY object, so folding such a group would put a second
+         * Name and a second Fix inside Appearance for every tool on the sheet -
+         * the defect this card layout exists to prevent. The Object card owns
+         * those keys, and they are dropped here whatever table named them.
+         */
+        const sharedObjectKeys = new Set(CANONICAL_OBJECT_FIELDS);
+
+        merge(target, {
+            ...group,
+            fields: group.fields.filter((field) => {
+                const key = typeof field === "string" ? field : field.key;
+
+                return !sharedObjectKeys.has(key);
+            })
+        });
+    });
 
     /*
      * EVERY TOOL HAS ONE. X Shift and Y Shift are drawn by the editor rather
@@ -7131,16 +7368,18 @@ function orderSections(groups) {
      * EXCEPT THE FLOW ARROW. Its position is a FRACTION along its host pipe,
      * not a free point on the sheet, and its direction is the pipe's own - so
      * a free position or rotation control would describe an arrow that cannot
-     * exist. The test states this as "no free position or rotation is
-     * offered", and the empty-transform rule above is what has to give way.
+     * exist. `groupsFor` renames its own rows into the shared Object card and
+     * then omits the shared Transform, so the arrow has no Transform at all
+     * and no heading is left standing with nothing under it.
+     *
+     * THE SHARED TRANSFORM IS ALWAYS OFFERED otherwise. It is the section the
+     * pane fills with X Shift, Y Shift and Rotate - rows the schema does not
+     * declare - and an object whose geometry can move but whose only table
+     * entries are its own (a conduit's position along its host, a symbol's
+     * size) must still be able to be nudged from the panel.
      */
-    if (!byId.has("flow-arrow")) {
-        byId.set(
-            "transform",
-            transform
-                ? { ...transform, heading: "Transform", transform: true }
-                : { id: "transform", heading: "Transform", fields: [], transform: true }
-        );
+    if (!byId.has("transform")) {
+        byId.set("transform", { id: "transform", heading: "Transform", fields: [], transform: true });
     }
 
     /*
@@ -7149,7 +7388,7 @@ function orderSections(groups) {
      * what the thing is, then its data, then how it is drawn and where it
      * sits, which is the order the test states.
      */
-    const own = [...CONTROL_SYMBOL_SECTIONS, ...FLOW_ARROW_SECTIONS]
+    const own = [...CONTROL_SYMBOL_SECTIONS]
         .map((id) => byId.get(id))
         .filter(Boolean);
 
@@ -7452,7 +7691,7 @@ export function staticsSectionsFor(object) {
                     heading: "Object",
                     fields: [...MOMENT_OBJECT_FIELDS]
                 },
-                { id: "appearance", heading: "Appearance", fields: ["lineType", "stroke", "lineWidth", "customWidth", "fillMode", "fill"] },
+                { id: "appearance", heading: "Appearance", fields: [...SHARED_APPEARANCE_FIELDS] },
                 {
                     id: "transform",
                     heading: "Transform",
@@ -7517,6 +7756,286 @@ export function groupsFor(object) {
     }
 
     /*
+     * ============================================================
+     * THE UNIVERSAL SKELETON
+     * ============================================================
+     *
+     * Every object's card list starts from the SAME three sections: Object with
+     * Name, Label and Fix; Appearance with the shared pen; Transform, which the
+     * pane fills with the shared shift and rotate rows. A tool's table adds its
+     * own rows and its own tool section - it does not restate the skeleton, and
+     * it cannot remove a row from it.
+     *
+     * THE ADAPTATION IS PER ROW, NOT PER CARD. A row is dropped when its own
+     * `applies` predicate says it does not suit the object (a circle has no
+     * arrowhead; a note has no fill; a smooth support has no size), so what
+     * the student sees is the skeleton with the genuinely unsupported rows
+     * removed - not a different skeleton. That is why a point, a force and a
+     * note all read the same way in the same order.
+     *
+     * It is applied to EVERY table built below, whichever tool family produced
+     * it, so the classes of table (Statics, Fluids, Heat, Math, Dynamics, the
+     * generic drawing kinds) cannot drift apart one at a time. A family that
+     * wants a different ORDER supplies its own section list and the skeleton
+     * is merged around it.
+     */
+    /*
+     * ============================================================
+     * THE UNIVERSAL SKELETON
+     * ============================================================
+     *
+     * Every object's card list starts from the SAME three sections: Object with
+     * Name, Label and Fix; Appearance with the shared pen; Transform, which the
+     * pane fills with the shared shift and rotate rows. A tool's table adds its
+     * own rows and its own tool section - it does not restate the skeleton, and
+     * it cannot remove a row from it.
+     *
+     * THE ADAPTATION IS PER ROW, NOT PER CARD. A row is dropped when its own
+     * `applies` predicate says it does not suit the object (a circle has no
+     * arrowhead; a note has no fill; a smooth support has no size), so what
+     * the student sees is the skeleton with the genuinely unsupported rows
+     * removed - not a different skeleton. That is why a point, a force and a
+     * note all read the same way in the same order.
+     *
+     * It is applied to EVERY table built below, whichever tool family produced
+     * it, so the classes of table (Statics, Fluids, Heat, Math, Dynamics, the
+     * generic drawing kinds) cannot drift apart one at a time.
+     *
+     * A FIELD IS RESOLVED FROM THE LIVE TABLE, at call time. A few shared rows
+     * are aliases (`name: nameField`, `label: labelField`) declared after the
+     * tables above, so a group built with raw keys would name fields that did
+     * not exist yet - and the Object card would come out empty. `definitionOf`
+     * is the one authority, and it is correct by the time a selection is drawn.
+     */
+    /*
+     * A SECTION'S ROWS ARRIVE AS EITHER KEYS OR `{ key, definition }` ENTRIES.
+     * The skeleton declares KEYS (`CANONICAL_OBJECT_FIELDS`), while a family
+     * table has usually resolved its own rows to ENTRIES already. `rowsOf`
+     * accepts both, so neither kind of caller has to know which it is holding -
+     * and the resolution always happens against the LIVE field table, so an
+     * alias declared later in the module still answers correctly.
+     */
+    const rowsOf = (fields) =>
+        fields
+            .map((field) =>
+                typeof field === "string"
+                    ? { key: field, definition: definitionOf(field) }
+                    : field
+            )
+            .filter((entry) => entry.definition && entry.definition.applies(object));
+
+    /*
+     * A TOOL'S OWN ROWS, RESOLVED ONCE. Every family hands `universal` sections
+     * whose `fields` are already `{ key, definition }` entries, so a section that
+     * has been filtered by its own `applies` predicates is not filtered a second
+     * time against a key string.
+     */
+    const keysOf = (section) => section.fields.map((field) => (typeof field === "string" ? field : field.key));
+
+    /*
+     * THE SHARED CARDS ARE BUILT FROM THE CANONICAL LISTS, NOT FROM AN
+     * ALREADY-FILTERED RESULT.
+     *
+     * A Point has no stroke, so every shared pen row is inapplicable to it and
+     * an "is this card empty" filter applied FIRST would delete the Appearance
+     * card before the point's own Marker rows were added to it. The card's ROW
+     * LIST is therefore the raw canonical list, and the applicability filter is
+     * applied once, at the end, to the merged rows.
+     */
+    const universal = (sections, { withTransform = true } = {}) => {
+        /*
+         * TOOL ROWS JOIN THE SHARED CARD OF THE SAME KIND, AND A TOOL'S OWN
+         * SECTION STAYS A SECTION.
+         *
+         * A section whose id is one of the shared three contributes its rows to
+         * that card (a Line's arrow controls are Appearance rows). A section
+         * with its own id - Graph Settings, a Heat label, an annotation's Text -
+         * is the tool's own and keeps its heading, so it is drawn as its own
+         * card at the position the family asked for.
+         */
+        const additionsFor = (id) =>
+            sections
+                .filter((section) => section.id === id || (id === "transform" && section.transform === true))
+                .flatMap(keysOf)
+                .filter((key) => !(id === "object" ? CANONICAL_OBJECT_FIELDS : SHARED_APPEARANCE_FIELDS).includes(key));
+
+        /*
+         * THE ROW LIST A FAMILY DECLARED FOR ITS SHARED CARD, OR EMPTY.
+         *
+         * A card is the shared one when the family table named its id; when it
+         * did, that list is the card's ROW SOURCE and the canonical list is not
+         * imposed on it. A family that named a row which is a shared one is a
+         * SOUND declaration - it states the order and the subset - so it is
+         * obeyed rather than overridden.
+         *
+         * THIS IS WHAT KEEPS A PARTICLE A PARTICLE. A Dynamics particle is a
+         * filled disc: its Appearance is the FILL and nothing else, and its
+         * Object section carries no Label row. Forcing the canonical pen onto it
+         * gave a particle a Line Style, a Thickness and a Fill Colour it does not
+         * have - the panel promising controls that write into a style the symbol
+         * never paints with.
+         */
+        const declaredList = (id) =>
+            sections
+                .filter((section) => section.id === id && section.transform !== true)
+                .map(keysOf)
+                .filter((keys) => keys.length > 0);
+
+        const declaredObject = declaredList("object")[0] || null;
+        const declaredAppearance = declaredList("appearance")[0] || null;
+
+        /*
+         * A TOOL GROUP IS A SET OF ROWS. Only a COLLAPSIBLE tool section or a
+         * NAMED one (a Heat label, an annotation's Text, a profile's Axes) is a
+         * card in its own right; everything else - a marker's style, a
+         * polygon's sides, a Line's arrows - is about how the object is drawn
+         * and joins Appearance.
+         */
+        const ownCard = (section) =>
+            section.collapsible === true ||
+            SCHEMATIC_NAMED_SECTIONS.includes(section.id) ||
+            section.id === "annotation-text" ||
+            /*
+             * A CONTROL SYMBOL'S OWN CARD. A Plant, a Block, a Gain and a Sum
+             * are not shapes with an appearance: their inputs, outputs, value
+             * and signs are the whole of what they are, so that section is a
+             * card of its own rather than rows folded into Appearance - which
+             * is what made a Gain's card vanish when the skeleton stopped
+             * folding it.
+             */
+            CONTROL_SYMBOL_SECTIONS.includes(section.id);
+
+        const foldedAppearance = sections
+            .filter((section) => !SECTION_ORDER.includes(section.id) && section.transform !== true && !ownCard(section))
+            .filter((section) => section.id !== "object")
+            .flatMap(keysOf)
+            .filter((key) => {
+                /*
+                 * Object-card rows never travel into Appearance. Everything else
+                 * a tool group names is a row of its own; `dedupe` removes a copy
+                 * of a pen row the canonical list already has.
+                 */
+                return !CANONICAL_OBJECT_FIELDS.includes(key);
+            });
+
+        /*
+         * ONE ROW PER PROPERTY, in the order it was first named. `dedupe` is
+         * what keeps a tool group that restates a shared row (a Line's own
+         * `lineType`) from drawing the row a second time.
+         */
+        const dedupe = (keys) => keys.filter((key, index) => keys.indexOf(key) === index);
+
+        /*
+         * THE ROWS A FAMILY DECLARED FOR ITS OBJECT CARD, TOOL ROWS INCLUDED.
+         *
+         * A Flow Arrow declares its own Object list (`attachedPipe`, `fixed`, ...)
+         * and those rows ARE Object rows: a host it lives on and the lock it obeys.
+         * They were being folded into Appearance because the Object card drew its
+         * rows only from the SHARED id - which made `fixed` disappear from the
+         * arrow's panel even though the arrow's own Object list named it.
+         */
+        const everyObjectKey = dedupe([
+            ...(declaredObject || []),
+            ...sections
+                .filter((section) => section.id === "object" && section.transform !== true)
+                .flatMap(keysOf)
+        ]);
+
+        const cardFor = (id) => {
+            if (id === "object") {
+                /*
+                 * OBJECT: NAME, LABEL, FIX, THEN THE TOOL'S OWN ROWS - the order
+                 * the specification states, for every tool. An annotation's Name
+                 * is `noteName` (its shared `name` row is skipped), so it takes
+                 * the Name position rather than trailing the Fix.
+                 */
+                const own = dedupe(additionsFor("object"));
+
+                /*
+                 * A DECLARED OBJECT LIST IS THE CARD, in the family's order.
+                 * The shared rows an Object card may hold - Name, Label, Fix - are
+                 * kept wherever the family put them, and any row that is not one
+                 * of them is still refused here, so a wrong alias cannot smuggle
+                 * an Appearance row into Object.
+                 */
+                const keys = declaredObject
+                    ? dedupe(everyObjectKey.filter((key) => !SHARED_APPEARANCE_FIELDS.includes(key)))
+                    : [
+                          ...(own.includes("noteName") ? ["noteName"] : ["name"]),
+                          "label",
+                          "fixed",
+                          ...own.filter((key) => !["name", "noteName", "label", "fixed"].includes(key))
+                      ];
+                const fields = rowsOf(dedupe(keys));
+
+                return { id: "object", heading: "Object", reserveTransform: true, fields };
+            }
+
+            if (id === "appearance") {
+                /*
+                 * THE PEN, THEN THE ROWS THE FAMILY TABLE NAMED FOR APPEARANCE
+                 * (a Coordinate System's axes, a Heat region's fill), THEN THE
+                 * ROWS OF ANY TOOL GROUP THAT IS NOT A CARD OF ITS OWN.
+                 * `dedupe` keeps one row per property.
+                 */
+                const fields = rowsOf(
+                    dedupe(
+                        declaredAppearance
+                            ? [
+                                  ...declaredAppearance,
+                                  ...foldedAppearance
+                              ]
+                            : [
+                                  ...SHARED_APPEARANCE_FIELDS,
+                                  ...additionsFor("appearance"),
+                                  ...foldedAppearance
+                              ]
+                    )
+                );
+
+                /*
+                 * APPEARANCE IS DROPPED WHEN IT HAS NO ROW. An object drawn with
+                 * no pen and filled with nothing has no appearance to describe,
+                 * and an empty heading would name nothing.
+                 */
+                return fields.length ? { id: "appearance", heading: "Appearance", fields } : null;
+            }
+
+            /* TRANSFORM: the pane draws X Shift and Y Shift; the rows here are
+             * the tool's own transform values. */
+            return {
+                id: "transform",
+                heading: "Transform",
+                transform: true,
+                fields: rowsOf(dedupe(additionsFor("transform")))
+            };
+        };
+
+        /*
+         * THE CALLER'S ORDER IS THE PANEL'S ORDER, AND THE SHARED THREE ARE
+         * ENSURED AROUND IT.
+         *
+         * Object, then Appearance, then the tool's own cards (a Heat Label, an
+         * annotation's Text, Graph Settings), then Transform. Object and
+         * Appearance say WHAT the object is and how it is drawn; the tool's own
+         * card says what that tool measures or shows; and Transform comes last
+         * because the pane fills it with the positional and rotational rows -
+         * the ones a student reaches for once they have the object right.
+         */
+        const own = sections
+            .filter((section) => !SECTION_ORDER.includes(section.id) && section.transform !== true && ownCard(section))
+            .map((section) => ({ ...section, fields: rowsOf(section.fields) }))
+            .filter((section) => section.fields.length);
+
+        return [
+            cardFor("object"),
+            cardFor("appearance"),
+            ...own,
+            withTransform ? cardFor("transform") : null
+        ].filter(Boolean);
+    };
+
+    /*
      * A MATH OBJECT HAS ITS OWN SECTIONS: the shared Object and Appearance,
      * then ONE collapsible dropdown holding the tool's own settings.
      *
@@ -7526,17 +8045,54 @@ export function groupsFor(object) {
      * empty tool-specific dropdown can never appear: it is filtered out by the
      * same rule that filters an empty Appearance.
      */
+    /*
+     * EVERY DECLARATION OF ONE SHARED SECTION ID, MERGED IN ORDER.
+     *
+     * `GROUPS` declares `transform` more than once - the shared one, then a
+     * tool's own with `bendRadius` and `pipeWidth`. `find` returned only the
+     * first, so the pipe family's Transform card came out EMPTY even though its
+     * rows were declared. This merge takes every copy in declaration order, so
+     * nothing a table states is lost.
+     */
+    const declaredGroup = (id) => {
+        const copies = GROUPS.filter((group) => group.id === id);
+
+        if (!copies.length) {
+            return null;
+        }
+
+        return {
+            ...copies[0],
+            fields: [...new Set(copies.flatMap((group) => group.fields))]
+        };
+    };
+
     const math = mathGroupsFor(object);
 
     if (math) {
-        return math
-            .map((group) => ({
-                ...group,
-                fields: group.fields
-                    .map((key) => ({ key, definition: definitionOf(key) }))
-                    .filter((entry) => entry.definition && entry.definition.applies(object))
-            }))
-            .filter((group) => group.transform || group.fields.length);
+        /*
+         * A MATH OBJECT HAS NO TRANSFORM CARD.
+         *
+         * Its position, size, endpoints, control points and rotation are all
+         * manipulated DIRECTLY on the drawing - by dragging it, by its corner and
+         * edge handles, by its endpoint and control-point handles, by its
+         * rotation handle. A Transform card holding X Shift, Y Shift and Rotate
+         * would be a second control over facts the canvas already owns, and the
+         * two would have to be kept in step for no gain. Its tool's own settings
+         * dropdown is the only card beyond Object and Appearance, and that is the
+         * deliberate reading of the four-section rule for a construction.
+         */
+        return universal(
+            math
+                .map((group) => ({
+                    ...group,
+                    fields: group.fields
+                        .map((key) => ({ key, definition: definitionOf(key) }))
+                        .filter((entry) => entry.definition && entry.definition.applies(object))
+                }))
+                .filter((group) => group.transform || group.fields.length),
+            { withTransform: false }
+        );
     }
 
     /*
@@ -7551,7 +8107,7 @@ export function groupsFor(object) {
     const schematic = schematicGroupsFor(object);
 
     if (schematic) {
-        return orderSections(
+        return universal(
             schematic
                 .map((group) => ({
                     ...group,
@@ -7582,7 +8138,7 @@ export function groupsFor(object) {
      * Transform; only what is INSIDE them changes for a text object.
      */
     if (object?.type === "annotate" && object.metadata?.heatParentId) {
-        return orderSections(
+        return universal(
             [
                 /*
                  * THE LABEL'S OWN NAME AND LOCK. `fixed` applies to every
@@ -7608,7 +8164,7 @@ export function groupsFor(object) {
     const heat = heatGroupsFor(object);
 
     if (heat) {
-        return orderSections(
+        return universal(
             heat
                 .map((group) => ({
                     ...group,
@@ -7621,8 +8177,7 @@ export function groupsFor(object) {
     }
 
     /*
-     * A DYNAMICS SYMBOL'S OWN CONTROLS GO FIRST - straight after the heading,
-     * and ahead of Appearance, Object and Transform.
+     * A CONTROL SYMBOL'S OWN CONTROLS COME FIRST - ahead of the shared three.
      *
      * The order is the order a student reads the panel in: what the symbol is,
      * then what it looks like, then whether it is held, then how it moves. A
@@ -7653,9 +8208,9 @@ export function groupsFor(object) {
      * unresolved reference - and is dropped when there is nothing to say.
      */
     if (object.type === "dimension") {
-        return orderSections(
+        return universal(
             ["dimension-object", "dimension-appearance", "dimension-transform", "dimension"]
-                .map((id) => GROUPS.find((group) => group.id === id))
+                .map((id) => declaredGroup(id))
                 .filter(Boolean)
                 .map((group) => ({
                     ...group,
@@ -7672,12 +8227,33 @@ export function groupsFor(object) {
     const isJunction = object.type === "junction";
     const flowPath = isPipe || isElbow || isJunction;
 
-    /* The pipe / duct family has exactly Object, Appearance and Transform. */
+    /*
+     * THE PIPE / DUCT FAMILY HAS EXACTLY OBJECT, APPEARANCE AND TRANSFORM.
+     *
+     * ITS TRANSFORM ROWS ARE IN `GROUPS` - `bendRadius` and `pipeWidth` - and
+     * they are the tool's ONLY transforms. Reading the declared sections
+     * directly is what makes them arrive: an earlier version filtered `GROUPS`
+     * to the SHARED ids before handing them to the skeleton, so the pipe's own
+     * `transform` group was thrown away and a pipe's Transform card came out
+     * EMPTY - Pipe Width and Bend Radius gone from the panel and from the search
+     * index with it.
+     */
     if (flowPath) {
-        return orderSections(
+        return universal(
             ["object", "appearance", "transform"]
-                .map((id) => GROUPS.find((group) => group.id === id))
+                .map((id) => declaredGroup(id))
                 .filter(Boolean)
+                .concat(
+                    /*
+                     * THE TOOL'S OWN TRANSFORM VALUES, as their own groups. Pipe
+                     * Width and Bend Radius are Transform rows that belong to a
+                     * run and to a fitting, so their groups carry
+                     * `transform: true` and the skeleton folds each into the one
+                     * Transform card - in the order the fitting's radius follows
+                     * the run's width.
+                     */
+                    GROUPS.filter((group) => group.transform === true && group.fields.length)
+                )
                 .map((group) => ({
                     ...group,
                     fields: group.fields
@@ -7700,7 +8276,7 @@ export function groupsFor(object) {
     const staticsSections = staticsSectionsFor(object);
 
     if (staticsSections) {
-        return orderSections(
+        return universal(
             staticsSections
                 .map((group) => ({
                     ...group,
@@ -7720,61 +8296,56 @@ export function groupsFor(object) {
      * Appearance, so a note's words could only be changed in the Text
      * formatting group - a second, differently-shaped door to the same value.
      */
-    if (object.type === "annotate") {
+    if (object.type === "annotate" || object.type === "annotation") {
         /*
          * THE FORMATTING ROWS LIVE IN THE DROPDOWN, AND NOWHERE ELSE.
          *
-         * `themedAppearance` carries only what is NOT typography. The formatting
-         * keys are then REMOVED from the schema list outright rather than left to
-         * `orderSections` - which folds any group it does not recognise into the
-         * section BEFORE it, and that put Font, Size, Bold and the rest inside
-         * Object, between Label and Fix. The list below is therefore the whole
-         * story: Name, Label, Fix, the pen, the indent, and the transform.
+         * The typography keys are REMOVED from the Appearance list outright -
+         * the Text Formatting disclosure beside the Label row is where Font,
+         * Size, Bold and the rest are written - so Appearance holds the pen and
+         * nothing else, exactly as it does for a Line.
          */
         const noteFormat = GROUPS.find((group) => group.id === "note-format");
         const formattingKeys = new Set(noteFormat ? noteFormat.fields : []);
 
-        /*
-         * EVERY appearance group, merged with the formatting keys removed.
-         *
-         * `GROUPS` declares `appearance` more than once - the shared one and a
-         * narrower one declared later - and `find` returned only the first, so
-         * the rows actually drawn came from the other and the filter had nothing
-         * to remove. Folding them all together is also correct: "Appearance" is
-         * ONE section in the panel however many groups contributed to it.
-         */
         const penOnly = {
             id: "appearance",
             heading: "Appearance",
-            fields: [
-                ...new Set(
-                    GROUPS.filter((group) => group.id === "appearance").flatMap(
-                        (group) => group.fields
-                    )
-                )
-            ].filter((key) => !formattingKeys.has(key)),
+            fields: SHARED_APPEARANCE_FIELDS.filter((key) => !formattingKeys.has(key))
         };
 
-        return orderSections(
-            [
-                { id: "object", heading: "Object", fields: ["noteName", "label", "fixed"] },
-                penOnly,
-                GROUPS.find((group) => group.id === "text"),
-                {
-                    id: "transform",
-                    heading: "Transform",
-                    fields: [],
-                    transform: true
-                }
-            ]
-                .map((group) => ({
-                    ...group,
-                    fields: group.fields
-                        .map((key) => ({ key, definition: definitionOf(key) }))
-                        .filter((entry) => entry.definition && entry.definition.applies(object))
-                }))
-                .filter((group) => group.transform || group.fields.length)
-        );
+        /*
+         * THE TEXT CARD: A NOTE'S WORDS, AND A CALLOUT'S SHAPE AND REFERENCE.
+         *
+         * These are the annotation's own properties - what it SAYS and how its
+         * balloon points at what it describes - so they are read as the tool's
+         * own section after Appearance, not as more appearance rows.
+         */
+        const textCard = {
+            id: "annotation-text",
+            heading: "Text",
+            fields: ["text", "arrowStart", "arrowEnd", "arrowhead", "calloutShape", "calloutReference"]
+        };
+
+        /*
+         * A NOTE'S NAME IS ITS OWN ROW.
+         *
+         * The shared `name` row is skipped for an annotation (its text used to
+         * be its name), and `noteName` reads and writes `object.name` - the
+         * value the Objects list shows - while the Label row writes the words
+         * on the drawing.
+         */
+        /*
+         * NAME, LABEL, FIX - in that order. `noteName` is the Note's Name row
+         * because the shared `name` field is skipped for annotations; Label and
+         * Fix are the same two rows every other object offers, so the Object
+         * card is the standard three rather than one row and a blank one.
+         */
+        return universal([
+            { id: "object", heading: "Object", fields: ["noteName", "label", "fixed"] },
+            penOnly,
+            textCard
+        ]);
     }
 
     const base = (
@@ -7786,45 +8357,109 @@ export function groupsFor(object) {
                 ? POLAR_VECTOR_GROUPS
                 : isAngularVector
                   ? ANGULAR_VECTOR_GROUPS
-                  : [...controlSymbol, ...dynamics, ...GROUPS.filter((group) => group.id !== "plant" && group.id !== "gain" && group.id !== "sum")]
+        /*
+         * THE TOOL'S OWN SECTIONS ARE THE `GROUPS` THAT ARE NOT THE SHARED
+         * THREE. Object, Appearance and Transform are constructed below from
+         * the canonical declarations (`CANONICAL_OBJECT_FIELDS` and
+         * `SHARED_APPEARANCE_FIELDS`), never from a tool table - which is what
+         * stops a table that restates an Object row from adding it to
+         * Appearance, the defect this card layout was built to end.
+         */
+                  : [
+                        ...controlSymbol,
+                        ...dynamics,
+                        ...GROUPS.filter(
+                            (group) =>
+                                group.id !== "plant" &&
+                                group.id !== "gain" &&
+                                group.id !== "sum" &&
+                                group.id !== "object" &&
+                                group.id !== "appearance" &&
+                                group.id !== "transform"
+                        )
+                    ]
     );
     const isFlowArrow = object.type === "flow-arrow";
 
-    const groups = (isFlowArrow ? [...base, FLOW_ARROW_GROUP] : base)
-        .filter(
-            (group) =>
-                !isFlowArrow || group.id === "appearance" || group.id === FLOW_ARROW_GROUP.id
-        )
-        .map((group) => {
-            const fields = group.fields
-                .map((key) => ({ key, definition: definitionOf(key) }))
-                .filter((entry) => entry.definition && entry.definition.applies(object));
+    /*
+     * THE ARROW'S OWN ROWS JOIN THE SHARED OBJECT CARD, and nothing else is
+     * removed. Its `attachedPipe` states its host, and `reverseDirection`,
+     * `arrowheadFill` and `arrowSize` are the arrow's own engineering controls;
+     * all four are rows of an OBJECT, so they are read in the one Object card
+     * every tool has, after Name, Label and Fix. Nothing is renamed, nothing is
+     * folded into Appearance, and the arrow gains the shared Appearance it is
+     * drawn with.
+     */
+    const ownObjectFields = isFlowArrow
+        ? FLOW_ARROW_GROUP.fields.filter((key) => key !== "name" && key !== "fixed")
+        : [];
 
-            return { ...group, fields };
-        })
-        /*
-         * A GROUP SURVIVES IF IT HAS A ROW OR IS A TRANSFORM. A tool specific
-         * group (a marker's style, a polygon's sides) is folded into Appearance by
-         * `orderSections` rather than dropped here, so it must reach it with its
-         * rows intact.
-         */
+    /*
+     * THE TOOL'S OWN SECTIONS, WITH THE SHARED THREE LEFT TO THE SKELETON.
+     * A tool table may restate Object or Appearance; those copies are the
+     * skeleton's job, and `orderSections` keeps one card for each anyway.
+     */
+    const toolSections = base
+        .map((group) => ({ ...group, fields: rowsOf(group.fields) }))
         .filter((group) => group.transform || group.fields.length);
 
     /* A process path's bends, one per segment, INSIDE its Transform. */
     if (isProcessPath(object) && object.geometry.points.length > 1) {
-        const fields = object.geometry.points.slice(1).map((_, index) => {
+        const bends = object.geometry.points.slice(1).map((_, index) => {
             const key = `${PROCESS_BEND_PREFIX}${index}`;
 
             return { key, definition: definitionOf(key) };
         });
-        const transform = groups.find((group) => group.id === "transform");
+
+        const transform = toolSections.find((group) => group.id === "transform");
 
         if (transform) {
-            transform.fields = [...transform.fields, ...fields];
+            transform.fields = [...transform.fields, ...bends];
+        } else {
+            toolSections.push({
+                id: "transform-bends",
+                heading: "Transform",
+                transform: true,
+                fields: bends
+            });
         }
     }
 
-    return orderSections(groups);
+    /*
+     * OBJECT: THE ROWS A TOOL DECLARED FOR ITS OBJECT CARD.
+     *
+     * A Dynamics particle declares `name`, `label`, `fixed`; a Point declares its
+     * Name, Label, Fix AND its Marker rows; a Flow Arrow declares its host first.
+     * The shared three are the ORDER the skeleton uses when a tool names none of
+     * them, and they are refused from travelling into Appearance either way - so
+     * every key here is an Object row, and the family's order is obeyed.
+     */
+    const toolObjectFields = base
+        .filter((group) => group.id === "object")
+        .flatMap((group) =>
+            group.fields.map((field) => (typeof field === "string" ? field : field.key))
+        )
+        .filter((key) => !SHARED_APPEARANCE_FIELDS.includes(key));
+
+    return universal(
+        [
+            {
+                id: "object",
+                heading: "Object",
+                fields: [...ownObjectFields, ...toolObjectFields]
+            },
+            ...toolSections
+        ],
+        /*
+         * A FLOW ARROW HAS NO TRANSFORM.
+         *
+         * It is a fraction along a pipe with that pipe's own direction, so there
+         * is no free position to nudge and no rotation to turn - its leaves are
+         * `reverseDirection` on the head and a READ-ONLY host. A Transform card
+         * would promise two controls the object cannot honour.
+         */
+        { withTransform: !isFlowArrow }
+    );
 }
 
 /* ============================================================
@@ -8296,6 +8931,7 @@ export default {
     GROUPS,
     groupsFor,
     fieldDefinition,
+    fieldTable,
     fieldLabel,
     readField,
     writeField,

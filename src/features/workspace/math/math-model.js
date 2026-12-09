@@ -145,6 +145,18 @@ export const DEFAULT_GRAPH_LIMITS = Object.freeze({
 
 export const MIN_GRAPH_SIDE = 8;
 
+/*
+ * HOW FAR APART THE TWO EQUAL-UNIT SCALES MAY DRIFT.
+ *
+ * An equal-units graph keeps one graph unit the same length on both axes where
+ * it can, but a range such as x 0..1 over y 0..1000 makes that impossible inside
+ * a normally shaped box: the x axis would be a line a fraction of a pixel wide.
+ * The plot area is therefore allowed to stretch away from the box's shape, but
+ * never past this aspect, so the two scales never part by more than it. Inside
+ * the bound the area fills the frame, which is the shape an axis is readable in.
+ */
+export const MAX_ASPECT = 4;
+
 /* The share of the box the plot area occupies, leaving room for the labels. */
 export const GRAPH_INSET = Object.freeze({
   left: 0.1,
@@ -406,8 +418,25 @@ export function graphInsetOf(graph) {
     return GRAPH_INSET;
   }
 
+  /*
+   * A MISSING SIDE IS NO INSET ON THAT SIDE.
+   *
+   * `0` is falsy, and the old test clamped it rather than reading it: the
+   * shape was
+   *
+   *     Number(value) ? clamp(Number(value)) : 0
+   *
+   * which answered `0` for `0` - harmless-looking, but it forbade the very
+   * thing the editor states. A side the caller omits is treated the same way,
+   * explicitly, so `0` really means zero. The clamp itself only guards against
+   * an inset so large that the plot area would have no size left.
+   */
   const share = (value) =>
-    Number.isFinite(Number(value)) ? Math.max(0, Math.min(0.45, Number(value))) : 0;
+    value === undefined || value === null || value === ""
+      ? 0
+      : Number.isFinite(Number(value))
+        ? Math.max(0, Math.min(0.45, Number(value)))
+        : 0;
 
   return {
     left: share(inset.left),
@@ -450,67 +479,110 @@ export function graphMapping(graph) {
 
   const equal = graph?.geometry?.equalUnits !== false;
 
-  if (equal) {
-    /*
-     * ONE UNIT IS THE SAME LENGTH ON BOTH AXES.
-     *
-     * The plot AREA is the rectangle the limits map onto. With equal units its
-     * aspect is the limits' own (xSpan : ySpan), and the scale is what fits
-     * that rectangle inside the available box. The area is CARRIED BY THE
-     * LIMITS, NOT CENTRED IN THE BOX: its left edge is the x = xMin end of the
-     * available box and it grows from there, so `left` really is xMin and
-     * `right` really is xMax. Centring a plot area that is narrower than the
-     * box (and letting `left`/`right` name the centred rectangle's edges) is
-     * what made the drawing disagree with the axes: a tick was drawn at the
-     * centred rectangle's xMin while its label and the grid used the box's
-     * corners.
-     *
-     * THE PLOT AREA IS CENTRED IN THE BOX, so a graph whose range is squarer
-     * than its box keeps a symmetric margin rather than hugging one corner.
-     * Because the edges are centred TOGETHER, `left` is still exactly xMin and
-     * `bottom` exactly yMin - every grid line, tick and curve is placed from
-     * the same rectangle.
-     */
-    const scale = Math.min(width / xSpan, height / ySpan);
+  /*
+   * THE AXIS SCALES, AND THE ONE CASE THEY MAY NOT BE EQUAL.
+   *
+   * THE PLOT AREA IS THE FRAME less its margin for the tick numbers. It is a
+   * FIXED rectangle: it does not move or change shape with the range, the box,
+   * or the zoom, which is what keeps the axes anchored where they are drawn.
+   * Every line, tick, number and curve is placed inside it from the same
+   * mapping, and the camera then scales the whole picture - so nothing can
+   * disagree about where an axis is.
+   *
+   * EQUAL UNITS means one graph unit is the same length on both axes AS FAR AS
+   * THE RANGE ALLOWS. With x -5..5 over y -5..5 the two scales are identical.
+   * But x -10..10 over y -800..800 asks for a unit forty times taller than it
+   * is wide - and drawing that faithfully shrank the plot area, with the x
+   * axis on it, into a sliver. Instead the SCALES are held within `MAX_ASPECT`
+   * of each other and the area stays a full rectangle, so the x axis spans the
+   * whole box and its numbers are readable.
+   *
+   * So the area IS a rectangle; only the RELATIONSHIP of the two scales is
+   * bounded.
+   */
+  /*
+   * THE TWO SCALES, AND WHEN THEY MAY DIFFER.
+   *
+   * A FILLED box is `width / xSpan` across and `height / ySpan` up: each axis
+   * uses the whole side it is drawn against, so the x axis spans the plot area
+   * and its numbers are always readable. That is the shape a graph is drawn in.
+   *
+   * EQUAL UNITS is the extra promise that one graph unit is the same length on
+   * both axes, so a circle looks like a circle. It is kept only while the two
+   * fill scales are within `MAX_ASPECT` of each other: then both take the
+   * smaller, and the plot is as large as the box holds with a symmetric margin.
+   * Beyond that the promise is not worth a collapsed axis - x -10..10 over
+   * y -800..800 would otherwise be a 2-unit-wide strip - so the axes keep their
+   * own scales and the box is filled. `equal` reports which happened.
+   */
+  let scaleX = width / xSpan;
+  let scaleY = height / ySpan;
 
-    const plotWidth = scale * xSpan;
-    const plotHeight = scale * ySpan;
+  const ratio = scaleY / scaleX;
 
-    const centreX = (available.left + available.right) / 2;
-    const centreY = (available.bottom + available.top) / 2;
+  const equalKept =
+    equal && ratio >= 1 / MAX_ASPECT && ratio <= MAX_ASPECT;
 
-    available.left = centreX - plotWidth / 2;
-    available.right = centreX + plotWidth / 2;
-    available.bottom = centreY - plotHeight / 2;
-    available.top = centreY + plotHeight / 2;
+  if (equalKept) {
+    const fit = Math.min(scaleX, scaleY);
 
-    width = plotWidth;
-    height = plotHeight;
+    scaleX = fit;
+    scaleY = fit;
   }
+
+  /*
+   * THE DRAWING EXTENT OF THE RANGE, from the scales above.
+   *
+   * It is the whole plot area when the axes fill their box (a filled range, or
+   * equal units that fit). It is smaller when equal units are kept and the
+   * range's own shape is squarer than the box: then the plot is drawn at its
+   * true proportions and centred, so the EMPTY INK sits symmetrically around
+   * it and no axis is stretched to make it fill.
+   */
+  const centreX = available.left + width / 2;
+  const centreY = available.bottom + height / 2;
+
+  const extentX = scaleX * xSpan;
+  const extentY = scaleY * ySpan;
+
+  const left = centreX - extentX / 2;
+  const right = centreX + extentX / 2;
+  const bottom = centreY - extentY / 2;
+  const top = centreY + extentY / 2;
 
   return {
     frame,
     limits,
-    equal,
-    left: available.left,
-    right: available.right,
-    bottom: available.bottom,
-    top: available.top,
+    /*
+     * `equal` IS WHAT THE SCALES ACTUALLY ARE, not what the graph asked for.
+     * An extreme range (above) fills its box with axes of their own scale, and
+     * this reports the truth rather than claiming a unity it is not keeping.
+     */
+    equal: equalKept,
+    left,
+    right,
+    bottom,
+    top,
     width,
     height,
+    extentX,
+    extentY,
     xSpan,
     ySpan,
-    scaleX: width / xSpan,
-    scaleY: height / ySpan,
+    scaleX,
+    scaleY,
     /*
-     * THE MATHEMATICAL ORIGIN, in the same frame as the grid and the curves.
-     * It is a POSITION, not a rule: when zero lies outside the limits this
-     * lands outside the plot area (px < left or > right) and the caller draws
-     * no axis there rather than forcing one to an edge.
+     * THE MATHEMATICAL ORIGIN, IN THE SAME UNITS AS THE CURVES.
+     *
+     * It is read from the scales, not from the area's size, so an axis drawn at
+     * zero and a curve plotted from the same limits ALWAYS agree - even under
+     * the aspect bound, where the drawn extent is narrower than the area. When
+     * zero lies outside the limits this lands outside the drawn band and the
+     * caller draws no axis there rather than forcing one to an edge.
      */
     origin: {
-      x: available.left + ((0 - limits.xMin) / xSpan) * width,
-      y: available.bottom + ((0 - limits.yMin) / ySpan) * height,
+      x: left + (0 - limits.xMin) * scaleX,
+      y: bottom + (0 - limits.yMin) * scaleY,
     },
   };
 }
@@ -530,13 +602,15 @@ export function graphToDrawing(graph, value) {
     return null;
   }
 
+  /*
+   * THROUGH THE SCALES, NOT THROUGH width/height. One graph unit is `scaleX`
+   * drawing units across and `scaleY` up - the SAME two numbers the axes, the
+   * grid and the origin are placed with - so a point and the axis it sits on
+   * can never be mapped by two different rules.
+   */
   return {
-    x:
-      mapping.left +
-      ((x - mapping.limits.xMin) / mapping.xSpan) * mapping.width,
-    y:
-      mapping.bottom +
-      ((y - mapping.limits.yMin) / mapping.ySpan) * mapping.height,
+    x: mapping.left + (x - mapping.limits.xMin) * mapping.scaleX,
+    y: mapping.bottom + (y - mapping.limits.yMin) * mapping.scaleY,
   };
 }
 
@@ -551,10 +625,10 @@ export function drawingToGraph(graph, point) {
   return {
     x:
       mapping.limits.xMin +
-      ((Number(point.x) - mapping.left) / mapping.width) * mapping.xSpan,
+      (Number(point.x) - mapping.left) / mapping.scaleX,
     y:
       mapping.limits.yMin +
-      ((Number(point.y) - mapping.bottom) / mapping.height) * mapping.ySpan,
+      (Number(point.y) - mapping.bottom) / mapping.scaleY,
   };
 }
 
@@ -1685,6 +1759,12 @@ export function createMathPlot(position, width, height, options = {}) {
         : [],
       xLabel: typeof options.xLabel === "string" ? options.xLabel : "x",
       yLabel: typeof options.yLabel === "string" ? options.yLabel : "y",
+      /*
+       * ONE GRAPH UNIT IS ONE LENGTH ON BOTH AXES unless the graph asks not
+       * to. Recording it here - rather than leaning on `equalUnits !== false`
+       * at the far end - means the OPTION is honoured: `equalUnits: false` used
+       * to be ignored by this constructor and then read back as `true`.
+       */
       equalUnits: options.equalUnits !== false,
 
       /*

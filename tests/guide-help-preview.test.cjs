@@ -358,8 +358,8 @@ const describes = (element, attribute) =>
   );
 
   const changeStep = content.TUTORIALS.geometry
-    .find((tutorial) => tutorial.id === "geometry-draw-a-line")
-    .steps.find((step) => step.action?.kind === "change");
+    .find((tutorial) => tutorial.id === "geometry-create-a-point")
+    .steps.find((step) => step.action?.kind === "change" && step.action.type === "line");
 
   const objectForStep = await drawingPreview.objectForStep(changeStep);
 
@@ -465,8 +465,9 @@ const describes = (element, attribute) =>
   );
 
   check(
-    "the first step points at the real Geometry toolset",
+    "the first step points at a real Geometry control",
     debug?.resolvedId === "category-GEOMETRY" ||
+      debug?.resolvedId === "tool-line" ||
       debug?.resolvedId === "tool-point",
     debug?.resolvedId,
   );

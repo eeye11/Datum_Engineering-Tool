@@ -26,8 +26,10 @@ import enggDrawingState from "../../../shared/model/drawing-state.js";
 import { drawingState } from "../editor-state.js";
 import { RIGID_BODY_HEIGHT, RIGID_BODY_WIDTH } from "../constants.js";
 import {
+    DRAWING_INK,
     DYNAMICS_SIZES,
     DYNAMICS_CHILD_TOOLS,
+    dynamicsCreationStyle,
     dynamicsEngineering
 } from "./dynamics-tools.js";
 
@@ -139,7 +141,9 @@ function particle(position, style) {
      * a fill with no pen around it.
      */
     /* THE DEFAULT INK IS BLACK, not the theme's (see dynamicsCreationStyle). */
-    const ink = style?.fill && style.fill !== "none" ? style.fill : style?.stroke || "#000000";
+    const ink = style?.fill && style.fill !== "none"
+        ? style.fill
+        : { ...dynamicsCreationStyle(), ...style }.stroke || DRAWING_INK;
 
     const object = enggDrawingState.geometryFactories.particle(
         at(position),
@@ -188,8 +192,16 @@ function rigidBody(position, style, size = null, corner = null) {
     const width = dragged ? Number(dragged.width) : RIGID_BODY_WIDTH;
     const height = dragged ? Number(dragged.height) : RIGID_BODY_HEIGHT;
     const center = dragged && corner ? { x: corner.x, y: corner.y } : at(position);
-    /* THE DEFAULT INK IS BLACK, not the theme's. */
-    const stroke = style?.stroke || drawingState.styleDefaults?.stroke || "#000000";
+
+    /*
+     * THE DEFAULT INK IS BLACK, not the theme's. An empty style is filled from
+     * `dynamicsCreationStyle` - the one helper the creation layer already uses -
+     * rather than from `drawingState.styleDefaults`, whose stroke is the THEME's
+     * line colour. Reading it here made a rigid body the one Dynamics symbol that
+     * still came out teal on a light sheet.
+     */
+    const base = { ...dynamicsCreationStyle(), ...style };
+    const stroke = base.stroke || DRAWING_INK;
 
     /*
      * AN ORDINARY UNFILLED RECTANGLE, like the Rectangle tool draws.
@@ -207,8 +219,7 @@ function rigidBody(position, style, size = null, corner = null) {
         height,
         factoryOptions("dynamics-rigid-body", {
             style: {
-                ...drawingState.styleDefaults,
-                ...style,
+                ...base,
                 stroke,
                 fill: "none",
                 fillMode: "none"

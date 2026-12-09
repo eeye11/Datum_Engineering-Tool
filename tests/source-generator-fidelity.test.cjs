@@ -116,9 +116,20 @@ const fitOf = (objects, limits = {}) =>
 console.log("\nA. Stroke width: one calibration between canvas and source");
 console.log("-----------------------------------------------------------");
 
+/*
+ * ONE MODEL WIDTH UNIT IS ONE DRAWING MILLIMETRE, WHICH IS 2.845 POINTS.
+ *
+ * It was asserted to be exactly 1, and that assertion was the defect: a drawing
+ * is authored in millimetres and the picture states `[x=1mm, y=1mm]`, so a
+ * 0.5 mm pen is 1.4226 pt of ink - not 0.5 pt. Setting the factor to 1 made
+ * every generated stroke 2.845 times thinner than the pen the sheet painted,
+ * which is the reported "source thicker than the drawing" (the same error, read
+ * from the other side: the picture's stroke was a hairline while the canvas was
+ * 3.78 px per unit heavy).
+ */
 check(
-  "one model width unit is one point of ink",
-  PT_PER_WIDTH === 1,
+  "one model width unit is one drawing millimetre, in points",
+  Math.abs(PT_PER_WIDTH - 72.27 / 25.4) < 1e-12,
   String(PT_PER_WIDTH),
 );
 
@@ -133,7 +144,7 @@ const smallFit = fitOf([{ id: "l", type: "line", geometry: { start: { x: 0, y: 0
 check("a drawing that fits is not rescaled", smallFit.factor === 1, String(smallFit.factor));
 
 check(
-  "at scale 1 a Thin (model 0.5) line is 0.5pt - the pen the canvas paints",
+  "at scale 1 a Thin (model 0.5 mm) line is 1.4226pt - the pen the canvas paints",
   widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit })).every((w) => Math.abs(w - 0.5 * PT_PER_WIDTH) < 1e-6),
   String(widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit }))),
 );

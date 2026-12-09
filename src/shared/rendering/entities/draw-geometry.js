@@ -32,7 +32,7 @@ import { stressArrows, stressAngleMark } from "../../geometry/stress-element.js"
 import { boundaryStressDrawing } from "../../geometry/boundary-stress.js";
 
 
-    export function drawPoint({ svg, parentSvg, geometry, style, toScreen }) {
+    export function drawPoint({ svg, parentSvg, geometry, style, scale, toScreen }) {
             const position = geometry.position || geometry.point || geometry;
             if (Number.isFinite(position.x) && Number.isFinite(position.y)) {
                 const screen = toScreen(position);
@@ -54,18 +54,84 @@ import { boundaryStressDrawing } from "../../geometry/boundary-stress.js";
                  */
                 const zoom = Number(activeZoom) > 0 ? Number(activeZoom) : 1;
 
+                /*
+                 * THE MARKER IS A MODEL SIZE, SO IT TAKES THE CAMERA SCALE.
+                 *
+                 * `pointMarkerSize` is in DRAWING UNITS - the same units the
+                 * source writer states them in - and the canvas must paint them
+                 * through the SAME pixel scale its geometry went through:
+                 * `BASE_PIXELS_PER_UNIT * zoom` (about 3.8 px per unit at 100%).
+                 * It used the bare `zoom`, so every marker was drawn roughly a
+                 * quarter of its real size - Small, Medium and Large were all
+                 * too tiny, and Medium (2 units, ~7.6 px) was painted as 2 px.
+                 *
+                 * `scale` is the one number the overlay already projects every
+                 * coordinate with, so a point's dot and a circle's radius are
+                 * sized by the same rule.
+                 */
+                const unitScale =
+                    Number(scale) > 0
+                        ? Number(scale)
+                        : zoom;
+
                 const pointRadius =
-                    pointMarkerSize(style) * zoom;
-                const marker = createSvgElement("circle", {
-                    cx: screen.x,
-                    cy: screen.y,
-                    r: pointRadius,
-                    fill: paintColour(style.stroke || enggTheme.defaultLineColour()),
-                    stroke: paintColour(style.stroke || enggTheme.defaultLineColour()),
-                    "stroke-width": 1
-                });
-                applyStyle(marker, style);
-                svg.appendChild(marker);
+                    pointMarkerSize(style) * unitScale;
+
+                const colour = paintColour(
+                    style.stroke || enggTheme.defaultLineColour()
+                );
+
+                /*
+                 * THE MARKER'S STYLE IS THE STUDENT'S CHOICE - a DOT or a CROSS.
+                 *
+                 * The Features panel offers `markerStyle` (Dot or Cross) and the
+                 * source writer draws a cross as two short strokes. The canvas
+                 * ignored it and ALWAYS drew a filled circle, so choosing Cross
+                 * changed the stored property and the generated code but not the
+                 * sheet - the marker never became a cross. It is drawn here the
+                 * same way the writer draws it: two arms, each half the marker's
+                 * size either side of the position, in the same pen as the dot.
+                 */
+                if (style.markerStyle === "cross") {
+                    const arm = pointRadius * 0.5;
+
+                    const horizontal = createSvgElement("line", {
+                        x1: screen.x - arm,
+                        y1: screen.y,
+                        x2: screen.x + arm,
+                        y2: screen.y
+                    });
+
+                    const vertical = createSvgElement("line", {
+                        x1: screen.x,
+                        y1: screen.y - arm,
+                        x2: screen.x,
+                        y2: screen.y + arm
+                    });
+
+                    /*
+                     * THE ARMS TAKE THE SAME PEN AS THE DOT. `applyStyle` sets
+                     * the colour and weight from the style, so a cross and a dot
+                     * of one size and colour are the same ink; the round cap
+                     * keeps a short arm from reading as a hairline.
+                     */
+                    [horizontal, vertical].forEach(crossArm => {
+                        applyStyle(crossArm, style);
+                        crossArm.setAttribute("stroke-linecap", "round");
+                        svg.appendChild(crossArm);
+                    });
+                } else {
+                    const marker = createSvgElement("circle", {
+                        cx: screen.x,
+                        cy: screen.y,
+                        r: pointRadius,
+                        fill: colour,
+                        stroke: colour,
+                        "stroke-width": 1
+                    });
+                    applyStyle(marker, style);
+                    svg.appendChild(marker);
+                }
             }
             parentSvg.appendChild(svg);
             return true;
