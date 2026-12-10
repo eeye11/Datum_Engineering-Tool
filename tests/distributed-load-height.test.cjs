@@ -93,8 +93,8 @@ test("no intensity text is printed on a distributed load", () => {
   const source = statics.serializeStaticsObject(uniform);
 
   assert.doesNotMatch(
-    source,
-    /node[^\n]*\{[^}]*25[^}]*\}/,
+    source.replace(/^%.*$/gm, ""),
+    /25/,
     "the intensity is not written on the sheet",
   );
   assert.doesNotMatch(source, /kN\/m/, "nor its unit");
