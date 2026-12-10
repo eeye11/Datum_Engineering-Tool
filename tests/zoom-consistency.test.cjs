@@ -25,6 +25,7 @@
  */
 const path = require("path");
 const { bootApp } = require("./helpers/boot-app.cjs");
+const { SCREEN_PIXELS_PER_LINE_WIDTH } = require("../src/shared/rendering/canvas-stroke-constants.js");
 
 let pass = 0;
 let fail = 0;
@@ -246,22 +247,9 @@ process.on("uncaughtException", (error) => {
      * magnification. The expected value is therefore the constant, not a
      * literal, so this test cannot check a ratio the renderer no longer uses.
      */
-    /*
-     * A PEN IS A DRAWING LENGTH, AND THE CAMERA CARRIES IT ONCE.
-     *
-     * `stroke-width` is emitted in DRAWING units, so the browser paints it
-     * `zoom` times over - exactly as it paints the coordinates. The width in the
-     * attribute is therefore CONSTANT at every zoom, and the width on the SCREEN
-     * grows with the drawing, which is what keeps a line's proportion to the
-     * geometry it outlines unchanged.
-     *
-     * The assertion is the one that matters: the weight is identical at 25%, at
-     * 100% and at 400%. It used to be divided by the zoom, which made a line
-     * thinner as the student zoomed IN.
-     */
     check(
-      `weight ${row.weight} at ${row.zoom}x states ${row.weight.toFixed(2)} units`,
-      Math.abs(row.strokeWidth - row.weight) < 0.35,
+      `weight ${row.weight} at ${row.zoom}x states its screen width`,
+      Math.abs(row.strokeWidth - row.weight * SCREEN_PIXELS_PER_LINE_WIDTH) < 1e-9,
       `stated ${row.strokeWidth}`,
     );
   });
