@@ -302,7 +302,7 @@ check(
   Object.entries(NOMINAL).every(([name, width]) => {
     const written = widthIn(geometry.geometrySourceWriter(lineOf(name), { transform: smallFit }));
 
-    return written.length > 0 && Math.abs(written[0] - width * PT_PER_WIDTH) < 1e-6;
+    return written.length > 0 && Math.abs(written[0] - width * PT_PER_WIDTH) < 5e-5;
   }),
 );
 

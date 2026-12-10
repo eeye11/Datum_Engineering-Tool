@@ -127,10 +127,10 @@ console.log("\n2. The generated source");
 console.log("-----------------------");
 
 const source = require(
-  locate("src/shared/rendering/latex/source-writers/geometry.js"),
+  locate("src/shared/rendering/latex/source-writers/statics.js"),
 );
 
-const write = (object, options = {}) => source.geometrySourceWriter(object, options);
+const write = (object, options = {}) => source.staticsSourceWriter(object, options);
 
 const written = write(BEAM, {});
 
@@ -238,7 +238,7 @@ console.log("---------------------------------");
  * drawing at every magnification. This is the property that makes "fixed on the
  * drawing space" true for a stroke: both sides scale identically.
  */
-const BASE_PIXELS_PER_UNIT = 3.7795;
+const BASE_PIXELS_PER_UNIT = canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH;
 
 for (const zoom of [0.25, 1, 2, 4]) {
   const penOnScreen = modelPixels * zoom;
@@ -251,7 +251,7 @@ for (const zoom of [0.25, 1, 2, 4]) {
    */
   check(
     `at ${zoom * 100}% a Thin pen is still half a millimetre`,
-    Math.abs(penOnScreen / unitOnScreen - MM_PER_PT / PX_PER_PT / BASE_PIXELS_PER_UNIT) < 1e-9,
+    Math.abs(penOnScreen / unitOnScreen - 0.5) < 1e-9,
     `${penOnScreen} px / ${unitOnScreen} px per unit`,
   );
 }
