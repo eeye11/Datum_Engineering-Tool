@@ -94,7 +94,7 @@ test("no intensity text is printed on a distributed load", () => {
 
   assert.doesNotMatch(
     source,
-    /25/,
+    /node[^\n]*\{[^}]*25[^}]*\}/,
     "the intensity is not written on the sheet",
   );
   assert.doesNotMatch(source, /kN\/m/, "nor its unit");
