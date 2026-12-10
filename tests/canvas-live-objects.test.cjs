@@ -462,15 +462,15 @@ test("and every declared width is a nominal preset at the drawing's one factor",
    * presets - which is the whole contract in one assertion.
    */
   const factor = exportTransformFor(drawingState.objects).factor;
-  const { THICKNESS_PRESETS } = require(locate("tikz-style.js"));
+  const { THICKNESS_PRESETS, POINTS_PER_LINE_WIDTH } = require(locate("tikz-style.js"));
   const presets = Object.values(THICKNESS_PRESETS);
 
   for (const width of declared) {
-    const nominal = width / factor;
+    const nominal = width / factor / POINTS_PER_LINE_WIDTH;
 
     assert.ok(
       presets.some((preset) => Math.abs(preset - nominal) < 0.02),
-      `a declared width of ${width}pt is ${nominal.toFixed(3)}pt nominal at factor ${factor.toFixed(4)}`,
+      `a declared width of ${width}pt is ${nominal.toFixed(3)}mm nominal at factor ${factor.toFixed(4)}`,
     );
   }
 });

@@ -544,8 +544,7 @@ const canvasConstants = require(path.join(projectRoot, "src", "shared", "renderi
  */
 check(
   "the canvas's screen scale is the model width in page pixels",
-  Math.abs(canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH - (72.27 / 25.4) * (96 / 72.27)) < 1e-12 &&
-    Math.abs(canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH - 1.3281) < 1e-3,
+  Math.abs(canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH - (72.27 / 25.4) * (96 / 72.27)) < 1e-12,
   `${canvasConstants.SCREEN_PIXELS_PER_LINE_WIDTH}`,
 );
 
