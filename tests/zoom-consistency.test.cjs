@@ -11,8 +11,7 @@
  *      A span drawn at 100% must be exactly twice as wide at 200%.
  *   2. TEXT STAYS ITS STATED SCREEN SIZE. A 16 px label is 16 px at 25% and at
  *      400%; its ANCHOR still follows the drawing.
- *   3. STROKES KEEP THEIR STATED WEIGHT. A pen chosen in Features does not
- *      thicken with the camera.
+ *   3. STROKES KEEP THEIR STATED WEIGHT relative to the drawing.
  *
  * Plus two invariants that protect the document:
  *
@@ -25,6 +24,7 @@
  */
 const path = require("path");
 const { bootApp } = require("./helpers/boot-app.cjs");
+const { SCREEN_PIXELS_PER_LINE_WIDTH } = require("../src/shared/rendering/canvas-stroke-constants.js");
 
 let pass = 0;
 let fail = 0;
@@ -232,36 +232,9 @@ process.on("uncaughtException", (error) => {
   });
 
   strokeRows.forEach((row) => {
-    /*
-     * A PEN IS A DRAWING LENGTH, LIKE EVERY OTHER LENGTH ON THE SHEET.
-     *
-     * `lineWidth` used to be converted by a flat 2.4 PIXELS per unit - a pixel
-     * figure - so a 1-unit pen was 2.4 px on the canvas while the source stated
-     * 1 mm (2.845 pt) for the same line. The sheet and its own generated code
-     * therefore drew different weights.
-     *
-     * The pen now goes through the SAME scale as every coordinate
-     * (`BASE_PIXELS_PER_UNIT`), so it is stated in the one unit the drawing uses
-     * - millimetres of paper - and keeps its proportion to the geometry at every
-     * magnification. The expected value is therefore the constant, not a
-     * literal, so this test cannot check a ratio the renderer no longer uses.
-     */
-    /*
-     * A PEN IS A DRAWING LENGTH, AND THE CAMERA CARRIES IT ONCE.
-     *
-     * `stroke-width` is emitted in DRAWING units, so the browser paints it
-     * `zoom` times over - exactly as it paints the coordinates. The width in the
-     * attribute is therefore CONSTANT at every zoom, and the width on the SCREEN
-     * grows with the drawing, which is what keeps a line's proportion to the
-     * geometry it outlines unchanged.
-     *
-     * The assertion is the one that matters: the weight is identical at 25%, at
-     * 100% and at 400%. It used to be divided by the zoom, which made a line
-     * thinner as the student zoomed IN.
-     */
     check(
-      `weight ${row.weight} at ${row.zoom}x states ${row.weight.toFixed(2)} units`,
-      Math.abs(row.strokeWidth - row.weight) < 0.35,
+      `weight ${row.weight} at ${row.zoom}x states its width in page pixels`,
+      row.strokeWidth !== null && Math.abs(row.strokeWidth - row.weight * SCREEN_PIXELS_PER_LINE_WIDTH) < 1e-9,
       `stated ${row.strokeWidth}`,
     );
   });
