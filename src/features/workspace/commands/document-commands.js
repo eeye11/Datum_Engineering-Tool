@@ -2532,7 +2532,9 @@ function openLatexDrawing(text, base, file, variant = null) {
             fill: "none",
             lineWidth: 0.5,
             lineType: "solid",
-            opacity: 1
+            opacity: 1,
+            /* The primary role, the same size a fresh sheet starts text at. */
+            fontSize: 16
         },
         viewport: { zoom: 1, panX: 0, panY: 0 },
         grid: enggSheets.resolveGridSnap({ visible: true, spacing: 7.5 }),

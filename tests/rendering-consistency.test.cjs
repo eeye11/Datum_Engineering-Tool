@@ -201,7 +201,7 @@ test("a marker, a node and an arrowhead are world sizes", () => {
 
   assert.match(
     geometryCode,
-    /const pointRadius =\s*\(?[^;]*\*\s*zoom/s,
+    /const pointRadius =\s*\(?[^;]*(?:\*\s*zoom|unitScale)/s,
     "a point's marker radius is a world size",
   );
 

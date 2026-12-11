@@ -141,11 +141,12 @@ export function beginManipulationDrag(
 
     const selectedIds = drawingState.selection.selectedObjectIds;
     const box = selectionBounds(drawingState.objects, selectedIds, drawingState);
-    let hit = handleAtPoint(point);
-    const pistonHandle = hit && isPistonCylinder(hit.object) &&
-        ["piston-height", "stopper-height"].includes(hit.handle.kind);
-    const processLabelHandle = hit?.handle.kind.startsWith("process-label-") || hit?.handle.kind.startsWith("process-bend-");
-    if (selectedIds.length > 1 && box && !pistonHandle && !processLabelHandle) {
+    const pistonHandle = handleAtPoint(point);
+    const pistonCylinderHandle = pistonHandle && isPistonCylinder(pistonHandle.object) &&
+        ["piston-height", "stopper-height"].includes(pistonHandle.handle.kind);
+    const processLabelHandle = pistonHandle?.handle.kind.startsWith("process-label-") || pistonHandle?.handle.kind.startsWith("process-bend-");
+    let hit = pistonHandle;
+    if (selectedIds.length > 1 && box && !pistonCylinderHandle && !processLabelHandle) {
         const tolerance = 9 / (enggDrawingState.BASE_PIXELS_PER_UNIT * drawingState.camera.zoom) *
             (HIT_PIXELS[getPointerKind()] ?? HIT_PIXELS.mouse) / HIT_PIXELS.mouse;
         const corners = selectionCorners(box);

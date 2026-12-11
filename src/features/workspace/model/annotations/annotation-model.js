@@ -71,6 +71,10 @@
 import enggMeasurement from "../../../../shared/geometry/measurement-core.js";
 import enggLoadProfile from "../analysis/load-profile.js";
 import { CONNECTION_TYPES, SUPPORT_TYPES } from "../../../../shared/model/feature-types.js";
+import {
+  SECONDARY_FONT_PX,
+  TEXT_UNIT_DRAWING_UNITS
+} from "../../../../shared/typography/canvas-typography.js";
 
 /*
  * ========================================================
@@ -438,8 +442,15 @@ function unitSuffix(unit) {
    * number that could be any quantity of that size, and a statics
    * drawing routinely carries a 100 N force beside a 100 mm span,
    * which is exactly the pair a reader must be able to tell apart.
+   *
+   * A BLANK UNIT ADDS NOTHING - not even the space in front of it. A
+   * distributed load's intensity is stated without a unit now, and a
+   * trailing space on `5.00` is an invisible difference the panel, the bounds
+   * estimator and a saved document would each carry around.
    */
-  return ` ${unit}`;
+  const text = String(unit ?? "").trim();
+
+  return text ? ` ${text}` : "";
 }
 
 /*
@@ -931,6 +942,21 @@ function derivedAnnotations(object, state) {
     sourceFeatureId: object.id,
     annotationKind: kind,
     textMode: TEXT_MODES.generated,
+
+    /*
+     * THE STYLE THE PAINTER READS.
+     *
+     * A derived annotation has no stored style of its own - it is computed
+     * every frame - so the painter falls back to the SECONDARY role (14 px)
+     * when it sets the glyphs' font-size. The measurement here has to read the
+     * SAME size, or the box is measured for one type size and the words are
+     * painted at another: the highlight came out narrower than the text it
+     * framed ("R = 500.0 N" measured at 12 px, painted at 14). One shared
+     * default, so the box and the glyphs agree by construction.
+     */
+    style: {
+      fontSize: SECONDARY_FONT_PX,
+    },
 
     /*
      * The feature itself, so a PREVIEWED feature - one not yet in the
@@ -1831,44 +1857,23 @@ function loadText(object) {
    * glyph to the label duplicated what the arrows already say
    * while consuming space beside every annotation on the sheet.
    *
-   * THE UNIT COMES FROM THE LOAD, not from a literal here. A load
-   * carries the unit its magnitude is stated in - kN/m or N/mm - and the
-   * label reads that one value, so the drawing and the Features panel can
-   * never show the same load in two different units.
+   * A LOAD PRINTS NO UNIT. A distributed load and a varying distributed
+   * load state an intensity with no unit suffix on the sheet - the Features
+   * panel no longer offers one either, and the generated TikZ writes the
+   * student's label alone - so all three surfaces read identically. The
+   * magnitude itself is unchanged; only the unit that used to be appended
+   * to it is gone.
    *
    * A LOAD HAS NO CONVENTIONAL SYMBOL, AND MUST NOT BE GIVEN ONE.
    *
-   * This used to pass `"w"` as the label a load falls back to when the student
-   * has not typed one, so every distributed load printed a `w = 20 kN/m` box
-   * the student never asked for. A distributed load's conventional statement
-   * IS its intensity in its unit - `20 kN/m` - and the row of arrows already
-   * says which direction it acts. The abandoned parameter is spelled out here
-   * as `null` rather than dropped, so the reader below still gets four
-   * arguments and only a STUDENT'S OWN label (`magnitudeLabel`) can put a name
-   * in front of the number.
+   * `defaultLabel` is `null` so only a STUDENT'S OWN label
+   * (`magnitudeLabel`) can put a name in front of the number.
    */
   return featureValueText(
     object,
     "intensity",
     null,
-    loadUnitOf(object)
-  );
-}
-
-/*
- * The unit a load's magnitude is stated in, read from the shared load
- * module so the annotation and the panel ask the same question.
- *
- * The literal is only a fallback for the moment before that module is
- * loaded; it is the drawing's own long-standing unit, so even then the
- * label reads as it always did.
- */
-function loadUnitOf(object) {
-  return (
-    typeof enggLoadProfile !== "undefined" &&
-    typeof enggLoadProfile.loadUnit === "function"
-      ? enggLoadProfile.loadUnit(object?.geometry)
-      : "kN/m"
+    ""
   );
 }
 
@@ -1966,10 +1971,15 @@ function profileText(
     49 + (index % 9)
   );
 
+  /*
+   * NO UNIT SUFFIX, exactly as the constant load states its intensity: a
+   * distribution point's value is `w1 = 5`, not `w1 = 5 kN/m`, on the sheet.
+   * The stored magnitudes are untouched; only the unit is not printed.
+   */
   return quantity(
     `w${suffix}`,
     magnitude,
-    loadUnitOf({ geometry })
+    ""
   );
 }
 
@@ -2323,13 +2333,28 @@ function annotationTextBounds(
   const fontSize =
     Number(annotation.style?.fontSize) || 12;
 
+  /*
+   * THE BOX IS THE DRAWING LENGTH THE GLYPHS OCCUPY, THEN PROJECTED.
+   *
+   * The label is painted at `fontSize x zoom` overlay pixels
+   * (`applyCanvasText`), so in DRAWING units its width is the character
+   * estimate through the ONE type unit (`TEXT_UNIT_DRAWING_UNITS`) - the
+   * projection in this function's callers then multiplies by the camera, which
+   * is exactly the painted pixel size. Skipping that conversion is what left
+   * the highlight smaller than the text it framed.
+   */
   const longest = lines.reduce(
     (max, line) => Math.max(max, line.length),
     0
   );
 
-  const width = longest * fontSize * TEXT_CHARACTER_WIDTH;
-  const height = lines.length * fontSize * TEXT_LINE_HEIGHT;
+  const width =
+    longest * fontSize * TEXT_CHARACTER_WIDTH *
+    TEXT_UNIT_DRAWING_UNITS;
+
+  const height =
+    lines.length * fontSize * TEXT_LINE_HEIGHT *
+    TEXT_UNIT_DRAWING_UNITS;
 
   const cx = Number(annotation.placement.x) || 0;
   const cy = Number(annotation.placement.y) || 0;
@@ -2362,13 +2387,22 @@ function drawnTextBounds(text, position, fontSize = 13) {
         return null;
     }
 
+    /*
+     * THE SAME DRAWING LENGTH `annotationTextBounds` measures, so an axis label's
+     * box and a magnitude label's box are the same size as the glyphs each is
+     * drawn with - the type converted through the ONE unit, projected by the
+     * caller's camera.
+     */
     const longest = lines.reduce(
         (max, line) => Math.max(max, line.length),
         0
     );
 
-    const width = longest * fontSize * TEXT_CHARACTER_WIDTH;
-    const height = lines.length * fontSize * TEXT_LINE_HEIGHT;
+    const width =
+        longest * fontSize * TEXT_CHARACTER_WIDTH * TEXT_UNIT_DRAWING_UNITS;
+
+    const height =
+        lines.length * fontSize * TEXT_LINE_HEIGHT * TEXT_UNIT_DRAWING_UNITS;
 
     const cx = Number(position?.x) || 0;
     const cy = Number(position?.y) || 0;

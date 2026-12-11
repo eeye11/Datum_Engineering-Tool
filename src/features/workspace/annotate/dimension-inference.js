@@ -493,7 +493,9 @@ function compositeSegmentReference(object, point) {
     if (
         object.type !== "polyline" &&
         object.type !== "rectangle" &&
-        object.type !== "triangle"
+        object.type !== "triangle" &&
+        object.type !== "polygon" &&
+        object.type !== "freeform-polygon"
     ) {
         return null;
     }
@@ -534,6 +536,34 @@ function compositeSegmentReference(object, point) {
 }
 
 /*
+ * A polygon's vertices as a CLOSED outline.
+ *
+ * Read through the measurement layer's own `vertex{i}` anchors, so a regular
+ * polygon (centre, radius, sides) and an irregular one (stored points) yield
+ * the SAME chain - the one the registry publishes anchors from. The chain is
+ * closed (last vertex repeats the first) so the side joining the last vertex
+ * back to the first exists, exactly as the polygon registry builds it.
+ */
+function closedOutlinePoints(object) {
+    const vertices = (enggMeasurement.anchorOptions(object) || [])
+        .filter((name) => /^vertex\d+$/.test(String(name)))
+        .sort((a, b) => Number(String(a).slice(6)) - Number(String(b).slice(6)))
+        .map((name) => enggMeasurement.resolveAnchor(object, name))
+        .filter(
+            (entry) =>
+                entry &&
+                Number.isFinite(entry.x) &&
+                Number.isFinite(entry.y)
+        );
+
+    if (vertices.length < 3) {
+        return vertices;
+    }
+
+    return [...vertices, vertices[0]];
+}
+
+/*
  * The points a composite feature's segments run between.
  *
  * A polyline's points are its geometry; a rectangle's are its four corners,
@@ -549,6 +579,21 @@ function compositeSegmentPoints(object) {
                     Number.isFinite(entry.x) &&
                     Number.isFinite(entry.y)
             );
+    }
+
+    /*
+     * A RECTANGLE, TRIANGLE OR POLYGON IS A CLOSED OUTLINE.
+     *
+     * A polygon is many sides, and those sides are the ONLY honest linear
+     * references for it - the whole shape's bounding span is not a side a
+     * student clicked. The outline is CLOSED (last point repeats the first), so
+     * the side from the final vertex back to the first is present too; without
+     * the closure one side would be missing and a click on it would find no
+     * edge. These are the same points `polygonEdgePoints` uses in the
+     * measurement layer, so the side measured and the side hit are one shape.
+     */
+    if (object.type === "polygon" || object.type === "freeform-polygon") {
+        return closedOutlinePoints(object);
     }
 
     /*

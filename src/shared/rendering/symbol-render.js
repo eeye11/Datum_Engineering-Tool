@@ -139,6 +139,13 @@ function drawSharedSupportSymbol(svg, symbol, anchor, out, across, stroke) {
      * triangle - so this changes nothing about a drawing that never touched the
      * size handle.
      */
+    /*
+     * `axes` IS THE SYMBOL'S OWN SCREEN FRAME - `{ out, across }` - when the
+     * caller has one (a support whose frame is derived from its member). It is
+     * the SAME pair the selection box and the hit test use, turned into the
+     * painter's SCREEN space (see `appendSupportSymbol`). Without it the single
+     * `orientation` angle is used, which is what a free support has.
+     */
     function appendSupportSymbol(
     svg,
     anchor,
@@ -146,7 +153,8 @@ function drawSharedSupportSymbol(svg, symbol, anchor, out, across, stroke) {
     orientation,
     stroke,
     supportSize = SUPPORT_DEFAULT_SIZE,
-    clear = 0
+    clear = 0,
+    axes = null
     ) {
         /*
          * A SUPPORT'S SYMBOL IS THE DRAWING'S, SO IT SCALES WITH THE CAMERA.
@@ -164,23 +172,42 @@ function drawSharedSupportSymbol(svg, symbol, anchor, out, across, stroke) {
                 : SUPPORT_DEFAULT_SIZE;
 
         /*
-         * The symbol's own axes, from the angle the caller derived
-         * from the body.
+         * The symbol's own axes, from the frame the caller derived from the
+         * body.
          *
-         * Screen y grows downward, which is why the perpendicular is
-         * negated: an angle of -90 degrees means "straight up the
-         * screen", and without the negation every symbol would be
-         * drawn upside down and the two would be the same way up.
+         * THE FRAME THE CALLER HANDS OVER IS IN WORLD TERMS (`+y` up) - the
+         * same pair the TikZ writer, the selection box and the hit test read -
+         * and this function paints into SCREEN pixels (`+y` down). So `out`
+         * has its vertical component negated on the way in. Without that, an
+         * attached support was drawn MIRRORED about its own axis: a pin under a
+         * level beam sat with its apex pointing back up INTO the beam, its
+         * ground line above it, and the selection box - drawn from the world
+         * frame - landed beside the symbol instead of over it.
+         *
+         * A free support has no frame, only the screen `orientation` angle,
+         * and is drawn exactly as stated.
          */
-        const out = {
-            x: Math.cos(orientation),
-            y: Math.sin(orientation)
-        };
+        const hasAxes =
+            axes?.out &&
+            Number.isFinite(axes.out.x) &&
+            Number.isFinite(axes.out.y) &&
+            axes?.across &&
+            Number.isFinite(axes.across.x) &&
+            Number.isFinite(axes.across.y);
 
-        const across = {
-            x: -out.y,
-            y: out.x
-        };
+        const out = hasAxes
+            ? { x: axes.out.x, y: -axes.out.y }
+            : {
+                  x: Math.cos(orientation),
+                  y: Math.sin(orientation)
+              };
+
+        const across = hasAxes
+            ? { x: axes.across.x, y: -axes.across.y }
+            : {
+                  x: -out.y,
+                  y: out.x
+              };
 
         /*
          * STEP BACK TO THE FACE. The projected anchor is the placement's

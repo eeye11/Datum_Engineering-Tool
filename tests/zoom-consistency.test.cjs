@@ -9,8 +9,9 @@
  *
  *   1. GEOMETRY SCALES WITH THE VIEW and its stored coordinates never change.
  *      A span drawn at 100% must be exactly twice as wide at 200%.
- *   2. TEXT STAYS ITS STATED SCREEN SIZE. A 16 px label is 16 px at 25% and at
- *      400%; its ANCHOR still follows the drawing.
+ *   2. TEXT SCALES WITH THE VIEW, like every other mark. A label is twice as
+ *      wide at 200% as at 100%, and half as wide at 50%; its ANCHOR is a
+ *      drawing position and follows the geometry.
  *   3. STROKES KEEP THEIR STATED WEIGHT. A pen chosen in Features does not
  *      thicken with the camera.
  *
@@ -136,16 +137,7 @@ process.on("uncaughtException", (error) => {
       : null;
   };
 
-  const screenTextSizes = (svg) =>
-    [...svg.querySelectorAll("text")]
-      .map((node) => {
-        const size = Number(node.getAttribute("font-size")) || 0;
-        const match = /scale\(\s*([\d.]+)/.exec(
-          node.getAttribute("transform") || "",
-        );
-        return Math.round(size * (match ? Number(match[1]) : 1) * 100) / 100;
-      })
-      .filter((size) => size > 0);
+
 
   console.log(
     "\n  geometry scales with the view, its stored data does not move\n",
@@ -174,17 +166,49 @@ process.on("uncaughtException", (error) => {
   );
 
   console.log(
-    "\n  text keeps its screen size, its anchor follows the drawing\n",
+    "\n  text scales with the view, its anchor follows the drawing\n",
   );
 
-  const sizeSets = [0.25, 0.5, 1, 2, 4].map((zoom) =>
-    [...new Set(screenTextSizes(drawAt(zoom)))].sort((a, b) => a - b).join(","),
-  );
+  /*
+   * A TEXT NODE's `font-size` is in DRAWING units and the camera paints it, so
+   * the ATTRIBUTE is constant at every zoom - the whole point is that the node
+   * is NOT counter-scaled (no `scale(1 / zoom)`), so it grows and shrinks on
+   * screen exactly as the geometry does.
+   */
+  const textSizes = [0.25, 0.5, 1, 2, 4].map((zoom) => {
+    const svg = drawAt(zoom);
+    const note = [...svg.querySelectorAll("text")].find((node) =>
+      String(node.textContent).includes("Label text"),
+    );
+
+    return note
+      ? { size: Number(note.getAttribute("font-size")), transform: note.getAttribute("transform") }
+      : null;
+  });
 
   check(
-    "every text node is the same on-screen size at every zoom",
-    new Set(sizeSets).size === 1,
-    sizeSets.join(" | "),
+    "no text node carries a camera counter-scale",
+    textSizes.every((entry) => entry && !String(entry.transform || "").includes("scale(")),
+    JSON.stringify(textSizes.map((entry) => entry && entry.transform)),
+  );
+
+  /*
+   * A NOTE IS PAINTED `size * zoom` in the pixel overlay, so its stated size
+   * grows with the zoom by the same factor the geometry does. The 100% size is
+   * non-zero, and the size is PROPORTIONAL to the zoom - which is what makes it
+   * shrink on zoom-out like everything else.
+   */
+  const baseSize = textSizes[2]?.size;
+  const zooms = [0.25, 0.5, 1, 2, 4];
+
+  check(
+    "text pixels scale with the zoom, proportionally",
+    baseSize > 0 &&
+      textSizes.every(
+        (entry, index) =>
+          entry && Math.abs(entry.size - baseSize * zooms[index]) < baseSize * 0.05,
+      ),
+    JSON.stringify(textSizes.map((entry) => entry && entry.size)),
   );
 
   const anchorAt = (zoom) => {
@@ -259,9 +283,30 @@ process.on("uncaughtException", (error) => {
      * 100% and at 400%. It used to be divided by the zoom, which made a line
      * thinner as the student zoomed IN.
      */
+    /*
+     * A PEN IS A DRAWING LENGTH, AND THE CANVAS STATES IT IN THE DRAWING'S
+     * OWN PIXELS.
+     *
+     * `lineWidth` is one drawing unit, converted by the SAME scale the geometry
+     * uses (`SCREEN_PIXELS_PER_LINE_WIDTH`, the millimetre-of-paper-to-page-pixel
+     * factor). The `stroke-width` attribute is that value and is CONSTANT at
+     * every zoom - the camera paints it `zoom` times, so the pen keeps its
+     * proportion to the geometry at every magnification.
+     *
+     * The assertion is the one that matters: the stated width is exactly
+     * `weight x SCREEN_PIXELS_PER_LINE_WIDTH`, the same at 25%, 100% and 400%.
+     * It used to be divided by the zoom, which made a line thinner as the
+     * student zoomed IN.
+     */
+    const canvasStroke = require(
+      path.join(__dirname, "..", "src", "shared", "rendering", "canvas-stroke-constants.js"),
+    );
+
+    const expected = row.weight * canvasStroke.SCREEN_PIXELS_PER_LINE_WIDTH;
+
     check(
-      `weight ${row.weight} at ${row.zoom}x states ${row.weight.toFixed(2)} units`,
-      Math.abs(row.strokeWidth - row.weight) < 0.35,
+      `weight ${row.weight} at ${row.zoom}x states ${expected.toFixed(2)} units`,
+      Math.abs(row.strokeWidth - expected) < 0.05,
       `stated ${row.strokeWidth}`,
     );
   });

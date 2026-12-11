@@ -309,6 +309,52 @@ async function until(predicate, message, ms = 4000) {
     check("a line object was available to select", false);
   }
 
+  /* ------------------------------------ 10. the source selects the object */
+
+  console.log("\nClicking a line of source selects its object");
+  console.log("-------------------------------------------");
+
+  /*
+   * THE OTHER DIRECTION. A caret placed on a line of an object's block - the
+   * gesture of clicking that line - selects the object on the canvas and bands
+   * its block in the editor. The tab publishes the handler for exactly this.
+   */
+  const sourceTab = require(locate("source-tab.js"));
+
+  if (line && typeof sourceTab.syncSelectionFromSource === "function") {
+    model.selectObject(drawingState, "no-object");
+
+    const region = sourceTab.visibleRegionForObject(line.id);
+
+    if (region) {
+      /* A caret in the middle of the block, as a click on a code line puts it. */
+      const visible = manager.getVisibleSource();
+      const lines = visible.split("\n");
+      let offset = 0;
+
+      for (let index = 0; index < Math.max(0, region.beginLine - 1); index += 1) {
+        offset += lines[index].length + 1;
+      }
+
+      sourceTab.syncSelectionFromSource({ start: offset + 1, end: offset + 1 });
+      await wait(60);
+
+      check(
+        "a caret on an object's line selects that object",
+        drawingState.selection.selectedObjectIds.includes(line.id),
+        JSON.stringify(drawingState.selection.selectedObjectIds),
+      );
+      check(
+        "and its block is banded in the source",
+        document.querySelectorAll(".drawing-source-line.selected").length > 0,
+      );
+    } else {
+      check("the object had a visible source region", false);
+    }
+  } else {
+    check("the tab exposes the source-to-object handler", false);
+  }
+
   /* --------------------------------------------------------- results */
 
   console.log(`\n${pass} passed, ${fail} failed`);

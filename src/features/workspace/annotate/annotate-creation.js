@@ -180,7 +180,7 @@ export function annotateInstruction(toolId) {
   return (
     {
       note: "Specify note location",
-      label: "Click the feature to label",
+      label: "Click the point the label refers to",
       symbol: "Specify symbol location",
       tolerance: "Specify tolerance location",
       table: "Specify table location"
@@ -284,11 +284,24 @@ export function commitAnnotate(options) {
       end: options.end,
 
       /*
-       * A LABEL'S ANCHOR IS THE POINT IT WAS PLACED ON. The click point is the
-       * place on the body the label marks; its text starts there too and may be
-       * moved away, which is what the auto-leader bridges.
+       * ========================================================
+       * A LABEL'S TWO CLICKS ARE ITS ANCHOR AND ITS TEXT
+       * ========================================================
+       *
+       * The first click is the point on the drawing the label names (snapped by
+       * the shared snapping system), the second is where the words sit, and the
+       * pen runs between them. `start` stores the anchor, `position`/`end` the
+       * text - the SAME fields a leader uses for its two ends - so the renderer,
+       * the handles, the source writer and the leader drawing all read one pair
+       * of points and cannot disagree about them.
+       *
+       * Both are still editable independently afterwards: the text handle moves
+       * the words, the anchor handle moves what the label marks.
        */
-      anchor: kind === "label" ? options.position : null,
+      anchor:
+        kind === "label"
+          ? options.start || options.position
+          : null,
 
       /*
        * A CHOSEN SYMBOL, when the caller supplied one - the Symbol tool's picker
@@ -348,6 +361,33 @@ export function commitAnnotate(options) {
     object.text = labelName;
   }
 
+  /*
+   * ========================================================
+   * A LABEL BELONGS TO THE FEATURE IT NAMES
+   * ========================================================
+   *
+   * The anchor click decided WHAT the label is about (`targetFeatureId`, from
+   * the shared hit test). A parented object must ALSO record that as
+   * `parentId`, which is the field the Objects tree nests children under and
+   * the one the selection and transform code follows: move or rotate the parent
+   * and its children come with it. The label's anchor then rides on the parent
+   * by construction - its `position` is stored relative to the parent's own
+   * frame whenever the parent has one (see the anchor sync in
+   * `annotate-anchor.js`), so it keeps pointing at the same place on the body.
+   *
+   * A label dropped on empty space keeps no parent: there is no feature to
+   * belong to, and inventing one would put it under a body it does not name.
+   */
+  if (kind === "label" && object.targetFeatureId) {
+    const belongsTo = drawingState.objects.find(
+      (candidate) => candidate.id === object.targetFeatureId,
+    );
+
+    if (belongsTo && belongsTo.id !== object.id) {
+      object.parentId = belongsTo.id;
+    }
+  }
+
   const heat = kind === "arrow" && heatTransferTool(drawingState.activeTool);
   if (kind === "arrow" && drawingState.activeTool === "work-arrow") {
     object.name = "Work Arrow";
@@ -377,12 +417,13 @@ export function commitAnnotate(options) {
   }
 
   /*
-   * WHERE THE WORDS GO, in drawing units. A note and a label are placed at a
-   * point; a leader or a callout writes at the far end of its pen. Both are the
-   * model's own positions, so the prompt and the committed text agree.
+   * WHERE THE WORDS GO, in drawing units. A note is placed at a point; a leader
+   * or a callout writes at the far end of its pen; a LABEL writes at its second
+   * click, the text position. Both are the model's own positions, so the prompt
+   * and the committed text agree.
    */
   const nodePoint =
-    kind === "leader" || kind === "callout"
+    kind === "leader" || kind === "callout" || kind === "label"
       ? options.end || options.position
       : options.position;
 
@@ -768,7 +809,9 @@ export function beginAnnotateAnchor({ kind, point, targetFeatureId }) {
   });
 
   setToolMessage(
-    drawingState.activeTool === "electric-work"
+    kind === "label"
+      ? "Move to place the label text, click to confirm, Esc to cancel"
+      : drawingState.activeTool === "electric-work"
       ? "Move to set resistor width and height, click to place; Esc cancels"
       : drawingState.activeTool === "mechanical-work"
       ? "Move to size the fan, click to place; Esc cancels"

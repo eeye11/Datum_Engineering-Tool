@@ -859,17 +859,43 @@ function forceHeadLength(style, length) {
          * collapses to a speck - and a heavier line still thickens it, because
          * the floor follows the stroke width.
          */
+        /*
+         * THE HEAD, SIZED FROM THE ARC IT TERMINATES - IN THE DRAWING'S OWN
+         * UNITS, SO IT SCALES WITH THE DRAWING.
+         *
+         * It is placed at the arc's end along its TANGENT - so it lies along
+         * the curve instead of pointing inward at the centre, which is the
+         * difference between a moment and a force arrow.
+         *
+         * THE SIZE IS A FRACTION OF THE ARC'S MODEL RADIUS, converted through
+         * the SAME camera scale the arc was drawn at - so a head is always the
+         * same fraction of its own arc, head-to-arc, at every zoom. The old code
+         * clamped the head to fixed SCREEN bounds (`[6 + stroke, 26]`), so zooming
+         * IN the arc grew while the head hit 26 px and stopped, and zooming OUT
+         * the head hit its floor and held while the arc shrank - the head's
+         * apparent size changed against the drawing, which is the reported bug.
+         *
+         * The clamps here are MODEL lengths (converted to screen by
+         * `worldLength`), so they scale WITH the zoom and never pin the head to
+         * the viewport. They only keep the head from collapsing to a speck or
+         * overrunning the arc's quarter-circle opening.
+         */
         const lineWidth =
             Number(style.lineWidth) || 0.5;
 
-        const strokeFloor =
-            6 + scaledStrokeWidth(lineWidth) * 2;
+        const drawnRadius =
+            rotational.drawnArcRadius
+                ? rotational.drawnArcRadius(arcRadius)
+                : Number(arcRadius) > 0
+                  ? Number(arcRadius)
+                  : rotational.DEFAULT_ARC_RADIUS_PX;
 
-        const headSize =
-            Math.max(
-                strokeFloor,
-                Math.min(26, arc.radius * 0.5)
-            );
+        /* A head is a fixed fraction of the arc it terminates, in model units. */
+        const modelHead = Math.min(drawnRadius * 0.42, 11);
+
+        const headSize = worldLength(
+            Math.max(modelHead, lineWidth * 2.5)
+        );
 
         const head =
             rotational.headPoints(

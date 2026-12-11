@@ -19,7 +19,9 @@ const results = [];
 
 function check(label, ok, detail = "") {
   results.push(ok);
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
+  console.log(
+    `${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`,
+  );
 }
 
 (async () => {
@@ -27,7 +29,8 @@ function check(label, ok, detail = "") {
 
   const modelModule = await import("../src/shared/model/drawing-state.js");
   const model = modelModule.enggDrawingState || modelModule.default;
-  const { drawingState } = await import("../src/features/workspace/editor-state.js");
+  const { drawingState } =
+    await import("../src/features/workspace/editor-state.js");
   const guide = await import("../src/shared/guide/guide-tutorial.js");
 
   const view = {
@@ -36,7 +39,13 @@ function check(label, ok, detail = "") {
     spacing: 10,
   };
 
-  const camera = { panX: 0, panY: 0, perUnit: 3.78, zoom: 1, grid: { spacing: 10 } };
+  const camera = {
+    panX: 0,
+    panY: 0,
+    perUnit: 3.78,
+    zoom: 1,
+    grid: { spacing: 10 },
+  };
 
   const place = (x1, y1, x2, y2) => {
     drawingState.objects = [];
@@ -61,7 +70,11 @@ function check(label, ok, detail = "") {
   drawingState.objects = [];
   drawingState.interaction = {};
 
-  const empty = await guide.demoCentre({ action: { kind: "create" } }, view, camera);
+  const empty = await guide.demoCentre(
+    { action: { kind: "create" } },
+    view,
+    camera,
+  );
 
   check(
     "an empty sheet keeps the centre",
@@ -76,7 +89,11 @@ function check(label, ok, detail = "") {
 
   place(-30, 0, 30, 0);
 
-  const beside = await guide.demoCentre({ action: { kind: "create" } }, view, camera);
+  const beside = await guide.demoCentre(
+    { action: { kind: "create" } },
+    view,
+    camera,
+  );
 
   const onTheLine = Math.abs(beside.x) < 30 && Math.abs(beside.y) < 8;
 
@@ -88,14 +105,19 @@ function check(label, ok, detail = "") {
 
   check(
     "and it stays near the view, not off the sheet",
-    Math.abs(beside.x) <= view.units.width && Math.abs(beside.y) <= view.units.height,
+    Math.abs(beside.x) <= view.units.width &&
+      Math.abs(beside.y) <= view.units.height,
     JSON.stringify(beside),
   );
 
   /* A different object in a different place moves the demo elsewhere. */
   place(-140, 60, -100, 60);
 
-  const farObject = await guide.demoCentre({ action: { kind: "create" } }, view, camera);
+  const farObject = await guide.demoCentre(
+    { action: { kind: "create" } },
+    view,
+    camera,
+  );
 
   check(
     "a clear centre is used again when the drawn object is elsewhere",

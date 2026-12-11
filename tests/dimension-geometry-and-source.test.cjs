@@ -233,9 +233,12 @@ test("the TikZ source carries witness lines, the dimension line, heads and the t
   assert.match(source, new RegExp(`% DAETUM ID: ${dimension.id}`));
   assert.match(source, /% DAETUM TYPE: dimension/);
 
-  /* Two witness lines, dashed. */
+  /*
+   * Two witness (extension) lines, SOLID - dimension lines are drawn as thin
+   * solid strokes, so the export states no dash pattern for them.
+   */
   const dashed = (source.match(/dash pattern=/g) || []).length;
-  assert.ok(dashed >= 2, `two witness lines are dashed, got ${dashed}`);
+  assert.equal(dashed, 0, `no dimension line is dashed, got ${dashed}`);
 
   /*
    * THE DIMENSION LINE IS NOT A HAIRLINE.

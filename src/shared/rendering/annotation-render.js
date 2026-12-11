@@ -5,7 +5,8 @@ import enggCanvasPalette from "./canvas-palette.js";
  *
  * Part of the renderer (see renderer.js), split out by concern.
  */
-import { noteTextStyle } from "../typography/note-text-style.js";
+import { noteTextStyle, noteFontPixels, textHeightOf } from "../typography/note-text-style.js";
+import { TEXT_UNIT_DRAWING_UNITS } from "../typography/canvas-typography.js";
 import enggDrawingState from "../model/drawing-state.js";
 import { pixelsPerUnit } from "../geometry/drawing-units.js";
 import enggStaticsLabel from "../geometry/statics-label.js";
@@ -17,10 +18,8 @@ import {
     CANVAS_FONT_STACK,
     AUXILIARY_FONT_PX,
     LINE_SPACING,
-    PRIMARY_FONT_PX,
     SECONDARY_FONT_PX,
     fontSizeOf,
-    setTextTransform,
     textWidthEstimate
 } from "../typography/canvas-typography.js";
 import { resistorPoints } from "../../features/workspace/model/thermodynamics/resistor.js";
@@ -29,11 +28,12 @@ import { workArrowPoints } from "../../features/workspace/model/thermodynamics/w
 import enggTheme from "../../components/layout/workspace/theme.js";
 import {
     LABEL_OFFSET_PX,
-    activeZoom,
     appendMathRuns as appendMathRunsShared,
     appendTextLines,
+    applyCanvasText,
     createSvgElement,
-    paintColour
+    paintColour,
+    textScale
 } from "./svg-primitives.js";
 
 
@@ -245,23 +245,18 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
         });
 
         /*
-         * THE CAMERA IS CANCELLED ON THE GLYPHS, NOT ON THE ANCHOR.
+         * THE TYPE SCALES WITH THE DRAWING.
          *
-         * `textTransform` divides the viewport out about the label's own point,
-         * so the number stays the same size on screen at every zoom and stays
-         * exactly where the drawing puts it. The line advance is the SCREEN line
-         * height carried into the node's camera-scaled space, so multi-line
-         * labels keep their leading too.
+         * The decimal number is set in drawing units and the camera carries it,
+         * so it shrinks and grows with the geometry beside it - zoom out and the
+         * value gets smaller, like every other mark. There is no camera
+         * compensation on the glyphs any more (see `applyCanvasText`).
          */
-        const zoom = Number(state?.camera?.zoom) || 1;
-
-        textNode.setAttribute("font-size", String(Math.round(fontSize * zoom * 1000) / 1000));
-        setTextTransform(textNode, origin, zoom);
+        applyCanvasText(textNode, origin, fontSize);
 
         appendTextLines(textNode, lines, origin, {
             size: fontSize,
-            lineSpacing: LINE_SPACING,
-            zoom
+            lineSpacing: LINE_SPACING
         });
 
         svg.appendChild(textNode);
@@ -316,15 +311,14 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
         const stroke = paintColour(style.stroke || enggTheme.defaultLineColour());
 
         /*
-         * A NOTE IS PRIMARY TYPE - 16 px, or the student's own size.
-         *
-         * The one exception is a TABLE, whose cells are compact auxiliaries inside
-         * a grid rather than a note's own words: it states its size below.
+         * A NOTE IS SET AT ITS OWN TYPE HEIGHT - the ISO drawing-unit size,
+         * converted to screen pixels through the camera (`noteFontPixels`), so it
+         * grows and shrinks with the drawing beside it. A TABLE keeps the
+         * compact auxiliary step below.
          */
-        const fontSize = fontSizeOf(
-            Number(style.fontSize),
-            entity.annotateKind === "table" ? AUXILIARY_FONT_PX : PRIMARY_FONT_PX
-        );
+        const fontSize = entity.annotateKind === "table"
+            ? fontSizeOf(Number(style.fontSize), AUXILIARY_FONT_PX)
+            : noteFontPixels(style, state?.camera?.zoom);
         const lineHeight = fontSize * LINE_SPACING;
 
         const start =
@@ -446,6 +440,30 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
                             y1: labelAnchor.y,
                             x2: labelText.x,
                             y2: labelText.y,
+                            stroke,
+                            "stroke-width": 1
+                        })
+                    );
+
+                    /*
+                     * A SHORT TAIL AT THE TEXT END. It is the conventional
+                     * "leader lands on the text" tick: it makes the pen's
+                     * end read as a connection to the words rather than as a
+                     * line that happens to stop near them. It is drawn at a
+                     * fixed screen size, like the anchor dot.
+                     */
+                    const angle = Math.atan2(
+                        labelAnchor.y - labelText.y,
+                        labelAnchor.x - labelText.x
+                    );
+                    const tail = 6;
+
+                    svg.appendChild(
+                        createSvgElement("line", {
+                            x1: labelText.x,
+                            y1: labelText.y,
+                            x2: labelText.x + Math.cos(angle) * tail,
+                            y2: labelText.y + Math.sin(angle) * tail,
                             stroke,
                             "stroke-width": 1
                         })
@@ -600,18 +618,55 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
              */
             if (kind === "callout" || kind === "tolerance") {
                 const balloon = kind === "callout" ? model.calloutBox(entity, state) : null;
-                const topLeft = balloon ? toScreen({x:balloon.minX,y:balloon.maxY}) : null;
-                const bottomRight = balloon ? toScreen({x:balloon.maxX,y:balloon.minY}) : null;
-                const width = balloon ? bottomRight.x-topLeft.x : widestLineWidth(lines, fontSize) + 8;
-                const height = balloon ? bottomRight.y-topLeft.y : lines.length * lineHeight + 4;
+
+                /*
+                 * THE BALLOON IS THE BOX ROUND THE WORDS, PAINTED BY THE SAME
+                 * ZOOM FACTOR AS THE WORDS.
+                 *
+                 * `calloutBox` states the box in DRAWING units - it divides the
+                 * words' size by the camera. Text, however, now scales by the
+                 * BARE zoom (see `textScale`), so the box is measured back into
+                 * the type's own unit (multiply the drawing measure by
+                 * `BASE_PIXELS_PER_UNIT`) and then painted at `textScale`
+                 * exactly as the glyphs are. Box and words therefore stay the
+                 * same size relative to each other at every zoom - the words
+                 * cannot grow out of the balloon.
+                 *
+                 * The anchor is `textAt`, already projected, so the rect is
+                 * placed about it in pixels.
+                 */
+                const hasBalloon =
+                    balloon &&
+                    Number.isFinite(balloon.maxX) &&
+                    Number.isFinite(balloon.maxY);
+
+                const scale = textScale();
+                /*
+                 * THE BALLOON IS A DRAWING BOX, painted at the same zoom the
+                 * type is (`textScale`), so no second conversion is applied to
+                 * `calloutBox`'s drawing units - applying one would inflate the
+                 * box by the type-unit factor a second time, which is what made
+                 * a callout's words sit in a balloon several times their size.
+                 */
+                const drawingToType = 1;
+
+                const widthType = hasBalloon
+                    ? (balloon.maxX - balloon.minX) * drawingToType
+                    : widestLineWidth(lines, fontSize) + 8 * TEXT_UNIT_DRAWING_UNITS;
+                const heightType = hasBalloon
+                    ? (balloon.maxY - balloon.minY) * drawingToType
+                    : lines.length * lineHeight + 4 * TEXT_UNIT_DRAWING_UNITS;
+
+                const rectWidth = Math.max(scale * widthType, 1e-6);
+                const rectHeight = Math.max(scale * heightType, 1e-6);
 
                 svg.appendChild(
                     createSvgElement(entity.style?.calloutShape === "circle" && kind === "callout" ? "circle" : "rect", {
-                        cx:textAt.x, cy:textAt.y, r:width/2,
-                        x: textAt.x - width / 2,
-                        y: textAt.y - height / 2,
-                        width,
-                        height,
+                        cx: textAt.x, cy: textAt.y, r: rectWidth / 2,
+                        x: textAt.x - rectWidth / 2,
+                        y: textAt.y - rectHeight / 2,
+                        width: rectWidth,
+                        height: rectHeight,
                         fill: enggCanvasPalette.CANVAS_BACKGROUND[enggCanvasPalette.activeCanvasTheme()],
                         stroke,
                         "stroke-width": 0.8
@@ -649,9 +704,19 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
                 const target = note && typography.rotation ? createSvgElement("g") : svg;
 
                 if (note && typography.background) {
-                    const pad = Math.max(0, typography.padding);
-                    const boxWidth = widestLineWidth(lines, fontSize) + pad * 2;
-                    const boxHeight = lines.length * fontSize * typography.lineSpacing + pad * 2;
+                    /*
+                     * THE FRAME IS MEASURED IN THE SAME UNIT AS THE TYPE, and
+                     * painted by the same zoom factor (`textScale`), so the box
+                     * is exactly the size of the words it holds at every zoom -
+                     * both grow and shrink with the sheet together. The padding
+                     * is a style figure in the type's own canvas pixels, so it
+                     * is converted through the same type unit.
+                     */
+                    const pad = Math.max(0, typography.padding) * TEXT_UNIT_DRAWING_UNITS;
+                    const boxWidth = textScale() * (widestLineWidth(lines, fontSize) + pad * 2);
+                    const boxHeight = textScale() * (lines.length * fontSize * TEXT_UNIT_DRAWING_UNITS * typography.lineSpacing + pad * 2);
+                    const padPx = textScale() * pad;
+                    const fontSizePx = textScale() * fontSize * TEXT_UNIT_DRAWING_UNITS;
 
                     /* Left-aligned text starts at the anchor; centred and right
                      * aligned text is positioned by the anchor's own alignment. */
@@ -664,8 +729,8 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
 
                     target.appendChild(
                         createSvgElement("rect", {
-                            x: left - pad * 0.25,
-                            y: textAt.y - fontSize + pad * 0.25,
+                            x: left - padPx * 0.25,
+                            y: textAt.y - fontSizePx + padPx * 0.25,
                             width: boxWidth,
                             height: boxHeight,
                             fill: typography.backgroundColour,
@@ -701,12 +766,13 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
     }
 
     /*
-     * THE WIDEST LINE, IN SCREEN PIXELS.
+     * THE WIDEST LINE, IN DRAWING UNITS.
      *
-     * The estimate is the shared one, so a box drawn around words is the same
-     * shape and the same size as the words themselves - and because the type is
-     * a screen size, so is the box. Nothing here multiplies by the zoom: an
-     * on-screen width is an on-screen width at every magnification.
+     * The estimate is the shared one, measured in the unit the glyphs occupy
+     * (see `TEXT_UNIT_DRAWING_UNITS`), so a box drawn around words is the same
+     * shape and the same size as the words themselves. The camera is applied
+     * once, by the caller's `textScale` - never twice, and never divided out -
+     * so the frame and the glyphs stay together at every magnification.
      */
     function widestLineWidth(lines, fontSize) {
         return textWidthEstimate(
@@ -751,13 +817,17 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
                   ? "end"
                   : "start";
 
-        const zoom = Math.max(Number(activeZoomForText()), 0.0001);
-
         /*
          * THE FIRST LINE'S OWN OFFSET, so a block of n lines is centred on the
          * anchor: line i sits at (i - (n - 1) / 2) advances from the centre.
+         *
+         * IT IS IN DRAWING UNITS, like the line advance itself. The glyphs, the
+         * leading and this centring offset all scale with the camera together,
+         * so the block stays centred on its anchor at every zoom - and shrinks
+         * and grows with the drawing rather than against it.
          */
-        const firstY = at.y - ((lines.length - 1) * lineHeight) / 2;
+        const firstY =
+            at.y - ((lines.length - 1) * lineHeight) / 2;
 
         const textNode = createSvgElement("text", {
             x: at.x,
@@ -771,8 +841,7 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
             "dominant-baseline": CANVAS_BASELINE
         });
 
-        textNode.setAttribute("font-size", String(Math.round(fontSize * zoom * 1000) / 1000));
-        setTextTransform(textNode, at, zoom);
+        applyCanvasText(textNode, at, fontSize);
 
         lines.forEach((line, index) => {
             if (index === 0) {
@@ -801,12 +870,17 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
                 return;
             }
 
+            /*
+             * EVERY LINE IS TYPESET, not just the first. A note or label whose
+             * second line reads `y = x^2` would otherwise show the raw caret.
+             * The advance is in DRAWING units, like the type it follows.
+             */
             const tspan = createSvgElement("tspan", {
                 x: at.x,
-                dy: Math.round(lineHeight * zoom * 1000) / 1000
+                dy: Math.round(lineHeight * 1000) / 1000
             });
 
-            tspan.textContent = line;
+            appendMathRunsShared(tspan, line, fontSize);
             textNode.appendChild(tspan);
         });
 
@@ -814,15 +888,7 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
     }
 
     /*
-     * THE ZOOM THIS FRAME IS DRAWN AT.
-     *
-     * The renderer records it once per pass (see `setActiveZoom`), because this
-     * module draws into a group that has no `state` of its own when it is called
-     * from a preview. One number, set by the pass, read here.
-     */
-    function activeZoomForText() {
-        return Math.max(0.0001, Number(activeZoom) || 1);
-    }
+
 
     /*
      * A head at the pointed end, aimed along the shaft.
@@ -1056,10 +1122,7 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
                     "dominant-baseline": CANVAS_BASELINE
                 });
 
-                const zoom = activeZoomForText();
-
-                cell.setAttribute("font-size", String(Math.round(fontSize * zoom * 1000) / 1000));
-                setTextTransform(cell, cellCentre, zoom);
+                applyCanvasText(cell, cellCentre, fontSize);
 
                 cell.textContent = value;
                 svg.appendChild(cell);
@@ -1219,18 +1282,23 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
         /*
          * THE LABEL'S SIZE IS THE SYSTEM'S SIZE.
          *
-         * It used to fall back to a hard-coded 11 when the feature carried no
-         * `labelSize` - a size no role in the hierarchy names, and half the size
-         * of an ordinary note. Now an absent size is the SECONDARY role (14 px),
-         * and the student's own `labelSize` - or a `style.fontSize` written by
-         * the quick-access control - is honoured as a screen size.
+         * A feature's own `labelSize` (a canvas pixel size) still wins when one
+         * is stored, and so does a `style.fontSize` written by an older
+         * quick-access control - that is an existing drawing's own look. An
+         * absent size is the ISO ORDINARY lettering height (2.5 mm of drawing
+         * units) converted through the camera, so a label on a feature is set
+         * like every other piece of technical text and scales with the sheet.
          */
-        const labelSize = fontSizeOf(
-            Number(labelStyle.labelSize) > 0
-                ? Number(labelStyle.labelSize)
-                : Number(labelStyle.fontSize),
-            SECONDARY_FONT_PX
-        );
+        const storedLabelSize = Number(labelStyle.labelSize) > 0
+            ? Number(labelStyle.labelSize)
+            : Number(labelStyle.fontSize);
+
+        const labelSize = Number.isFinite(storedLabelSize) && storedLabelSize > 0
+            ? fontSizeOf(storedLabelSize, SECONDARY_FONT_PX)
+            : noteFontPixels(
+                  { height: textHeightOf(labelStyle) },
+                  state?.camera?.zoom
+              );
 
         /*
          * THE OFFSET IS A SCREEN DISTANCE, so it is divided by the camera before
@@ -1239,7 +1307,6 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
          * pixels. An explicit `geometry.labelOffset` stays in drawing units and
          * therefore still moves with the geometry.
          */
-        const zoom = Math.max(Number(state?.camera?.zoom) || 1, 0.0001);
         const explicit = entity?.geometry?.labelOffset;
         const hasExplicit = explicit && Number.isFinite(Number(explicit.x)) && Number.isFinite(Number(explicit.y));
 
@@ -1300,13 +1367,13 @@ function appendAnnotationEntity(svg, entity, state, toScreen, style) {
         });
 
         /*
-         * THE CAMERA IS CANCELLED ON THE GLYPHS. The label's position is the
-         * projected anchor plus a screen offset; its type is a screen size, so
-         * it is the same size at every zoom while the label still travels with
-         * the feature it names.
+         * THE LABEL'S TYPE SCALES WITH THE DRAWING.
+         *
+         * It is set in drawing units and the camera carries it, so it shrinks
+         * with the sheet on zoom-out exactly like the feature it names. There is
+         * no camera compensation on the glyphs (see `applyCanvasText`).
          */
-        label.setAttribute("font-size", String(Math.round(labelSize * zoom * 1000) / 1000));
-        setTextTransform(label, at, zoom);
+        applyCanvasText(label, at, labelSize);
 
         /*
          * THE TEXT IS TYPESET, NOT PASTED.

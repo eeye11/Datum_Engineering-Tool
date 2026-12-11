@@ -79,7 +79,7 @@ const report = runInFreshPage(String.raw`async ({ window, document, bootError, p
   const field = document.getElementById("drawingCommandSearch");
 
   field.focus();
-  field.value = "elbow";
+  field.value = "flow arrow";
   field.dispatchEvent(new window.Event("input", { bubbles: true }));
   field.dispatchEvent(
     new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
@@ -88,7 +88,7 @@ const report = runInFreshPage(String.raw`async ({ window, document, bootError, p
   /* The activation is asynchronous: let its imports settle. */
   await new Promise((resolve) => window.setTimeout(resolve, 80));
 
-  const elbow = result("elbow", "tool", "Elbow");
+  const elbow = result("flow arrow", "tool", "Flow Arrow");
 
   out.elbowFound = Boolean(elbow);
   out.elbowLocation = elbow?.location || null;
@@ -96,7 +96,7 @@ const report = runInFreshPage(String.raw`async ({ window, document, bootError, p
   out.categoryAfterElbow = activeCategory();
   out.activeToolAfterElbow = drawingState.activeTool;
   out.fluidsToolAfterElbow = drawingState.interaction?.fluidsTool || null;
-  out.flowPathsExpanded = groupHidden("fluids-flow-paths") === false;
+  out.flowPathsExpanded = groupHidden("fluids-flow-indicators") === false;
 
   /*
    * THE BUTTON THE STUDENT WOULD HAVE PRESSED IS THE ONE THAT IS PRESSED. A
@@ -145,7 +145,7 @@ const report = runInFreshPage(String.raw`async ({ window, document, bootError, p
 
   /* ---- a group opens, still arming nothing ------------------------------- */
 
-  const flowPaths = result("flow paths", "section", "Flow Paths");
+  const flowPaths = result("flow indicators", "section", "Flow Indicators & Annotations");
   const armedBeforeGroup = drawingState.activeTool;
 
   out.flowPathsFound = Boolean(flowPaths);
@@ -154,7 +154,7 @@ const report = runInFreshPage(String.raw`async ({ window, document, bootError, p
     await flowPaths.run();
   }
 
-  out.flowPathsExpandedBySection = groupHidden("fluids-flow-paths") === false;
+  out.flowPathsExpandedBySection = groupHidden("fluids-flow-indicators") === false;
   out.activeToolAfterGroup = drawingState.activeTool;
   out.armedBeforeGroup = armedBeforeGroup;
 
@@ -225,10 +225,10 @@ if (report.taskError) {
 
 check("the page booted", !report.bootError, report.bootError || "");
 
-check("the Elbow tool was found", report.elbowFound);
+check("the Flow Arrow tool was found", report.elbowFound);
 check(
-  "and its location names Fluids and Flow Paths",
-  /Fluids/.test(report.elbowLocation || "") && /Flow Paths/.test(report.elbowLocation || ""),
+  "and its location names Fluids and Flow Indicators",
+  /Fluids/.test(report.elbowLocation || "") && /Flow Indicators/.test(report.elbowLocation || ""),
   report.elbowLocation,
 );
 
@@ -239,27 +239,27 @@ check(
 );
 
 check(
-  "and expanded the Flow Paths dropdown it lives in",
+  "and expanded the Flow Indicators dropdown it lives in",
   report.flowPathsExpanded === true,
   String(report.flowPathsExpanded),
 );
 
 check(
-  "and armed the Elbow tool, recorded as the Fluids tool pressed",
-  report.activeToolAfterElbow === "elbow" && report.fluidsToolAfterElbow === "elbow",
+  "and armed the Flow Arrow tool, recorded as the Fluids tool pressed",
+  report.activeToolAfterElbow === "flow-arrow" && report.fluidsToolAfterElbow === "flow-arrow",
   `${report.activeToolAfterElbow} / ${report.fluidsToolAfterElbow}`,
 );
 
 check(
-  "and the Elbow's own button is the one showing as selected",
-  (report.pressedAfterElbow || []).includes("elbow"),
+  "and the Flow Arrow's own button is the one showing as selected",
+  (report.pressedAfterElbow || []).includes("flow-arrow"),
   (report.pressedAfterElbow || []).join(", "),
 );
 
 check(
   "and the search field records the tool that was chosen, ready to type over",
   report.fieldChosen === "true" &&
-    report.fieldAfterTool === "Elbow" &&
+    report.fieldAfterTool === "Flow Arrow" &&
     report.fieldSelectedOnFocus === true,
   `${JSON.stringify(report.fieldAfterTool)} / chosen=${report.fieldChosen} / selected=${report.fieldSelectedOnFocus}`,
 );
@@ -268,7 +268,7 @@ check(
   "a second tool from the same section is armed and selected in its place",
   report.activeToolAfterPump === "pump" &&
     (report.pressedAfterPump || []).includes("pump") &&
-    !(report.pressedAfterPump || []).includes("elbow"),
+    !(report.pressedAfterPump || []).includes("flow-arrow"),
   `${report.activeToolAfterPump} / ${(report.pressedAfterPump || []).join(", ")}`,
 );
 
@@ -286,7 +286,7 @@ check(
   `${report.armedBeforeSection} -> ${report.activeToolAfterSection}`,
 );
 
-check("the Flow Paths group was found as a Section", report.flowPathsFound);
+check("the Flow Indicators group was found as a Section", report.flowPathsFound);
 check(
   "and opening it expands the group without arming anything of its own",
   report.flowPathsExpandedBySection === true &&

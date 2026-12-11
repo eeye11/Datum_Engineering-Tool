@@ -64,6 +64,13 @@ for (const name of [
 
 const renderer = global.window.enggDrawingRenderer;
 
+/*
+ * THE ONE PIXELS-PER-UNIT CALIBRATION, read from the same module the camera
+ * uses, so the expected width below converts with the sheet rather than with a
+ * private figure.
+ */
+const BASE_PIXELS_PER_UNIT = global.window.enggDrawingState.BASE_PIXELS_PER_UNIT;
+
 let pass = 0;
 let fail = 0;
 
@@ -198,11 +205,17 @@ console.log("\n  the box hugs the text, with only small padding\n");
     check("measurement available", false, JSON.stringify(measured));
   } else {
     /*
-     * The text is "F = 500 N" - nine characters at 12 px. The box must be
-     * close to that width, not the many-hundred-pixel rectangle the
-     * world-unit measurement produced.
+     * The text is "R = 500" painted at `fontSize x zoom` overlay pixels; its
+     * box on the sheet is the SAME measurement the hit test makes
+     * (`annotationTextBounds`) PROJECTED - drawing units through the camera. So
+     * the expected width is the character estimate converted once into drawing
+     * units and back out at the test's zoom of 1: characters x fontSize x 0.62
+     * (the painted overlay pixels at zoom 1).
      */
     const expectedTextWidth = text.text.length * text.fontSize * 0.62;
+
+    /* A small, even padding on each side, in screen pixels. */
+    const padding = 2;
 
     check(
       "the box is close to the text's own width",

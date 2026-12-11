@@ -100,7 +100,16 @@ test("every schematic tool is registered, built, and in its section", async () =
   assert.equal(capabilities("valve"), "inline-equipment");
   assert.equal(capabilities("flow-meter"), "inline-equipment");
   assert.equal(capabilities("flow-arrow"), "flow-arrow");
-  assert.equal(capabilities("fluid-level"), "fluid-level");
+  /*
+   * FLUID LEVEL IS NOT A TOOL ANY MORE.
+   *
+   * A fluid level is a property OF a vessel, set on the Reservoir / Tank's own
+   * Transform row, not a marker placed on the sheet - so its tool button was
+   * removed from the Flow Indicators group. The feature kind stays in the model
+   * (`fluid-level.js`) and still loads and draws; there is simply no tool that
+   * arms it, so `fluidsCapability("fluid-level")` is correctly null.
+   */
+  assert.equal(capabilities("fluid-level"), null);
   assert.equal(capabilities("flow-direction-diagram"), "flow-direction");
   assert.equal(capabilities("pressure-profile"), "analysis-diagram");
   assert.equal(capabilities("section-plane"), "section");
@@ -112,7 +121,6 @@ test("every schematic tool is registered, built, and in its section", async () =
     "valve",
     "flow-meter",
     "flow-arrow",
-    "fluid-level",
     "flow-direction-diagram",
     "pressure-profile",
     "section-plane"

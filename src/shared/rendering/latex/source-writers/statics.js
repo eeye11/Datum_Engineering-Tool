@@ -1120,30 +1120,36 @@ function supportFrame(geometry) {
    */
   const stated = geometry.supportOut;
 
+  /*
+   * A FREE SUPPORT'S OUTWARD DIRECTION.
+   *
+   * The stored `orientation` is a SCREEN angle in DEGREES - down the sheet is
+   * +90, and the factory's 0 ("not turned yet") also means down - so it is
+   * carried into world terms with the vertical part negated. That is the SAME
+   * rule `bodyFrames.freeSupportOut` gives the canvas, the selection box and
+   * the hit test, and this used to state its own copy of it: two readings of
+   * one stored number, which is how the source and the sheet drifted apart.
+   */
   const out =
     stated && Number.isFinite(stated.x) && Number.isFinite(stated.y)
       ? { x: stated.x, y: stated.y }
-      : (() => {
-          /*
-           * FREE SUPPORTS HANG STRAIGHT DOWN, BY DEFAULT.
-           *
-           * The stored `orientation` is a SCREEN angle: down the screen is
-           * +90 degrees (screen y grows downward), so the outward direction
-           * away from the member is down the sheet. A support standing in
-           * free space is drawn upright - apex up, ground below - so its
-           * triangle is the same way up as every triangle in the drawing,
-           * rather than lying on its side.
-           *
-           * A stored angle of 0 is kept as "down" so a drawing from before
-           * this still shows its supports upright; any other angle is the
-           * student's own and is honoured exactly.
-           */
-          const angle = finite(geometry.orientation);
-          const radians = angle === 0 ? Math.PI / 2 : angle;
-          return { x: Math.cos(radians), y: Math.sin(radians) };
-        })();
+      : bodyFrames.freeSupportOut(geometry);
 
-  const across = { x: -out.y, y: out.x };
+  /*
+   * `across` RUNS ALONG THE MEMBER, in the same right-handed world sense the
+   * canvas draws with (`bodyFrames.supportFrameFor`): a world point is
+   * `contact + out * u + across * v`. The quarter turn of `out` below is that
+   * same sense for every support (they are symmetric about their own axis),
+   * and a fixed support states its `across` exactly as the canvas does.
+   */
+  const statedAcross = geometry.supportAcross;
+
+  const across =
+    statedAcross &&
+    Number.isFinite(statedAcross.x) &&
+    Number.isFinite(statedAcross.y)
+      ? { x: statedAcross.x, y: statedAcross.y }
+      : { x: -out.y, y: out.x };
 
   const anchor = pointOf(geometry.position);
 
@@ -1243,27 +1249,49 @@ function serializeSupport(entity, object) {
       /*
        * THE OUTWARD DIRECTION, IN WORLD TERMS.
        *
-       * Every support hangs ACROSS the member - its symbol is built about the
-       * member's outward normal on the side it is placed. That includes a FIXED
-       * support: its WALL runs along the normal, across the member at its end,
-       * with the hatching on the far side of that wall.
+       * A TRIANGLE PIN / ROLLER hangs ACROSS the member - its symbol is built
+       * about the member's outward NORMAL on the side it is placed.
        *
-       * `orientation` holds a SCREEN angle, which is why the normal is used
-       * directly as a world vector here - feeding a screen angle to cos/sin was
-       * the quarter-turn that drew every triangle sideways.
+       * A FIXED SUPPORT's wall stands on the member's THICKNESS-END FACE, so its
+       * outward direction is the member's AXIS pointing PAST the end (the
+       * placement's `axis`) - the side its hatching runs. `orientation` holds a
+       * SCREEN angle, which is why the world vector is used directly here.
+       *
+       * This is the SAME rule the canvas reads (`supportFrameFor`), so the source
+       * and the sheet cannot put the hatching on different sides of the beam.
        */
-      geometry.supportOut = {
-        x: placement.frame.normal.x * placement.side,
-        y: placement.frame.normal.y * placement.side,
-      };
+      geometry.supportOut =
+        entity.type === "fixed-support" && placement.axis
+          ? { x: placement.axis.x, y: placement.axis.y }
+          : {
+              x: placement.frame.normal.x * placement.side,
+              y: placement.frame.normal.y * placement.side,
+            };
 
       /*
-       * THE SYMBOL'S ORIGIN IS THE MEMBER'S FACE, FOR EVERY SUPPORT.
+       * THE WALL RUNS ACROSS THE MEMBER, on the cap - so `across` (the symbol's
+       * +v) is the member's NORMAL, the same pair `bodyFrames.supportFrameFor`
+       * hands the canvas and the selection box. For every other support the
+       * quarter turn of `out` below is equivalent; a fixed wall is the one
+       * shape whose ENDS are not symmetric, so the source must state them the
+       * way the sheet draws them.
+       */
+      if (entity.type === "fixed-support" && placement.across) {
+        geometry.supportAcross = {
+          x: placement.across.x,
+          y: placement.across.y,
+        };
+      } else {
+        delete geometry.supportAcross;
+      }
+
+      /*
+       * THE SYMBOL'S ORIGIN IS THE MEMBER'S CONTACT POINT.
        *
-       * `render` is half the member's depth out from the centreline - which IS
-       * the face - and a fixed support's placement puts it on the face already.
-       * So the apex (a triangle's tip, or a fixed support's wall) sits ON the
-       * face and touches the body, rather than standing a gap below it.
+       * A triangle's `render` is half the member's depth out from the
+       * centreline - the side face it rests on. A fixed support's `render` is
+       * the END point itself, on the thickness-end cap, so its wall sits on that
+       * cap. Either way the symbol's contact touches the body.
        */
       geometry.position = placement.render;
 

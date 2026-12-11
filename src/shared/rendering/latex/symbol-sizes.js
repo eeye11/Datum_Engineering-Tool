@@ -21,7 +21,7 @@
  */
 
 /* A beam is a slim bar this many units either side of its centreline. */
-export const BEAM_HALF_DEPTH = 6;
+export const BEAM_HALF_DEPTH = 3;
 
 /*
  * A truss chord's depth, either side of its span.

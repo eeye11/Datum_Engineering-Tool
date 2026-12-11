@@ -81,21 +81,23 @@ function reset(state) {
  * 1. REGISTRATION
  * ============================================================ */
 
-test("Pipe / Duct is registered under Create -> Flow Paths and is not planned", () => {
+test("Pipe / Duct is registered directly under Create and is not planned", () => {
   const m = modules();
   const groups = m.fluids.fluidsToolGroups;
 
   const create = groups.find((group) => group.label === "Create");
-  const flowPaths = create.tools.find((tool) => tool.label === "Flow Paths");
+  const pipeDuct = create.tools.find((tool) => tool.label === "Pipe / Duct");
 
-  assert.equal(flowPaths.submenu, true, "Flow Paths must expand inline");
+  assert.ok(pipeDuct, "Pipe / Duct is a Create tool");
 
-  const menu = m.fluids.FLUIDS_TOOL_MENUS["fluids-flow-paths"];
-
-  assert.deepEqual(
-    menu.map((item) => item.label),
-    ["Pipe / Duct", "Elbow", "Junction", "Reducer / Expander"]
-  );
+  /*
+   * PIPE / DUCT IS A DIRECT TOOL, NOT A SUBMENU ENTRY.
+   *
+   * Flow Paths was retired. Pipe / Duct stands directly under Create and is
+   * pressed to arm it; it no longer expands a list (Elbow and Junction are
+   * fittings it creates, not separate buttons).
+   */
+  assert.notEqual(pipeDuct.submenu, true, "Pipe / Duct arms directly, it does not expand");
 
   assert.equal(
     m.fluids.isPlannedFluidsTool("pipe-duct"),
@@ -106,13 +108,21 @@ test("Pipe / Duct is registered under Create -> Flow Paths and is not planned", 
   assert.equal(m.fluids.fluidsCapability("pipe-duct"), "route");
 });
 
-test("Flow Indicators comes directly after Flow Paths in Create", () => {
+test("Flow Indicators sits directly under Pipe / Duct in Create", () => {
   const m = modules();
   const create = m.fluids.fluidsToolGroups.find((group) => group.label === "Create");
 
+  /*
+   * PIPE / DUCT IS A DIRECT CREATE TOOL, NOT A GROUP.
+   *
+   * Flow Paths was retired: Pipe / Duct stands directly under Create (one
+   * press from the student) and creates its own elbows and junctions, so the
+   * group it used to live in has nothing left to reveal. The Flow Indicators
+   * group follows it, then the equipment.
+   */
   assert.deepEqual(
     create.tools.map((tool) => tool.label),
-    ["Flow Paths", "Flow Indicators & Annotations", "Reservoir / Tank", "Pump", "Valve", "Flow Meter"]
+    ["Pipe / Duct", "Flow Indicators & Annotations", "Reducer / Expander", "Reservoir / Tank", "Pump", "Valve", "Flow Meter"]
   );
 });
 
@@ -121,12 +131,12 @@ test("both group headers have an icon, like the Statics submenu parents", () => 
 
   const { toolIcons } = require(locate("tools.js"));
 
-  ["Flow Paths", "Flow Indicators"].forEach((label) => {
+  ["Pipe / Duct", "Flow Indicators"].forEach((label) => {
     assert.ok(typeof toolIcons[label] === "string" && toolIcons[label].includes("<svg"), `${label} needs an icon`);
   });
 });
 
-test("the toolbar renders both groups inline, with no popup", () => {
+test("Pipe / Duct arms directly and the Flow Indicators group expands inline, with no popup", () => {
   const m = modules();
   const { document } = ready();
 
@@ -134,24 +144,31 @@ test("the toolbar renders both groups inline, with no popup", () => {
 
   const list = document.getElementById("drawingToolList");
 
-  ["fluids-flow-paths", "fluids-flow-indicators"].forEach((id) => {
-    const header = list.querySelector(`[data-tool-id="${id}"]`);
+  /* Pipe / Duct is a direct Create tool: it carries an icon and a clickable
+     button, but it does NOT expand a list. */
+  const pipeDuct = list.querySelector('[data-tool-id="pipe-duct"]');
 
-    assert.ok(header, `${id} must be in the sidebar`);
-    assert.ok(header.querySelector(".drawing-tool-icon svg"), `${id} must show an icon`);
+  assert.ok(pipeDuct, "pipe-duct must be in the sidebar");
+  assert.ok(pipeDuct.querySelector(".drawing-tool-icon svg"), "pipe-duct must show an icon");
 
-    header.click();
+  /* The Flow Indicators group is the inline group that remains. */
+  const id = "fluids-flow-indicators";
+  const header = list.querySelector(`[data-tool-id="${id}"]`);
 
-    const panel = document.getElementById(`statics-${id}-tools`);
+  assert.ok(header, `${id} must be in the sidebar`);
+  assert.ok(header.querySelector(".drawing-tool-icon svg"), `${id} must show an icon`);
 
-    assert.equal(panel.hidden, false, `${id} must expand inline`);
-    assert.equal(header.getAttribute("aria-expanded"), "true");
-    assert.equal(header.getAttribute("aria-haspopup"), null, "an inline group must not promise a menu");
+  header.click();
 
-    header.click();
+  const panel = document.getElementById(`statics-${id}-tools`);
 
-    assert.equal(document.getElementById(`statics-${id}-tools`).hidden, true, `${id} must collapse`);
-  });
+  assert.equal(panel.hidden, false, `${id} must expand inline`);
+  assert.equal(header.getAttribute("aria-expanded"), "true");
+  assert.equal(header.getAttribute("aria-haspopup"), null, "an inline group must not promise a menu");
+
+  header.click();
+
+  assert.equal(document.getElementById(`statics-${id}-tools`).hidden, true, `${id} must collapse`);
 
   assert.equal(document.querySelectorAll("[role=menu]").length, 0, "no popup may be opened");
 

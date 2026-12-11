@@ -32,6 +32,7 @@ import {
   createSvgElement,
   paintColour,
   scaledStrokeWidth,
+  textScale,
 } from "./svg-primitives.js";
 import {
   DIMENSION_DEFAULT_FONT_PT,
@@ -182,21 +183,19 @@ function appendDimensionText(svg, text, frame, stroke, toScreen, object) {
   const lines = String(text).split("\n");
 
   /*
-   * THE LABEL'S SIZE IS A CANVAS FONT SIZE - A SCREEN SIZE.
+   * THE LABEL IS A DRAWING SIZE, SO IT SCALES WITH THE DRAWING.
    *
-   * `style.fontSize` is the dimension's size in the one unit the whole
-   * application now uses for canvas text: screen pixels. The model still states
-   * the printed point size (`label.fontPt`) for the source writer and the
-   * panel, but the CANVAS paints this number - plainly, with no zoom factor
-   * and no inverse-zoom compensation, so the number measures the same on
-   * screen at every magnification while its position goes on moving with
-   * the drawing.
-   */
-  /*
-   * An 11 pt dimension number is SMALLER ON SCREEN than a 16 px note, so an
-   * absent size takes the secondary role (14 px) rather than being read as a
-   * point size and painted 11-pt-small. A stored size is the student's own and
-   * is honoured exactly - `fontPt` stays available for the print and the panel.
+   * A dimension's number belongs to the drawing, exactly as its lines and
+   * arrowheads do - and exactly as it does in the generated LaTeX, where the
+   * `\fontsize` is a document size that scales with the figure. So the label is
+   * NOT pinned to a fixed screen size: it is painted at its drawing size through
+   * the camera (`BASE_PIXELS_PER_UNIT * zoom`), and therefore grows and shrinks
+   * with the geometry beside it at every magnification.
+   *
+   * This is the behaviour the Drawing Space must have to match its own source.
+   * A label held at a constant screen size floats over the drawing as the student
+   * zooms - it detaches from the dimension line it measures and reads as an
+   * annotation about the sheet rather than a size in it.
    */
   const storedPt = dimensionFontPt(object?.style);
 
@@ -204,18 +203,27 @@ function appendDimensionText(svg, text, frame, stroke, toScreen, object) {
     ? SECONDARY_FONT_PX
     : storedPt;
 
-  const fontSize = fontSizeOf(object?.style?.fontSize, fallbackSize);
+  /*
+   * THE LABEL SCALES WITH THE ZOOM.
+   *
+   * `baseSize` is a canvas font size - a pixel size at 100% - and it is painted
+   * at `baseSize * zoom` (`textScale`), so the number shrinks on zoom-out and
+   * grows on zoom-in exactly like the dimension line it measures. That is the
+   * same rule every other piece of canvas text follows.
+   */
+  const baseSize = fontSizeOf(object?.style?.fontSize, fallbackSize);
+
+  const fontSize = baseSize * textScale();
+
   const lineHeight = fontSize * LINE_SPACING;
 
   /*
-   * ROTATION ONLY, NO CAMERA COMPENSATION.
+   * ROTATION ABOUT THE LABEL'S OWN POINT.
    *
    * The group is moved to the label's projected centre and turned to the
-   * dimension's own angle - nothing more. The overlay is not scaled by a
-   * camera transform, so there is no zoom for the glyphs to be divided out
-   * of: painting `fontSize` plainly is what makes the number keep ONE size
-   * on screen at every magnification, which is the behaviour this painter
-   * is required to have.
+   * dimension's own angle. The glyphs themselves are already at their drawing
+   * size (`fontSize` carries the zoom), so nothing else is applied - the number
+   * is part of the drawing and scales with it.
    */
   const rotation = `rotate(${-Number(frame.angle || 0)})`;
 
@@ -333,10 +341,24 @@ function appendDimensionEntity(svg, entity, state, toScreen, style) {
    * further apart with the zoom, so at 400% a dimension looked like a hairline
    * drawn across a canvas - and it disagreed with the source, whose stroke is
    * stated in the drawing's own units.
-   *
-   * The dash pattern is part of the drawing for the same reason.
    */
-  const drawLine = (from, to, { dashed = false, width = lineWidth } = {}) => {
+  /*
+   * A DIMENSION'S LINES ARE SOLID, THIN PEN STROKES.
+   *
+   * A dimension is drafting, not a preview or a construction aid: its
+   * dimension line and its witness (extension) lines are drawn as solid thin
+   * lines, the way a dimension is drawn on paper. The witness line is still the
+   * LIGHTER of the two pens (see `dimensionPens`), so the hierarchy survives -
+   * the dimension line reads as the measured span and the witnesses as leaders
+   * out to it - without a dash pattern standing in for that hierarchy.
+   *
+   * The width is a document millimetre figure painted through
+   * `scaledStrokeWidth`, so the line stays thin and consistent at every zoom
+   * (it is the drawing's own weight, scaled with the drawing, never pinned to
+   * a screen pixel). Nothing here is a per-zoom workaround: the pen is the
+   * same value the compiled source states.
+   */
+  const drawLine = (from, to, { width = lineWidth } = {}) => {
     const a = toScreen(from);
     const b = toScreen(to);
 
@@ -349,11 +371,6 @@ function appendDimensionEntity(svg, entity, state, toScreen, style) {
         stroke,
         "stroke-width": width,
         "stroke-linecap": "butt",
-        ...(dashed
-          ? {
-              "stroke-dasharray": `${Math.max(3, witnessWidth * 4)} ${Math.max(2, witnessWidth * 3)}`,
-            }
-          : {}),
       }),
     );
   };
@@ -373,9 +390,10 @@ function appendDimensionEntity(svg, entity, state, toScreen, style) {
   /*
    * WITNESS (EXTENSION) LINES
    *
-   * Drawn lighter and dashed, from the measured point out past the dimension
-   * line. Their stand-off and overshoot are the model's - the same numbers the
-   * TikZ source writes - so the canvas is not stopping them somewhere else.
+   * Drawn with the lighter witness pen, solid and thin, from the measured point
+   * out past the dimension line. Their stand-off and overshoot are the model's
+   * - the same numbers the TikZ source writes - so the canvas is not stopping
+   * them somewhere else.
    */
   (graphics.extensions || []).forEach((pair) => {
     if (!Array.isArray(pair) || pair.length < 2 || !pair[0] || !pair[1]) {
@@ -383,7 +401,6 @@ function appendDimensionEntity(svg, entity, state, toScreen, style) {
     }
 
     drawLine(pair[0], pair[1], {
-      dashed: true,
       width: witnessWidth,
     });
   });

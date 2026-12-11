@@ -109,21 +109,40 @@ const fluidButton = document.querySelector('.drawing-category[data-category="FLU
 
 fluidButton.click();
 
-const flowPaths = document.querySelector('.drawing-tool[data-tool-id="fluids-flow-paths"]');
-const flowSection = document.getElementById(flowPaths.getAttribute("aria-controls"));
-const before = flowPaths.getAttribute("aria-expanded");
+/*
+ * FLOW INDICATORS IS THE LIVE FLUIDS GROUP.
+ *
+ * Flow Paths was retired: Pipe / Duct is now a surface-level Create tool, and
+ * Elbow and Junction are fittings it creates rather than entries of their own
+ * (see `fluidsToolGroups`). Flow Indicators & Annotations is the inline group
+ * that remains, so it is the one whose toggle is exercised.
+ */
+const flowPaths = document.querySelector('.drawing-tool[data-tool-id="fluids-flow-indicators"]');
 
-flowPaths.click();
+check(
+  "the Fluids inline group is rendered",
+  Boolean(flowPaths),
+  "no fluids-flow-indicators group button",
+);
+
+const flowSection = flowPaths
+  ? document.getElementById(flowPaths.getAttribute("aria-controls"))
+  : null;
+const before = flowPaths ? flowPaths.getAttribute("aria-expanded") : null;
+
+if (flowPaths) {
+  flowPaths.click();
+}
 
 check(
   "pressing a group toggles it",
-  flowPaths.getAttribute("aria-expanded") !== before,
-  `${before} -> ${flowPaths.getAttribute("aria-expanded")}`,
+  Boolean(flowPaths) && flowPaths.getAttribute("aria-expanded") !== before,
+  flowPaths ? `${before} -> ${flowPaths.getAttribute("aria-expanded")}` : "no group",
 );
 
 check(
   "and shows or hides its list with it",
-  flowSection.hidden === (flowPaths.getAttribute("aria-expanded") === "false"),
+  Boolean(flowSection) && flowSection.hidden === (flowPaths.getAttribute("aria-expanded") === "false"),
 );
 
 void window;

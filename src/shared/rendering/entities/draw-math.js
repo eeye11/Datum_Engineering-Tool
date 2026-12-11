@@ -36,10 +36,13 @@ import { gridFromGeometry } from "../../sketch/sketch-grid-legacy.js";
 import enggTheme from "../../../components/layout/workspace/theme.js";
 import {
   activeZoom,
+  appendMathRuns,
+  applyCanvasText,
   createSvgElement,
   dashArrayFor,
   paintColour,
   scaledStrokeWidth,
+  textScale,
   worldLength,
 } from "../svg-primitives.js";
 import {
@@ -48,10 +51,40 @@ import {
   MATH_FONT_STACK,
   SECONDARY_FONT_PX,
   PRIMARY_FONT_PX,
-  fontScaleForZoom,
   fontSizeOf,
-  textTransform,
+  setTextTransform,
 } from "../../typography/canvas-typography.js";
+
+/*
+ * GRAPH AND EQUATION TEXT CARRY THE CAMERA COMPENSATION, OR NOTHING.
+ *
+ * `textTransform` answers NULL at 1:1 zoom - there is nothing to divide out -
+ * and `createSvgElement` writes whatever it is given with `setAttribute`. The
+ * word "null" is not a transform, so the browser REJECTS the whole attribute,
+ * logs `Expected transform function`, and (depending on the engine) drops the
+ * node or paints it untransformed - which is how an equation could be
+ * committed and still never appear at exactly 100% zoom.
+ *
+ * A node that needs no transform must carry NO transform attribute. This builds
+ * the element without one and sets or clears it through the shared helper, so
+ * the tick numbers and the equation follow the same rule every other label
+ * already uses.
+ */
+function withTextTransform(node, at, zoom, transform = "") {
+  setTextTransform(node, at, zoom, transform);
+
+  return node;
+}
+
+/*
+ * HOW MUCH BIGGER A DISPLAY EQUATION IS THAN AN INLINE ONE.
+ *
+ * A display equation is set apart from the running text and typeset larger - the
+ * one visible difference the Display Mode control makes. 1.25 is enough to read
+ * as "apart from the text" without displacing it, and it is stated once here so
+ * the canvas has one number to honour.
+ */
+const DISPLAY_EQUATION_SCALE = 1.25;
 
 /* ============================================================
  * SHARED HELPERS
@@ -190,21 +223,25 @@ function text(
     return null;
   }
 
-  const zoom = Math.max(Number(activeZoom) || 1, 0.0001);
-
+  /*
+   * THE LABEL'S TYPE SCALES WITH THE DRAWING, through `textScale` (the bare
+   * zoom a canvas font size is scaled by): a tick number or an axis name
+   * shrinks on zoom-out with the grid it belongs to.
+   */
   const node = createSvgElement("text", {
     x: at.x,
     y: at.y,
     fill,
-    "font-size": Math.round(fontSizeOf(size, AUXILIARY_FONT_PX) * zoom * 1000) / 1000,
+    "font-size": Math.round(fontSizeOf(size, AUXILIARY_FONT_PX) * textScale() * 1000) / 1000,
     "font-family": CANVAS_FONT_STACK,
     "text-anchor": anchor,
     "dominant-baseline": baseline,
     "pointer-events": "none",
-    transform: textTransform(at, zoom),
     ...(role ? { "data-label": role } : {}),
     ...extra,
   });
+
+  withTextTransform(node, at, 1);
 
   node.textContent = String(content);
 
@@ -841,10 +878,24 @@ export function drawMathEquation({ svg, parentSvg, entity, style, toScreen }) {
   const stroke = strokeOf(style);
 
   /*
-   * AN EQUATION'S SIZE IS A CHOICE, STORED AS A CANVAS FONT SIZE - so it reads
-   * at the same size on screen at every zoom.
+   * AN EQUATION'S SIZE IS A DRAWING LENGTH, SO IT SCALES WITH THE SHEET.
+   *
+   * `fontSizeOf` gives the stored size in drawing units; `worldLength` paints it
+   * through the camera, so the equation shrinks on zoom-out and grows on
+   * zoom-in with the geometry around it.
+   *
+   * DISPLAY MODE IS SET LARGER THAN INLINE - the one visible difference the mode
+   * makes on the sheet, and the same one it makes in the compiled figure, where
+   * a display equation is typeset apart from the running text at a larger scale.
+   * The stored `fontSize` is the INLINE size; display mode scales it up so the
+   * panel control has a visible effect, and the source records which mode it is
+   * (`display=display`), so the two stay consistent.
    */
-  const size = fontSizeOf(Number(engineering.fontSize), PRIMARY_FONT_PX);
+  const displayMode = engineering.displayMode === "inline" ? "inline" : "display";
+
+  const baseSize = fontSizeOf(Number(engineering.fontSize), PRIMARY_FONT_PX);
+
+  const size = baseSize * (displayMode === "display" ? DISPLAY_EQUATION_SCALE : 1);
 
   const anchor =
     engineering.align === "left"
@@ -862,46 +913,56 @@ export function drawMathEquation({ svg, parentSvg, entity, style, toScreen }) {
 
   const lines = content.split("\n");
 
-  const zoom = Math.max(Number(activeZoom) || 1, 0.0001);
-
   /*
-   * AN EQUATION ROTATES AND KEEPS ITS SCREEN SIZE AT ONCE.
+   * AN EQUATION TURNS, AND ITS TYPE SCALES WITH THE DRAWING.
    *
-   * `textTransform` composes the two about the equation's own point: the
-   * rotation turns it, the compensation divides the camera back out of the
-   * glyphs. Writing a bare `rotate(... about at)` here instead would leave the
-   * type scaled by the zoom.
+   * `applyCanvasText` writes the drawing-unit size converted through the camera
+   * (`worldLength`) and applies only the caller's rotation about the equation's
+   * own point - there is no camera compensation any more, so the words shrink
+   * with the sheet.
    */
   const node = createSvgElement("text", {
     x: at.x,
     y: at.y,
     fill: stroke,
-    "font-size": fontScaleForZoom(size, zoom),
     "font-family": MATH_FONT_STACK,
     "font-style": "italic",
     "text-anchor": anchor,
     "dominant-baseline": baseline,
     "pointer-events": "none",
-    transform: textTransform(
-      at,
-      zoom,
-      Number(geometry.rotation) ? `rotate(${-Number(geometry.rotation)})` : "",
-    ),
   });
 
+  applyCanvasText(
+    node,
+    at,
+    size,
+    Number(geometry.rotation) ? `rotate(${-Number(geometry.rotation)})` : "",
+  );
+
+  /*
+   * EVERY LINE IS TYPESET, NOT PASTED.
+   *
+   * `x^2`, `x_1`, `\alpha`, `\frac{a}{b}` are MATHEMATICS. The equation used to
+   * set each line as raw `textContent`, so `y=x^2` came out as the literal
+   * characters "y=x^2" instead of a raised 2. `appendMathRuns` is the one
+   * typesetter the rest of the canvas uses (the same parser the source writer
+   * reads), so an equation now renders through it: a caret raises its group, an
+   * underscore lowers it, a known command becomes its symbol, and ordinary
+   * characters stay ordinary.
+   */
   lines.forEach((lineText, index) => {
     if (index === 0) {
-      node.textContent = lineText;
+      appendMathRuns(node, lineText, size);
       return;
     }
 
     const tspan = createSvgElement("tspan", {
       x: at.x,
-      /* The line advance in the node's own camera-scaled units. */
-      dy: Math.round(size * zoom * 1.25 * 1000) / 1000,
+      /* The advance scales by the same bare zoom the type does. */
+      dy: Math.round(size * 1.25 * textScale() * 1000) / 1000,
     });
 
-    tspan.textContent = lineText;
+    appendMathRuns(tspan, lineText, size);
     node.appendChild(tspan);
   });
 

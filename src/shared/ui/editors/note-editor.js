@@ -5,6 +5,7 @@ import {
 } from "../../typography/canvas-typography.js";
 import enggDrawingState from "../../model/drawing-state.js";
 import { noteTextStyle, noteTextWidth } from "../../typography/note-text-style.js";
+import { TEXT_UNIT_DRAWING_UNITS } from "../../typography/canvas-typography.js";
 
 /*
  * THE NOTE EDITOR.
@@ -615,7 +616,7 @@ function openLabelField(options, anchor) {
      * null: no advance width is known, and the caller's caret-room floor gives
      * the box a size. The field opening is worth more than an exact width.
      */
-    let context = null;
+    let context;
 
     try {
       context = measurement.getContext?.("2d") || null;
@@ -953,7 +954,7 @@ function noteTypography(object) {
       : "var(--datum-ink)",
     align: type.align,
     indent: type.indent,
-    lineHeight: type.fontSize * type.lineSpacing,
+    lineHeight: type.fontSize * TEXT_UNIT_DRAWING_UNITS * type.lineSpacing,
   };
 }
 
@@ -970,20 +971,22 @@ function noteTypography(object) {
  *   type        `noteTextStyle` - the note's family, screen size, weight,
  *               style, alignment, indent and line spacing, clamped exactly as
  *               the canvas clamps them
- *   width       `noteTextWidth` - the canvas's own text advance, so the box is
- *               as wide as the widest line is DRAWN
+ *   width       `noteTextWidth` - the canvas's own text advance, IN DRAWING
+ *               UNITS, projected through the camera so the DOM box is the box
+ *               the glyphs are painted into
  *   origin      the note's `geometry.position` plus the indent, in millimetres
  *               of the sheet (`annotation-render.js`), projected through the
  *               camera - which is where the first line is centred
  *   lines       each line sits on its own centre, half an advance apart, and
  *               the FIRST line's centre is on the anchor (`appendAnnotateText`)
  */
-function noteBoxWidth(text, type) {
+function noteBoxWidth(text, type, pixelsPerUnit = 1) {
   const lines = String(text ?? "").split("\n");
 
   /*
    * ONE CARET'S ROOM BEYOND THE WORDS, so the end of the last character is not
-   * the end of the clickable box and the caret is never at the very edge.
+   * the end of the clickable box and the caret is never at the very edge - a
+   * screen measurement, like the type itself.
    */
   const caret = type.fontSize * 0.62;
 
@@ -998,7 +1001,7 @@ function noteBoxWidth(text, type) {
         }),
       ),
     0,
-  );
+  ) * pixelsPerUnit;
 
   /*
    * THE INDENT IS ROOM THE TEXT TAKES. It is drawn as an offset from the
@@ -1095,8 +1098,8 @@ function openNoteBox(options, anchor) {
      * field adds one line's advance of slack while it is empty, so a box with
      * nothing in it is still a box the caret can be seen in.
      */
-    const width = noteBoxWidth(text, type);
-    const height = Math.max(1, lines) * type.lineHeight;
+    const width = noteBoxWidth(text, type, pixelsPerDrawingUnit());
+    const height = Math.max(1, lines) * type.lineHeight * pixelsPerDrawingUnit();
 
     /*
      * THE INDENT, IN SCREEN PIXELS. The note stores it in millimetres of the
@@ -1114,7 +1117,7 @@ function openNoteBox(options, anchor) {
     host.style.setProperty("--note-font-weight", type.fontWeight);
     host.style.setProperty("--note-font-style", type.fontStyle);
     host.style.setProperty("--note-text-decoration", type.underline);
-    host.style.setProperty("--note-line-height", `${type.lineHeight}px`);
+    host.style.setProperty("--note-line-height", `${height / Math.max(1, lines)}px`);
     host.style.setProperty("--note-align", type.align);
     host.style.setProperty("--note-colour", type.color);
 

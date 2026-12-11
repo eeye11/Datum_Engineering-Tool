@@ -252,10 +252,75 @@ function arrowHead(parent, tip, degrees, style, zoom = 1, filled = true) {
 }
 
 /*
- * The shaft is not redrawn separately. It runs to the tip and the head's filled
- * body covers its end, so the head keeps the proportions `arrowheadSize` gives
- * it and a thick shaft cannot widen it.
+ * ============================================================
+ * A CLEAN, PROFESSIONAL ARROWHEAD
+ * ============================================================
+ *
+ * A plain isosceles triangle whose base is perpendicular to the shaft and sits
+ * at `back`, and whose tip is the vector's own endpoint. Nothing is inset and
+ * nothing is notched: the two barbs and the tip are three points, so the head
+ * always reads as one solid wedge - the same shape the generated TikZ's
+ * `Latex` tip draws.
+ *
+ * THE HEAD AND THE SHAFT MEET CLEANLY. The base is drawn AT the shaft's end
+ * (`back` is `length` along the shaft from the tip), so the triangle's flat side
+ * covers the end of the line and there is no overhang past the barbs.
+ *
+ * `length` and `halfWidth` are a fixed proportion of `style.arrowheadSize`,
+ * which is a world size carried through the camera (`zoom`) - so the head is
+ * the same shape at every magnification and is never tied to the shaft's
+ * weight.
  */
+const CLEAN_HEAD_HALF_WIDTH = 0.42;
+
+function cleanArrowHead(parent, tail, tip, style, zoom = 1, filled = true) {
+    const view = Number(zoom) > 0 ? Number(zoom) : 1;
+    const length = Math.max(4, num(style?.arrowheadSize, 9)) * view;
+    const halfWidth = length * CLEAN_HEAD_HALF_WIDTH;
+
+    const dx = tip.x - tail.x;
+    const dy = tip.y - tail.y;
+    const span = Math.hypot(dx, dy);
+
+    if (!(span > 1e-6)) {
+        return;
+    }
+
+    /* The shaft's unit direction, and its perpendicular. */
+    const ux = dx / span;
+    const uy = dy / span;
+    const nx = -uy;
+    const ny = ux;
+
+    const back = { x: tip.x - ux * length, y: tip.y - uy * length };
+    const left = { x: back.x + nx * halfWidth, y: back.y + ny * halfWidth };
+    const right = { x: back.x - nx * halfWidth, y: back.y - ny * halfWidth };
+
+    const colour = paintColour(style?.stroke || "#193335");
+
+    if (filled) {
+        parent.appendChild(
+            createSvgElement("path", {
+                d: `M ${tip.x} ${tip.y} L ${left.x} ${left.y} L ${right.x} ${right.y} Z`,
+                fill: colour,
+                stroke: colour,
+                "stroke-width": Math.max(0.5, lineWidthOf(style, view) * 0.4),
+                "stroke-linejoin": "miter",
+                "stroke-linecap": "round"
+            })
+        );
+
+        return;
+    }
+
+    /* An open head: the two barbs, no base. */
+    strokePath(
+        parent,
+        `M ${left.x} ${left.y} L ${tip.x} ${tip.y} L ${right.x} ${right.y}`,
+        style,
+        view
+    );
+}
 
 function rgbaFill(colour, alpha) {
     const value = String(colour || "").trim();
@@ -406,7 +471,6 @@ function drawPolarVector(context) {
      */
     const a = toScreen(start);
     const b = toScreen(end);
-    const degrees = (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
     const head = String(style?.arrowEnd || "filled");
 
     /*
@@ -421,21 +485,27 @@ function drawPolarVector(context) {
     const isPreview =
         entity?.isPreview === true || String(entity?.id || "").startsWith("preview");
 
+    /*
+     * THE SHAFT, THEN A CLEAN HEAD.
+     *
+     * The line is drawn first; the head is a tidy filled triangle at the tip,
+     * inset so its base meets the shaft - the same engineering arrow the
+     * generated TikZ draws with `-{Latex}`. The old notch at the middle of the
+     * head read as a ragged dart, and the shaft ran under it; `cleanArrowHead`
+     * draws one solid triangle whose base sits at the shaft's end.
+     */
     strokeLine(svg, a, b, { ...style, opacity: 1 }, scale);
 
     if (!isPreview && head !== "none") {
-        arrowHead(svg, b, degrees, style, scale, head !== "open");
+        cleanArrowHead(svg, a, b, style, scale, head !== "open");
     }
 
-    /* The tail is marked, so a vector reads as having an origin. */
-    svg.appendChild(
-        createSvgElement("circle", {
-            cx: a.x,
-            cy: a.y,
-            r: Math.max(1.4, 2 * scale),
-            fill: paintColour(style?.stroke || "#193335")
-        })
-    );
+    /*
+     * NO ORIGIN DOT. A polar vector is a thing that STARTS at a point, not a
+     * marker at one; the dot that used to sit on the tail was larger than the
+     * shaft and read as a separate feature. The tip carries the arrowhead and
+     * the tail is simply where the line begins, exactly as the source draws it.
+     */
 
     /*
      * A student-typed angle annotation, if they asked for one. It is the
@@ -451,10 +521,13 @@ function drawPolarVector(context) {
          * the camera on the glyphs, so it reads at 12 px at every magnification
          * while still sitting beside its vector's tail.
          */
+        const measuredAngle =
+            (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+
         textNode(
             svg,
             { x: a.x + 8, y: a.y + 12 },
-            `${Math.round(geometry.angleValue ?? degrees)}°`,
+            `${Math.round(geometry.angleValue ?? measuredAngle)}°`,
             {
                 size: AUXILIARY_FONT_PX,
                 fill: paintColour(style?.stroke || "#193335"),

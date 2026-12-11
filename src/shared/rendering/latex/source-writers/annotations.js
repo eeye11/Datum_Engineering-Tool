@@ -33,7 +33,7 @@
  * no geometry - the same answer the canvas gives.
  */
 
-import { noteTextStyle } from "../../../typography/note-text-style.js";
+import { noteFontPixels, noteTextStyle, textHeightOf } from "../../../typography/note-text-style.js";
 import { SECONDARY_FONT_PX } from "../../../typography/canvas-typography.js";
 import {
   MATH_SYMBOLS,
@@ -109,7 +109,7 @@ function texMath(text) {
 
   return `$${source}$`;
 }
-import { fontSizeOption, num, point, texText, withExportTransform } from "./statics-primitives.js";
+import { currentExportTransform, fontSizeOption, num, point, texText, withExportTransform } from "./statics-primitives.js";
 import { applyObjectComments, ensureObjectId } from "../object-comments.js";
 import { resistorPoints } from "../../../../features/workspace/model/thermodynamics/resistor.js";
 import { fanPaths } from "../../../../features/workspace/model/thermodynamics/fan.js";
@@ -314,17 +314,17 @@ function textAtPosition(object) {
   const typography = noteTextStyle(object.style);
 
   /*
-   * A NOTE IS WRITTEN AT THE SIZE IT IS DRAWN AT.
+   * A NOTE IS WRITTEN AT THE SIZE THE CANVAS DRAWS IT.
    *
-   * `typography.fontSize` is the on-screen pixel size the canvas paints the
-   * note's glyphs at (see `canvas-typography.js`), and one canvas pixel is one
-   * point on the sheet - the calibration the whole generator uses. This used to
-   * write `fontSize * 0.75` for a note only, so every note in the compiled
-   * picture and in an export was a quarter smaller than the same note on the
-   * canvas: the Drawing Space and the figure disagreed about the one thing a
-   * student measures by eye, and the disagreement grew with the chosen size.
+   * `noteFontPixels` is the ONE answer to "how big is this note's type" - the
+   * live `fontSize` the Features panel edits, or the ISO `height` of an older
+   * drawing when there is no pixel size. The writer calls the SAME function, so
+   * the compiled picture states the size the sheet shows; it used to read only
+   * `height`, which is frozen once a note has one, and so compiled every resized
+   * note at its original 2.5 pt. A source and a sheet that disagree about the
+   * type size drag the text and its box apart in the compiled figure.
    */
-  const fontSize = note ? typography.fontSize : fontFor(object.style);
+  const fontSize = note ? noteFontPixels(object.style) : fontFor(object.style);
   const family = typography.fontFamily === "Courier New" ? "\\ttfamily"
     : typography.fontFamily === "Times New Roman" ? "\\rmfamily" : "\\sffamily";
   const emphasis = `${typography.bold ? "\\bfseries" : ""}${typography.italic ? "\\itshape" : ""}`;
@@ -543,13 +543,29 @@ function serializeLabel(object) {
        *
        * A label that names its font nothing inherits whatever the document
        * happens to default to, which differs between TikZ setups - so the same
-       * drawing could come out at two sizes. The node therefore states its size
-       * from the SAME typography the canvas draws it with, as the SECONDARY
-       * role unless the student chose otherwise.
+       * drawing could come out at two sizes. The node states its size from the
+       * SAME rule the canvas draws it with: the feature's own stored size when
+       * it has one, otherwise the ISO ordinary lettering height in drawing units.
        */
+      /*
+       * THE CANVAS'S OWN ANSWER, IN DRAWING UNITS.
+       *
+       * `noteFontPixels` is what the sheet sets a note's type to - its ISO
+       * `height` when it has one, its legacy pixel size otherwise. Reading
+       * `fontSize` AHEAD of the height here (as this did) stated a 16 px canvas
+       * size as 16 units of paper, so a compiled label came out several times
+       * its drawn height and its text spilled out of the frame the sheet had
+       * put it in. A label's own `labelSize` is still the student's explicit
+       * choice and wins when present.
+       */
+      const explicitLabel = Number(object.style?.labelSize);
+
+      const labelSize = Number.isFinite(explicitLabel) && explicitLabel > 0
+        ? explicitLabel
+        : noteFontPixels(object.style) || textHeightOf(object.style);
+
+      /* The label's typography (align, leading) - read once, as the canvas does. */
       const noteStyle = noteTextStyle(object.style);
-      const labelSize =
-        Number(noteStyle.fontSize) > 0 ? Number(noteStyle.fontSize) : SECONDARY_FONT_PX;
 
       commands.push(
         multiLineNode(
@@ -938,7 +954,21 @@ function stateWithObjects(_object, allObjects, state) {
 function dimensionStroke(object, colour, pens, { dash = null } = {}) {
   const style = object?.style || {};
 
-  const width = Number((pens * POINTS_PER_MM).toFixed(3));
+  /*
+   * A DIMENSION'S PEN IS REDUCED BY THE EXPORT, LIKE EVERY OTHER STROKE.
+   *
+   * A pen is `pens` millimetres of paper, which at 1:1 is `pens x 72.27/25.4`
+   * points. The export FACTOR shrinks the whole drawing to fit the page, and
+   * every coordinate is multiplied by it - so a dimension's stroke must be too,
+   * or on a fitted drawing the dimension is drawn at full weight beside geometry
+   * reduced to half size. The overlay paints the same relative pen (a stroke
+   * scales with the drawing), so this is the ONE factor that makes the source
+   * reproduce the Drawing Space instead of disagreeing with it.
+   */
+  const factor = Number(currentExportTransform()?.factor);
+  const scale = Number.isFinite(factor) && factor > 0 ? factor : 1;
+
+  const width = Number((pens * POINTS_PER_MM * scale).toFixed(3));
 
   const options = [`draw=${colour}`, `line width=${num(width, 3)}pt`];
 
@@ -1052,13 +1082,18 @@ function dimensionToTikz(object, graphics, colour) {
     });
   };
 
+  /*
+   * THE WITNESS AND LEADER LINES ARE SOLID, THIN PENS.
+   *
+   * The canvas draws every dimension line solid and thin (see
+   * `dimension-render.js`), so the export must too: the witness lines carry the
+   * LIGHTER pen, which is what keeps the hierarchy below the dimension line,
+   * and no dash pattern is needed to say so. A dashed witness here and a solid
+   * one on screen would make the exported figure disagree with the sheet.
+   */
   const main = dimensionStroke(object, colour, pens.line);
-  const fine = dimensionStroke(object, colour, pens.witness, {
-    dash: "on 2pt off 1.5pt",
-  });
-  const leader = dimensionStroke(object, colour, pens.witness, {
-    dash: "on 2pt off 1.5pt",
-  });
+  const fine = dimensionStroke(object, colour, pens.witness);
+  const leader = dimensionStroke(object, colour, pens.witness);
 
   /*
    * THE WITNESS LINES, FIRST - they are what ties the measurement to the
@@ -1146,7 +1181,23 @@ function dimensionToTikz(object, graphics, colour) {
   const textAt = frame ? { x: frame.x ?? frame.center?.x, y: frame.y ?? frame.center?.y } : null;
 
   if (valid(textAt) && String(graphics.text ?? "").trim()) {
-    const sizePt = Number(graphics.label?.fontPt) || Number(frame?.fontSize) || 11;
+    /*
+     * THE LABEL IS REDUCED BY THE EXPORT, LIKE ITS GEOMETRY.
+     *
+     * `fontPt` is the label's nominal print size at 1:1. The export shrinks the
+     * whole drawing by `factor`, so the text must shrink by the same factor or it
+     * stands large beside geometry reduced to half size - the source would not
+     * reproduce the Drawing Space. `transform.font` is the ONE reduction the rest
+     * of the sheet's text uses (it also applies the readable floor), so the
+     * dimension label is measured by the same rule.
+     */
+    const nominalPt = Number(graphics.label?.fontPt) || Number(frame?.fontSize) || 11;
+
+    const transform = currentExportTransform();
+
+    const sizePt = typeof transform?.font === "function"
+      ? transform.font(nominalPt)
+      : nominalPt;
 
     const rotation = Number.isFinite(Number(frame?.angle)) && Math.abs(Number(frame.angle)) > 1e-6
       ? `, rotate=${num(frame.angle)}`

@@ -77,29 +77,35 @@ check(
   /clampArcRadius[\s\S]{0,400}?Number\.isFinite\(radius\)/.test(rotational),
 );
 
-console.log("\n  the head follows the arc it terminates\n");
+console.log("\n  the head follows the arc it terminates, at every zoom\n");
 
 check(
-  "the head is sized from the arc's radius",
-  /headSize[\s\S]{0,200}arc\.radius/.test(renderer),
-  "a fixed pixel head does not grow with the symbol",
+  "the head is sized from the arc's MODEL radius, through the camera",
+  /modelHead[\s\S]{0,120}drawnRadius\s*\*/.test(renderer) &&
+    /headSize\s*=\s*worldLength\(/.test(renderer),
+  "a fixed pixel head does not grow with the symbol; a MODEL fraction carried through worldLength does",
 );
 
 /*
- * The head must never be wider than the arc's own opening. The gap is a
- * quarter of the circle (GAP_RADIANS above), so a head of at most a third of
- * the radius lands well inside it - the ceiling below is what guarantees that.
+ * THE HEAD IS A FRACTION OF THE ARC THAT SCALES WITH THE DRAWING.
+ *
+ * An earlier version clamped the head to fixed SCREEN bounds, which held it at
+ * one pixel size while the arc grew or shrank with the zoom - so the head's
+ * apparent size changed against the drawing. The check is that the size is
+ * computed in MODEL units and converted once, with no `arc.radius *` screen
+ * fraction sneaking back in.
  */
 check(
-  "and it stays inside the arc's opening",
-  /Math\.min\(\s*\d+\s*,\s*arc\.radius\s*\*/.test(renderer),
+  "and it keeps the same fraction of its arc at every zoom",
+  /worldLength\(\s*Math\.max\([^)]*modelHead/.test(renderer) &&
+    !/Math\.min\(\s*26\s*,\s*arc\.radius/.test(renderer),
 );
 
 check(
-  "the head's own size is clamped to a readable range",
-  /Math\.max\(\s*\d+\s*,\s*Math\.min\(\s*\d+\s*,\s*Number\(headSizePx\)/.test(
-    rotational,
-  ),
+  "the head's own size is NOT clamped to a fixed SCREEN range",
+  /* Only a tiny absolute floor may remain; a fixed upper px cap re-broke scaling. */
+  /const size = Math\.max\(\s*2\s*,\s*Number\(headSizePx\)/.test(rotational) &&
+    !/Math\.min\(\s*34\b/.test(rotational),
 );
 
 console.log("\n  nothing but the arc and its head is drawn\n");

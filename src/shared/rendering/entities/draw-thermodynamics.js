@@ -8,15 +8,14 @@
  * is finished, so no later renderer in the table runs for it.
  */
 import enggTheme from "../../../components/layout/workspace/theme.js";
-import { activeZoom, applyStyle, createSvgElement, paintColour } from "../svg-primitives.js";
+import { applyCanvasText, applyStyle, createSvgElement, paintColour, textScale } from "../svg-primitives.js";
 import {
     AUXILIARY_FONT_PX,
     CANVAS_BASELINE,
     CANVAS_FONT_STACK,
     LINE_SPACING,
     SECONDARY_FONT_PX,
-    fontSizeOf,
-    textTransform
+    fontSizeOf
 } from "../../typography/canvas-typography.js";
 import { processLabelPoint } from "../../../features/workspace/model/thermodynamics/process-labels.js";
 import { processSegmentPoints } from "../../../features/workspace/model/thermodynamics/process-curves.js";
@@ -55,17 +54,21 @@ export function drawRankineCycle({ svg, entity, geometry, style, toScreen }) {
             AUXILIARY_FONT_PX
         );
         const p = toScreen(label.point);
-        const zoom = Math.max(Number(activeZoom) || 1, 0.0001);
+
+        /*
+         * A DRAWING LENGTH THROUGH THE CAMERA: the label shrinks and grows with
+         * the diagram it names. `applyCanvasText` writes the size and any turn;
+         * there is no camera compensation (see `svg-primitives.js`).
+         */
         const text = createSvgElement("text", {
             x: p.x,
             y: p.y,
             "text-anchor": "middle",
             "dominant-baseline": CANVAS_BASELINE,
-            "font-size": Math.round(labelFontSize * zoom * 1000) / 1000,
-            transform: textTransform(p, zoom),
             "font-family": CANVAS_FONT_STACK,
             fill: paintColour("#000000")
         });
+        applyCanvasText(text, p, labelFontSize);
         const quantitySubscript = !label.plainText && /^\$([QWqw])_(?:\{([^}]+)\}|([HL]))\$$/.exec(label.latex || "");
         if (!label.plainText && label.latex === "$P_4=P_5=P_{reheat}$") {
             for (const [index, value] of ["4", "5", "reheat"].entries()) {
@@ -85,12 +88,14 @@ export function drawRankineCycle({ svg, entity, geometry, style, toScreen }) {
             const lines = label.lines || [label.text];
             if (lines.length === 1) text.textContent = lines[0];
             else lines.forEach((line, index) => {
+                /* The advance is a type length, scaled by the bare zoom. */
                 const span = createSvgElement("tspan", {
                     x: p.x,
-                    dy:
-                        (index === 0
+                    dy: textScale() * (
+                        index === 0
                             ? -(lines.length - 1) * labelFontSize * 0.6
-                            : labelFontSize * LINE_SPACING) * zoom
+                            : labelFontSize * LINE_SPACING
+                    )
                 });
                 span.textContent = line;
                 text.appendChild(span);
@@ -150,19 +155,18 @@ export function drawTank({ svg, geometry, style, toScreen }) {
                 processOverlay.appendChild(createSvgElement("circle", {
                     cx: labelPoint.x, cy: labelPoint.y, r: 9, fill: "white", stroke: "none", cursor: "move"
                 }));
-                /* A state's number: auxiliary type at a canvas size. */
-                const stateZoom = Math.max(Number(activeZoom) || 1, 0.0001);
+                /* A state's number: a drawing length through the camera, so it
+                 * scales with the cycle it numbers. */
                 const label = createSvgElement("text", {
                     x: labelPoint.x,
                     y: labelPoint.y,
                     fill: colour,
-                    "font-size": Math.round(AUXILIARY_FONT_PX * stateZoom * 1000) / 1000,
-                    transform: textTransform(labelPoint, stateZoom),
                     "font-family": CANVAS_FONT_STACK,
                     cursor: "move",
                     "text-anchor": "middle",
                     "dominant-baseline": CANVAS_BASELINE
                 });
+                applyCanvasText(label, labelPoint, AUXILIARY_FONT_PX);
                 label.textContent = String(index + 1);
                 processOverlay.appendChild(label);
             }
@@ -201,19 +205,17 @@ export function drawTank({ svg, geometry, style, toScreen }) {
         for (const [key, x, y] of [["yLabel", 0.04, 0.94], ["xLabel", 0.98, 0.02]]) {
             const label = geometry[key] || "insert axis label";
             const point = toScreen(cylinderPoint(geometry, x, y));
-            const axisZoom = Math.max(Number(activeZoom) || 1, 0.0001);
             const text = createSvgElement("text", {
                 x: point.x,
                 y: point.y,
                 fill: paintColour(style.stroke || enggTheme.defaultLineColour()),
-                "font-size": Math.round(SECONDARY_FONT_PX * axisZoom * 1000) / 1000,
-                transform: textTransform(point, axisZoom),
                 "text-anchor": "end",
                 "font-family": CANVAS_FONT_STACK,
                 "data-saturation-axis": key,
                 "data-axis-feature-id": entity.id,
                 cursor: "text"
             });
+            applyCanvasText(text, point, SECONDARY_FONT_PX);
             text.textContent = label;
             svg.appendChild(text);
         }

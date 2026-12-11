@@ -556,6 +556,18 @@ function rectangleSegments(
  * `null` means "everything", which is the default and the right
  * answer for the overwhelming majority of tools.
  */
+const DIMENSION_SNAP_TYPES = [
+    "endpoint",
+    "intersection",
+    "center",
+    "midpoint",
+    "quarter",
+    "quadrant",
+    "pointOnEntity",
+    "analysis-reference",
+    "reference-point"
+];
+
 const TOOL_CANDIDATE_TYPES = {
     /*
      * THE SUPPORTS.
@@ -597,7 +609,30 @@ const TOOL_CANDIDATE_TYPES = {
         "endpoint",
         "intersection",
         "reference-point"
-    ]
+    ],
+
+    /*
+     * THE DIMENSIONS.
+     *
+     * A dimension is measured to a real POINT on a real feature - an
+     * endpoint, a midpoint, a centre, a quarter, a station - or to a point
+     * ALONG a span. So the dimensions accept exactly those points.
+     *
+     * What they refuse is the centreline: it is a line a thing is placed
+     * ALONG (a support, a connection), not a place a measurement can be
+     * taken to. Publishing it to a dimension would let a snap onto a beam's
+     * axis be read as a point reference and quietly measure to a projected
+     * station nobody picked. Points only, so a dimension never references a
+     * line it cannot name an anchor on.
+     *
+     * Asked of the SAME tool ids the dimension tool answers to, so a tool
+     * added there is filtered here without a second list. It only filters
+     * the shared candidate list - nothing is implemented twice.
+     */
+    "dimension": DIMENSION_SNAP_TYPES,
+    "angle": DIMENSION_SNAP_TYPES,
+    "smart-dimension": DIMENSION_SNAP_TYPES,
+    "variable-dimension": DIMENSION_SNAP_TYPES
 };
 
 /*
@@ -3935,6 +3970,43 @@ function findSnapCandidate(
 
         if (firstNamed !== secondNamed) {
             return firstNamed ? -1 : 1;
+        }
+
+        /*
+         * A CENTRE IS A BODY'S PARENTHETICAL FEATURE, NOT ITS OWN POINT.
+         *
+         * A Beam, a Truss, a Cable, a Shaft and a Rectangle all publish a
+         * CENTRE as well as their endpoints and their midpoint. It is a
+         * convenient handle for picking the whole body, and on a rigid body
+         * it is a real point - but on a span it is not a place anyone draws to.
+         *
+         * When it sits within half a pixel of an endpoint or a midpoint it is
+         * a tie, and the tie used to go to the centre because its priority
+         * (3) outranks a midpoint (4) and a segment's centre coincides with
+         * its midpoint. A student aiming at a beam's midpoint got the body's
+         * centre instead, and a dimension placed there referenced a portable
+         * centre rather than the measured point they saw snap.
+         *
+         * So among genuinely-equidistant named points an explicit
+         * endpoint / midpoint / quarter wins over a centre. A centre still
+         * wins outright when it is the closest point (aiming at a rigid
+         * body's centre, or a circle's centre, where no endpoint is nearby).
+         */
+        const PRECISE_TYPES = new Set([
+            "endpoint",
+            "midpoint",
+            "quarter",
+            "quadrant"
+        ]);
+
+        const firstPrecise = PRECISE_TYPES.has(first.type);
+        const secondPrecise = PRECISE_TYPES.has(second.type);
+
+        if (
+            firstPrecise !== secondPrecise &&
+            Math.abs(first.distance - second.distance) < 0.5
+        ) {
+            return firstPrecise ? -1 : 1;
         }
 
         if (

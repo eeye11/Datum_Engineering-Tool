@@ -15,7 +15,7 @@ import enggAnnotate from "../model/annotations/annotate-model.js";
 import { resistorPoints } from "../model/thermodynamics/resistor.js";
 import { stressArrowPaths } from "../../../shared/geometry/stress-element.js";
 import { boundaryStressDrawing } from "../../../shared/geometry/boundary-stress.js";
-import { selectionBounds } from "../../../shared/selection/selection-transform.js";
+import { selectionBounds, inkOf, inkRuns } from "../../../shared/selection/selection-transform.js";
 import { turbineCompressorPoints } from "../model/thermodynamics/turbine-compressor.js";
 import { nozzleDiffuserPaths } from "../model/thermodynamics/nozzle-diffuser.js";
 import { rankineCycleDiagram } from "../model/thermodynamics/rankine-cycle.js";
@@ -60,7 +60,7 @@ import { COORDINATE_SYSTEM_TYPE } from "../constants.js";
 import { axisLabelPositions } from "../../../shared/geometry/axis-labels.js";
 import { drawingState } from "../editor-state.js";
 import { momentIsClockwise } from "../../../shared/rendering/vector-render.js";
-import { isConnectionType, isSupportType } from "../../../shared/model/feature-types.js";
+import { isConnectionType, isSupportType, isAreaType } from "../../../shared/model/feature-types.js";
 import enggStaticsLabel from "../../../shared/geometry/statics-label.js";
 import enggBodyFrames from "../../../shared/geometry/body-frames.js";
 import { supportSymbol, drawnSupportSize } from "../../../shared/rendering/latex/support-symbol.js";
@@ -93,14 +93,14 @@ function supportInkContains(object, point, tolerance) {
     /*
      * THE SAME AXES THE PAINTER DRAWS WITH.
      *
-     * `frame.out` points away from the member, so `u` runs out along it and
-     * `v` runs across. A WORLD length along `v` has its vertical component
-     * negated relative to the screen perpendicular (world y grows up, screen y
-     * down) - and the old `across` here had the sign the other way, so a
-     * click was tested against a symbol mirrored about its own axis and the
-     * triangle could not be picked where it is drawn.
+     * `frame.out` points away from the member (for a pin, roller and smooth
+     * support, the side that faces down the sheet) and `u` runs out along it,
+     * while `frame.across` runs along `v`. The pair comes from the shared frame
+     * - the one the painter, the selection box and the size grip also read - so
+     * a click is tested against the symbol that is actually painted rather than
+     * one rebuilt here with its own sign convention.
      */
-    const across = { x: frame.out.y, y: -frame.out.x };
+    const across = frame.across || { x: frame.out.y, y: -frame.out.x };
 
     const at = (u, v) => ({
         x: frame.contact.x + frame.out.x * u + across.x * v,
@@ -812,6 +812,57 @@ export function boundarySelectionAtPoint(point) {
     }) || null;
 }
 
+/*
+ * ========================================================
+ * IS THE POINTER ON A RUN OF INK?
+ * ========================================================
+ *
+ * The click test for the shared ink description (`inkOf`): the distance from the
+ * pointer to the nearest point or SEGMENT of one run, against the pick
+ * tolerance. A run of one point is a mark, and is picked by its distance; a run
+ * of more is a path, and is picked anywhere along it.
+ *
+ * The tolerance is an AIM allowance in drawing units, already divided by the
+ * zoom by the caller - nothing here is drawn any thicker for it.
+ */
+function inkRunNearPoint(run, point, tolerance) {
+    if (!Array.isArray(run) || !run.length) {
+        return false;
+    }
+
+    if (run.length === 1) {
+        return distance(point, run[0]) <= tolerance;
+    }
+
+    for (let index = 1; index < run.length; index += 1) {
+        if (distanceToSegment(point, run[index - 1], run[index]) <= tolerance) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/*
+ * WHETHER A FEATURE'S INK IS A CLOSED OUTLINE, so its interior is pickable.
+ *
+ * Asked of the TYPE - the shared trait table, plus the heat-transfer shapes
+ * that are drawn as rectangles. An open shape (a line, a curve, a span) has no
+ * interior, and treating its bounding box as one would let a diagonal line
+ * swallow every click inside the rectangle around it.
+ */
+function isClosedInk(object) {
+    return Boolean(
+        object &&
+            (isAreaType(object.type) ||
+                object.type === "freeform-polygon" ||
+                object.type === "thermal-region" ||
+                object.type === "composite-wall" ||
+                object.type === "fin" ||
+                object.type === "control-volume")
+    );
+}
+
 export function objectAtPoint(
     point
 ) {
@@ -1003,19 +1054,35 @@ export function objectAtPoint(
                 }
 
                 /*
-                 * A HEAT TRANSFER OBJECT IS PICKED BY ITS OWN DRAWN FORM.
+                 * A HEAT TRANSFER OBJECT IS PICKED BY ITS OWN DRAWN INK.
                  *
-                 * The fifteen Heat Transfer types answer through one module
-                 * (heat-hit.js) which reads each object's model - a Wall / Slab
-                 * on either line, a Composite Wall inside it or on a divider, a
-                 * boundary along its span or on a decoration - so what a student
-                 * can click is exactly what is painted. A null answer means the
-                 * object is not a Heat Transfer one.
+                 * The fifteen Heat Transfer types draw from their own model -
+                 * a Wall / Slab as two parallel lines, a Fin as a rotated
+                 * rectangle, a Path as a polyline, a symbol as a disc. Their ink
+                 * is resolved ONCE, by `inkOf` - the same list the selection
+                 * frame is measured from - and the click is the distance to it:
+                 * so a click anywhere on the ink selects the object, a click on
+                 * the INSIDE of a closed shape does too, and what is clickable
+                 * is exactly what is inside the frame the student sees.
+                 *
+                 * The shape's own model test (`heatContainsPoint`) is kept, so a
+                 * click in the body of an open shape - between a wall's two
+                 * faces, inside a region - lands on it exactly as before.
                  */
                 const heat = heatContainsPoint(object, point, tolerance);
 
                 if (heat !== null) {
-                    return heat;
+                    if (heat === true) {
+                        return true;
+                    }
+
+                    const runs = inkRuns(inkOf(object, drawingState));
+
+                    if (runs.some((run) => inkRunNearPoint(run, point, tolerance))) {
+                        return true;
+                    }
+
+                    return false;
                 }
 
                 /*
@@ -1404,19 +1471,21 @@ export function objectAtPoint(
                     object.type === "shaft"
                 ) {
                     /*
-                     * Spans are picked along their length,
-                     * like a line. For a load this means any
-                     * of its rendered arrows selects the one
-                     * distributed load.
+                     * Spans are picked along their length AND across their
+                     * body. A Beam, Cable and Shaft are drawn as a BAR of some
+                     * depth, so a click anywhere on the bar - its faces and its
+                     * edges - picks it, not only a click near the invisible
+                     * centreline. For a load this means any of its rendered
+                     * arrows selects the one distributed load.
                      */
                     return (
                         geometry.start &&
                         geometry.end &&
-                        distanceToSegment(
+                        enggBodyFrames.memberBodyContainsPoint(
+                            object,
                             point,
-                            geometry.start,
-                            geometry.end
-                        ) <= tolerance
+                            tolerance
+                        )
                     );
                 }
 
@@ -1893,35 +1962,29 @@ export function objectAtPoint(
 
                 if (object.type === "math-equation") {
                     /*
-                     * AN EQUATION IS PICKED ON ITS TEXT. Its ink is its words,
-                     * so the target is a box around the anchor sized from the
-                     * font - the same estimate the renderer draws with.
+                     * AN EQUATION IS PICKED ON ITS TEXT, MEASURED ONCE.
+                     *
+                     * Its ink is its words, so the target is the block the model
+                     * measures (`mathEquationBounds`) - the SAME rectangle the
+                     * selection frame and box selection use. This branch used to
+                     * work out its own width and height in SCREEN pixels and
+                     * compare them to a WORLD point, so the clickable box grew
+                     * with the zoom while the words stayed put: at 400% a click
+                     * well below the equation could still select it, and at 25%
+                     * only a sliver of the words was live. One measurement, in
+                     * drawing units, removes the whole class of mismatch.
                      */
-                    if (!geometry.position) {
+                    const ink = enggMathModel.mathEquationBounds(object, drawingState);
+
+                    if (!ink) {
                         return false;
                     }
 
-                    const size = Number(object.engineering?.fontSize) || 16;
-                    const lines = String(object.engineering?.content ?? "").split("\n");
-                    const longest = lines.reduce((most, line) => Math.max(most, line.length), 0);
-
-                    const width = Math.max(size, longest * size * 0.6);
-                    const height = Math.max(size, lines.length * size * 1.25);
-
-                    const align = object.engineering?.align || "center";
-
-                    const left =
-                        align === "left"
-                            ? geometry.position.x
-                            : align === "right"
-                              ? geometry.position.x - width
-                              : geometry.position.x - width / 2;
-
                     return (
-                        point.x >= left - tolerance &&
-                        point.x <= left + width + tolerance &&
-                        point.y >= geometry.position.y - height / 2 - tolerance &&
-                        point.y <= geometry.position.y + height / 2 + tolerance
+                        point.x >= ink.minX - tolerance &&
+                        point.x <= ink.maxX + tolerance &&
+                        point.y >= ink.minY - tolerance &&
+                        point.y <= ink.maxY + tolerance
                     );
                 }
 
@@ -1945,6 +2008,44 @@ export function objectAtPoint(
                         [triangle.corner, triangle.end],
                         [triangle.start, triangle.end]
                     ].some(([from, to]) => distanceToSegment(point, from, to) <= tolerance);
+                }
+
+                /*
+                 * ========================================================
+                 * THE LAST RESORT: THE FEATURE'S OWN DRAWN INK
+                 * ========================================================
+                 *
+                 * Every branch above answers for a feature with a shape the hit
+                 * test knows specially. What is left is every OTHER kind - and
+                 * the answer for them is the question the requirement states
+                 * plainly: is the pointer on any part of the visible geometry?
+                 *
+                 * `inkOf` is the ONE description of what a feature is drawn
+                 * through, and it is the same list the selection frame is
+                 * measured from - so a feature that can be selected has a frame
+                 * round exactly the ink a click can reach, and there is no kind
+                 * that can be boxed but not clicked. The ink is walked as RUNS,
+                 * because the drawing lifts the pen between separate marks.
+                 *
+                 * A closed outline is picked from its interior too: clicking
+                 * inside a shape is clicking the shape, and that is the rule the
+                 * specific branches above already apply to a rectangle, a
+                 * polygon and a region.
+                 */
+                const runs = inkRuns(inkOf(object, drawingState));
+
+                if (!runs.length) {
+                    return false;
+                }
+
+                if (runs.some((run) => inkRunNearPoint(run, point, tolerance))) {
+                    return true;
+                }
+
+                if (isClosedInk(object)) {
+                    return runs.some(
+                        (run) => run.length >= 3 && pointInPolygon(point, run)
+                    );
                 }
 
                 return false;

@@ -375,10 +375,15 @@ check(
 console.log("\nSupports");
 console.log("--------");
 
-const pin = write(objectOf("pin-support", { position: { x: 50, y: 0 }, orientation: Math.PI / 2, flipped: false }));
-const roller = write(objectOf("roller-support", { position: { x: 50, y: 0 }, orientation: Math.PI / 2, flipped: false }));
-const fixed = write(objectOf("fixed-support", { position: { x: 0, y: 0 }, orientation: Math.PI / 2, flipped: false }));
-const smooth = write(objectOf("smooth-support", { position: { x: 50, y: 0 }, orientation: Math.PI / 2, flipped: false }));
+/*
+ * The stored angle is a SCREEN angle in DEGREES: down the sheet is +90. (It
+ * used to be set to `Math.PI / 2` here, which only looked right while the
+ * field was misread as radians.)
+ */
+const pin = write(objectOf("pin-support", { position: { x: 50, y: 0 }, orientation: 90, flipped: false }));
+const roller = write(objectOf("roller-support", { position: { x: 50, y: 0 }, orientation: 90, flipped: false }));
+const fixed = write(objectOf("fixed-support", { position: { x: 0, y: 0 }, orientation: 90, flipped: false }));
+const smooth = write(objectOf("smooth-support", { position: { x: 50, y: 0 }, orientation: 90, flipped: false }));
 
 /*
  * A SUPPORT'S HATCHING IS DRAWN AT THE OBJECT'S OWN PEN.

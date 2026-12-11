@@ -412,11 +412,13 @@ export function installFontSizeControl() {
 }
 
 /*
- * THE LINE OF TEXT A LABEL TAKES, IN SCREEN PIXELS.
+ * THE LINE OF TEXT A LABEL TAKES.
  *
  * Exported because the in-page editors size their own boxes with it: the box a
  * student types into must be the box the words will occupy, and the words are
- * drawn from the same shared typography rules.
+ * drawn from the same shared typography rules. The estimate is in the drawing
+ * unit the glyphs occupy (see `TEXT_UNIT_DRAWING_UNITS`); a caller sizing a DOM
+ * field adds the camera scale, as the field and the sheet share one geometry.
  */
 export function textBoxFor(text, size, options = {}) {
   const px = normaliseFontSize(size);

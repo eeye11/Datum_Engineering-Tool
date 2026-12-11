@@ -35,15 +35,14 @@ import { DYNAMICS_ANGLE_TOOLS, DYNAMICS_BOX_TOOLS, DYNAMICS_PLACEMENT_TOOLS, DYN
 /*
  * THE DYNAMICS TOOLS THAT ARE STILL FINISHED BY ONE CLICK.
  *
- * A particle has no extent to drag (its size is its marker size) and an
- * angular vector is placed at its centre with a default radius and sweep, so
- * both commit on the press. A Rigid Body is drawn between two corners and is
- * therefore a span tool - it reaches the same press-drag-release path a Spring
- * or a Polar Vector uses, so its size is the gesture's, not a constant.
+ * A particle has no extent to drag (its size is its marker size), so it commits
+ * on the press. A Rigid Body is drawn between two corners and an Angular Vector
+ * is drawn centre-out, so both are span/angle tools - they reach the same
+ * press-drag-release path a Spring or a Polar Vector uses, and their size and
+ * turn are the gesture's, not a constant.
  */
 const DEVICE_CLICK_PLACEMENT_TOOLS = new Set([
-    "dynamics-particle",
-    "dynamics-angular-vector"
+    "dynamics-particle"
 ]);
 import { STATICS_CHILD_TOOLS, STATICS_PLACEMENT_TOOLS, STATICS_SPAN_TOOLS, isBodyAttachedTool, isFreeMomentTool, staticsAttachmentId, staticsInstruction, staticsSpanInstruction } from "../statics/statics-tools.js";
 import { isArcTool, openPolygonSidesPrompt, referenceArcOptions } from "../../../components/layout/toolbar/tool-menus.js";
@@ -1074,20 +1073,11 @@ export function beginOrCompleteGeometry(
             DEVICE_CLICK_PLACEMENT_TOOLS.has(drawingState.activeTool)
         ) {
             const toolId = drawingState.activeTool;
-            const target = toolId === "dynamics-angular-vector" ? objectAtPoint(point) : null;
             createDynamicsFeature(
                 toolId,
                 point,
                 point,
-                {},
-                target && (
-                    target.engineering?.dynamicsType === "dynamics-rigid-body" ||
-                    target.type === "rigid-body" ||
-                    target.type === "point" ||
-                    target.type === "coordinate-system-2d"
-                )
-                    ? { attachedTo: target.id }
-                    : null
+                {}
             );
 
             if (

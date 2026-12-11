@@ -1258,10 +1258,11 @@ export function staticsAttachedStyle(
     body
 ) {
         /*
-         * A Point Force starts heavier than the general line weight.
-         * The choice is made in one place so the creation path, the
-         * factory default and every later read of the style all
-         * agree, and so the value can be changed in one place.
+         * The starting weight, chosen ONCE for every load tool (see
+         * `LOAD_LINE_WIDTH`) - so a Point Force and a Distributed Load dropped
+         * side by side are drawn with the same shaft, and therefore with the
+         * same head. The choice is made in one place so the creation path, the
+         * factory default and every later read of the style all agree.
          */
         const lineWidth =
             staticsForceLineWidth(toolId);

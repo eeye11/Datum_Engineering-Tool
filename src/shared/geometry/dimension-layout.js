@@ -5,8 +5,8 @@ import {
   DEFAULT_CANVAS_FONT_PX,
   SECONDARY_FONT_PX,
   POINTS_PER_MM,
+  TEXT_UNIT_DRAWING_UNITS,
   fontSizeOf,
-  screenPixelsToDrawing,
 } from "../typography/canvas-typography.js";
 
 /*
@@ -174,12 +174,13 @@ export function dimensionArrowMm(style = {}) {
  * THE LABEL'S BOX, IN DRAWING UNITS
  * ============================================================
  *
- * The SIZE of a dimension's number is a canvas font size - screen pixels, from
- * the shared typography system - so the room it takes on the sheet is that
- * screen box divided by the camera. `zoom` therefore appears exactly once, in
- * `screenPixelsToDrawing`, and it is a VIEWPORT conversion, not a change to any
- * stored size: the number measures the same on screen at 25% and at 400%, and
- * the box reserved for it around the dimension is the box that number occupies.
+ * The SIZE of a dimension's number is a canvas font size - a screen pixel size at
+ * 100%, from the shared typography system - and the canvas paints it through the
+ * camera. One canvas font pixel is `TEXT_UNIT_DRAWING_UNITS` drawing units, so
+ * the box the number occupies on the sheet is its type in those units: the SAME
+ * geometry the glyphs are painted from, carried by the camera together. `zoom`
+ * is therefore read but does not reach the box - a viewport change must not
+ * change the drawing's construction, and the box and the glyphs scale in step.
  *
  * WHAT IT REPLACES. The size used to be a POINT size converted to millimetres
  * and then scaled by the camera with the drawing, so the number grew as the
@@ -188,6 +189,8 @@ export function dimensionArrowMm(style = {}) {
  */
 export function dimensionLabelSize(text, state = {}, style = {}) {
   const zoom = Math.max(Number(state?.camera?.zoom) || 1, 0.25);
+
+  void zoom;
 
   const typography = noteTextStyle(style);
 
@@ -224,45 +227,30 @@ export function dimensionLabelSize(text, state = {}, style = {}) {
 
   const lines = String(text || "").split("\n");
 
-  /* The box the number occupies ON SCREEN, at the size the canvas paints it. */
-  const screenWidth = noteTextWidth(text, typography, fontSize);
-  const screenHeight = lines.length * fontSize * typography.lineSpacing;
-
   /*
-   * AND THE SAME BOX IN DRAWING UNITS - the ROOM IT RESERVES ON THE SHEET.
+   * THE BOX THE NUMBER OCCUPIES, IN DRAWING UNITS.
    *
-   * The canvas paints the number at `fontSize` screen pixels, so the space it
-   * really occupies on the sheet is that screen box converted through the
-   * camera (`screenPixelsToDrawing`). This extent joins the dimension's own
-   * construction - how far the number stands off its line, how much room a
-   * deliberate reposition may use - and sizing it from the glyphs the canvas
-   * actually paints is what makes the reserved clearance the space the
-   * glyphs use. The PRINTED figure (`fontPt`) is stated beside it for the
-   * source writer and the panel; the two describe the same number in the
-   * two units their consumers read.
+   * The canvas paints the number at `fontSize x zoom` overlay pixels
+   * (`applyCanvasText`), so the room it takes on the sheet is the type converted
+   * through the one type unit (`noteTextWidth` does that - a canvas font pixel is
+   * `TEXT_UNIT_DRAWING_UNITS` drawing units) and carried by the camera. No
+   * division by the camera, and no second viewport conversion: the box below is
+   * the same box the glyphs occupy, and the camera paints both together.
    */
-  /*
-   * THE CONSTRUCTION'S OWN TYPE HEIGHT - the size the canvas actually paints
-   * at, converted once into drawing units through the camera, because the
-   * stand-off a dimension reserves for its number is the space THAT number
-   * occupies. Sizing it from the printed point figure instead made the canvas
-   * glyph and the reserved box two different heights, which is why a label
-   * came to sit ON its dimension line: the line stood off by a clearance the
-   * glyphs never used.
-   */
-  /*
-   * THE RESERVED TYPE HEIGHT IS THE SCREEN BOX, IN DRAWING UNITS, AT THE 1:1
-   * REFERENCE - deliberately NOT divided by the current zoom. This is a
-   * CONSTRUCTION figure: how much room the dimension reserves for its number
-   * on the sheet. It feeds the line's stand-off and the placement limits, and
-   * a viewport change must not move the drawing's construction - which is
-   * exactly the invariant the zoom suite pins. The zoom conversion happens
-   * when the box is PLACED on screen, never when the room is decided.
-   */
-  const fontWorld = screenPixelsToDrawing(fontSize);
+  const width = noteTextWidth(text, typography, fontSize);
+  const height = lines.length * fontSize * TEXT_UNIT_DRAWING_UNITS * typography.lineSpacing;
 
-  const width = noteTextWidth(text, typography, fontWorld);
-  const height = lines.length * fontWorld * typography.lineSpacing;
+  /*
+   * THE ROOM THE NUMBER RESERVES ON THE SHEET IS THAT SAME BOX - it feeds how far
+   * the number stands off its line and how much room a deliberate reposition may
+   * use, so the clearance is the space the glyphs actually occupy. The PRINTED
+   * figure (`fontPt`) is stated beside it for the source writer and the panel:
+   * the two describe the same number in the two units their consumers read.
+   */
+  const screenWidth = width;
+  const screenHeight = height;
+
+  const fontWorld = Number(fontSize) * TEXT_UNIT_DRAWING_UNITS;
 
   return {
     halfWidth: width / 2,
@@ -314,13 +302,23 @@ export function dimensionLabelSize(text, state = {}, style = {}) {
  * so the screen, the reserved box and the printed figure agree.
  */
 export function dimensionLabelFontWorld(style = {}, zoom = 1) {
+  void zoom;
+
   const stored = Number(style?.fontSize);
   const size = fontSizeOf(
     stored,
     stored === DIMENSION_DEFAULT_FONT_PT ? SECONDARY_FONT_PX : DEFAULT_CANVAS_FONT_PX,
   );
 
-  return screenPixelsToDrawing(size, zoom);
+  /*
+   * THE TYPE UNIT IS A CONSTANT, NOT THE VIEWPORT. The painter sets the number
+   * at `size x zoom` overlay pixels, which is `size` drawing units of type - a
+   * canvas font pixel is `TEXT_UNIT_DRAWING_UNITS` of a drawing unit, and the
+   * camera carries the rest. Dividing by the camera here would shrink the
+   * reserved room as the student zoomed out, which is the drift this function
+   * exists to avoid.
+   */
+  return size * TEXT_UNIT_DRAWING_UNITS;
 }
 
 

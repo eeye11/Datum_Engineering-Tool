@@ -12,7 +12,7 @@ import enggDrawingRenderer from "../../../shared/rendering/renderer.js";
 import { distance } from "../geometry/construction-geometry.js";
 import { drawingState } from "../editor-state.js";
 import { isRectangleLike, objectPoints } from "./hit-testing.js";
-import { isPointLikeType, isSpanShapedType } from "../../../shared/model/feature-types.js";
+import { isPointLikeType, isSpanShapedType, isSupportType, isAreaType } from "../../../shared/model/feature-types.js";
 import enggVessel from "../model/fluids/reservoir-tank.js";
 import enggEquipment from "../model/fluids/inline-equipment.js";
 import enggReducer from "../model/fluids/reducer-expander.js";
@@ -22,24 +22,52 @@ import enggPipeDuct from "../model/fluids/pipe-duct.js";
 import enggFlowArrow from "../model/fluids/flow-arrow.js";
 import enggFluidLevel from "../model/fluids/fluid-level.js";
 import enggFlowArrows from "../model/fluids/flow-arrows.js";
-import { selectionBounds } from "../../../shared/selection/selection-transform.js";
+import { inkOf, selectionBounds, inkRuns } from "../../../shared/selection/selection-transform.js";
+import enggBodyFrames from "../../../shared/geometry/body-frames.js";
+import enggMathModel from "../math/math-model.js";
+
+/*
+ * DO TWO AXIS-ALIGNED RECTANGLES MEET?
+ *
+ * Touching counts, for the same reason a rectangle touching a line's end
+ * selects it: the requirement is "any part of the visible geometry intersects
+ * the selection rectangle", and a shared edge is part of both.
+ */
+function rectangleIntersectsRectangle(a, b) {
+    return !(
+        a.maxX < b.minX ||
+        a.minX > b.maxX ||
+        a.maxY < b.minY ||
+        a.minY > b.maxY
+    );
+}
 
 function pointInsideSelection(
     point,
     selectionBox
 ) {
+    /*
+     * A POINT ON THE BOUNDARY IS INSIDE IT - and the boundary is a floating
+     * point edge, so a point computed as `a + (b - a) / 2` against a rectangle
+     * with edges at the same numbers can be a unit in the last place outside it.
+     * The epsilon is a rounding allowance, not a pick tolerance: it changes no
+     * relationship larger than arithmetic error, so a rectangle that touches an
+     * object selects it and one a thousandth of a unit away does not.
+     */
+    const epsilon = 1e-9;
+
     return (
         point.x >=
-            selectionBox.minX &&
+            selectionBox.minX - epsilon &&
 
         point.x <=
-            selectionBox.maxX &&
+            selectionBox.maxX + epsilon &&
 
         point.y >=
-            selectionBox.minY &&
+            selectionBox.minY - epsilon &&
 
         point.y <=
-            selectionBox.maxY
+            selectionBox.maxY + epsilon
     );
 }
 
@@ -744,10 +772,26 @@ export function objectIntersectsSelection(
     }
 
     /*
-     * A SPAN-SHAPED STATICS BODY: a Beam, Cable or Shaft, a
-     * Connection, and a Varying Distributed Load. Each is a real
-     * line to the selection test.
+     * A SPAN-SHAPED STATICS BODY.
+     *
+     * A BEAM, CABLE or SHAFT is drawn as a BAR of some depth, so a box that
+     * touches ANY PART of the bar - an end cap, a face, or the body itself -
+     * selects it. Testing only the centreline meant a box drawn over most of the
+     * member but not crossing its middle caught nothing, which is the
+     * "you must cover the whole body" report.
+     *
+     * A CONNECTION and the other hairline spans are still tested on the line: a
+     * connection is drawn as a thin span, so its selectable geometry IS the
+     * segment.
      */
+    if (
+        geometry.start &&
+        geometry.end &&
+        (object.type === "beam" || object.type === "cable" || object.type === "shaft")
+    ) {
+        return enggBodyFrames.memberBodyIntersectsBox(object, selectionBox);
+    }
+
     if (
         geometry.start &&
         geometry.end &&
@@ -793,6 +837,42 @@ export function objectIntersectsSelection(
      * `objectPoints` happens to return for a given type.
      */
     /*
+     * A SUPPORT IS TESTED ON THE SYMBOL IT DRAWS, NOT ITS ATTACHMENT.
+     *
+     * A support is "point-like" in the model - it stores a point - but on the
+     * sheet it is a triangle, a ground line, a roller pair or a hatched wall
+     * standing OFF the member it carries, so the only part of it near that point
+     * is the apex. Testing the point alone meant a rectangle over the symbol
+     * - the part the student actually sees, and aims at - found nothing.
+     *
+     * The bounds come from the model's own ink (`supportInkPoints`: the shapes
+     * the painter draws, placed from the same member frame), so any part of the
+     * symbol meeting the rectangle selects the support, and a rectangle on the
+     * member beside it does not.
+     */
+    if (isSupportType(object.type)) {
+        const ink = enggBodyFrames.supportInkPoints(object, drawingState.objects);
+
+        if (ink && ink.length) {
+            const corners = ink.reduce(
+                (bounds, point) => ({
+                    minX: Math.min(bounds.minX, point.x),
+                    maxX: Math.max(bounds.maxX, point.x),
+                    minY: Math.min(bounds.minY, point.y),
+                    maxY: Math.max(bounds.maxY, point.y),
+                }),
+                { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity },
+            );
+
+            if (rectangleIntersectsRectangle(corners, selectionBox)) {
+                return true;
+            }
+        }
+
+        /* Fall through: the attachment point still counts, as it always did. */
+    }
+
+    /*
      * A FEATURE PLACED AT A POINT, BY TRAIT.
      *
      * `pointLike` is asked of the REGISTRY rather than inferred from "it has a
@@ -813,6 +893,27 @@ export function objectIntersectsSelection(
         Number.isFinite(geometry.position.y)
     ) {
         return pointInsideSelection(geometry.position, selectionBox);
+    }
+
+    /*
+     * AN EQUATION IS MEASURED AS THE BLOCK OF WORDS IT DRAWS.
+     *
+     * An equation is a point-like feature in the model - it stores one anchor -
+     * but on the sheet it is a rectangle of type several characters wide. Testing
+     * only the anchor meant a rectangle had to cover the anchor's exact point to
+     * take the equation, and a sweep across the words themselves took nothing.
+     *
+     * The block is the model's own bounds (`mathEquationBounds`) - the same
+     * measurement the selection frame uses - so any part of the words meeting
+     * the rectangle selects the equation, and the rectangle and the frame can
+     * never disagree about where the words are.
+     */
+    if (object.type === "math-equation") {
+        const ink = enggMathModel.mathEquationBounds(object, drawingState);
+
+        if (ink) {
+            return rectangleIntersectsRectangle(ink, selectionBox);
+        }
     }
 
     /*
@@ -1217,22 +1318,92 @@ export function objectIntersectsSelection(
     }
 
     /*
-     * Anything else: it is selected if any of the points the
-     * object is drawn through is in the rectangle. That is the
-     * same generous test the Feature Tree relies on, and it is
-     * what keeps a feature with no special case from becoming
-     * unselectable.
+     * ========================================================
+     * THE UNIVERSAL TEST: ANY PART OF THE DRAWN INK MEETS THE BOX
+     * ========================================================
+     *
+     * Every branch above answers for a feature with a shape the dispatcher
+     * knows specially - a span, a bar, a symbol, a field, a frame. What is left
+     * is every OTHER kind, and the answer for them has to be the same question
+     * asked of the same ink: does any run of the feature's drawn geometry cross
+     * the rectangle, or fall inside it?
+     *
+     * `inkOf` is the ONE description of what a feature is drawn through - the
+     * points the selection frame is measured from - so a rectangle over the ink
+     * takes the feature and one beside it does not. It is a set of RUNS,
+     * because the ink lifts the pen between shapes: a polygon's closing edge is
+     * a real edge, but two unrelated marks must not be joined by an imaginary
+     * line across the middle of the box.
+     *
+     * THE MIDDLE OF A CLOSED SHAPE IS THE SHAPE. A rectangle round a polygon, a
+     * thermal region, a body: the interior is part of what is drawn, so a
+     * rectangle inside the outline takes it. Without this a box drawn entirely
+     * within a large region - which is how a student grabs one - found nothing.
      */
-        return objectPoints(
-            object
-        ).some(
-            point =>
-                pointInsideSelection(
-                    point,
-                    selectionBox
-                )
-        );
+    const runs = inkRuns(inkOf(object, drawingState || {}));
+
+    if (!runs.length) {
+        return false;
     }
+
+    if (
+        runs.some((run) =>
+            run.some((point) => pointInsideSelection(point, selectionBox))
+        )
+    ) {
+        return true;
+    }
+
+    if (
+        runs.some((run) =>
+            polylineIntersectsSelection(run, selectionBox)
+        )
+    ) {
+        return true;
+    }
+
+    /*
+     * AND THE OTHER WAY ROUND: the rectangle is wholly inside a closed outline.
+     *
+     * A big region swallows a small drag with none of its own ink inside it,
+     * which is still the student selecting the region - the same direction of
+     * test a circle has always had.
+     */
+    if (isClosedInk(object) && runs.length === 1 && runs[0].length >= 3) {
+        const outline = runs[0];
+
+        const corners = [
+            { x: selectionBox.minX, y: selectionBox.minY },
+            { x: selectionBox.maxX, y: selectionBox.minY },
+            { x: selectionBox.maxX, y: selectionBox.maxY },
+            { x: selectionBox.minX, y: selectionBox.maxY }
+        ];
+
+        return corners.every((corner) => polygonContainsPoint(corner, outline));
+    }
+
+    return false;
+}
+
+/*
+ * WHETHER A FEATURE'S INK IS A CLOSED OUTLINE, so its interior is ink too.
+ *
+ * Asked of the TYPE, from the shared trait table where it exists, plus the
+ * heat-transfer shapes that are drawn as rectangles. An open shape - a line, a
+ * curve, a span - has no interior, and treating its bounding box as one would
+ * make a diagonal line claim the whole rectangle around it.
+ */
+function isClosedInk(object) {
+    return Boolean(
+        object &&
+            (isAreaType(object.type) ||
+                object.type === "freeform-polygon" ||
+                object.type === "thermal-region" ||
+                object.type === "composite-wall" ||
+                object.type === "fin" ||
+                object.type === "control-volume")
+    );
+}
 
     /*
      * THE PREVIOUS NAME, KEPT AS AN ALIAS.
@@ -1246,20 +1417,36 @@ export function objectIntersectsSelection(
 
 /*
  * ========================================================
- * WHICH FEATURES A SELECTION RECTANGLE TAKES
+ * WHICH FEATURES A SELECTION RECTANGLE TOUCHES
  * ========================================================
  *
- * A feature is taken when its selection box - the rectangle drawn round it
- * when it is selected - lies wholly inside the dragged rectangle. That is the
- * direct reading of "select everything inside the box": dragging a rectangle
- * round a beam takes the beam, its supports and its loads; dragging one that
- * merely crosses the middle of a beam draws no selection around it at all,
- * because part of the feature is left outside and the student cannot tell
- * which of the two answers they meant.
+ * A feature is taken when ANY PART OF ITS DRAWN GEOMETRY meets the dragged
+ * rectangle - not only when the whole of it fits inside.
  *
- * WHAT COUNTS IS THE BOX THE STUDENT SEES, measured by `selectionBounds` -
- * the same rectangle the selection outline and the fit all use - not the
- * weak "one defining point is inside" fallback the old test fell back on.
+ * THE RULE USED TO BE CONTAINMENT, and that is the one thing it must not be.
+ * The brief states it plainly: "select an object whenever any part of its
+ * visible geometry intersects the rectangle" and "do not require the entire
+ * object to fit inside the selection rectangle". A sweep that demanded full
+ * containment made the commonest gesture - a small rectangle dragged across the
+ * middle of a beam, a load or a run of pipe - select NOTHING, because the
+ * feature's own selection box is longer than the box being dragged. The student
+ * then had to enclose the whole feature, which on a full sheet means several
+ * screens of dragging for one object.
+ *
+ * SO THE DECISION IS THE INTERSECTION DISPATCHER'S. `objectIntersectsSelection`
+ * above is the one place that knows what each type is DRAWN as - a span by its
+ * segment, a bar by its depth, a support by its symbol's ink, a load by its
+ * arrow field, a graph by its projected marks, a dimension by its graphics and
+ * its number - so asking it here is what makes a sweep agree with a click. A
+ * second containment rule written beside it was a second answer to the same
+ * question, and it is the answer that was wrong.
+ *
+ * WHAT IT DOES NOT DO is make a box take more than it touches. The dispatcher
+ * tests the ink, so a rectangle beside a feature still takes nothing; a
+ * rectangle that merely crosses the empty interior of a selection box takes
+ * nothing either, because a selection box is not ink. The `featuresInsideSelection`
+ * name is kept because every caller already asks it, and a rename would be
+ * churn rather than a fix.
  *
  * A LOCKED feature still follows the box: locking stops a feature being moved
  * by hand (see `drag.js`), and a rectangle is a sweep across the sheet rather
@@ -1267,7 +1454,7 @@ export function objectIntersectsSelection(
  * down to a locked part of the drawing.
  *
  * A feature with no measurable ink (a pipe assembly, which draws nothing) is
- * never taken: there is no box round nothing.
+ * never taken: there is no ink to have been touched.
  */
 export function featuresInsideSelection(objects, selectionBox) {
     if (!selectionBox) {
@@ -1279,15 +1466,7 @@ export function featuresInsideSelection(objects, selectionBox) {
             return false;
         }
 
-        const box = selectionBounds([object], [object.id], drawingState);
-
-        return Boolean(
-            box &&
-                box.minX >= selectionBox.minX &&
-                box.maxX <= selectionBox.maxX &&
-                box.minY >= selectionBox.minY &&
-                box.maxY <= selectionBox.maxY
-        );
+        return objectIntersectsSelection(object, selectionBox);
     });
 }
 

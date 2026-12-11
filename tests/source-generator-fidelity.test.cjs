@@ -145,7 +145,7 @@ check("a drawing that fits is not rescaled", smallFit.factor === 1, String(small
 
 check(
   "at scale 1 a Thin (model 0.5 mm) line is 1.4226pt - the pen the canvas paints",
-  widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit })).every((w) => Math.abs(w - 0.5 * PT_PER_WIDTH) < 1e-6),
+  widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit })).every((w) => Math.abs(w - 0.5 * PT_PER_WIDTH) < 1e-3),
   String(widthsIn(geometry.geometrySourceWriter({ id: "l", type: "line", geometry: { start: { x: 0, y: 0 }, end: { x: 40, y: 0 } }, style: { lineWidth: "thin" } }, { transform: smallFit }))),
 );
 

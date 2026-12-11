@@ -1,10 +1,15 @@
 import { MATH_SYMBOL_GROUPS } from "../../../../shared/symbols/math-symbol-catalog.js";
-import { noteTextStyle, noteFontPixels, noteTextWidth } from "../../../../shared/typography/note-text-style.js";
+import { noteTextStyle, noteFontPixels, noteTextWidth, noteTextHeight, textHeightOf } from "../../../../shared/typography/note-text-style.js";
+import { textHeightEstimate } from "../../../../shared/typography/canvas-typography.js";
 import {
-  AUXILIARY_FONT_PX,
-  BASE_PIXELS_PER_UNIT,
-  PRIMARY_FONT_PX,
-  fontSizeOf
+  ISO_LETTERING_HEIGHTS,
+  ISO_LINE_SPACING,
+  ISO_ORDINARY_TEXT_HEIGHT,
+  ISO_TEXT_COLOUR,
+  ISO_TYPE_CB_VERTICAL,
+} from "../../../../shared/typography/engineering-lettering.js";
+import {
+  PRIMARY_FONT_PX
 } from "../../../../shared/typography/canvas-typography.js";
 
 
@@ -77,7 +82,13 @@ export const ANNOTATE_KINDS = {
   },
   label: {
     label: "Label",
-    geometric: false,
+    /*
+     * A LABEL IS GEOMETRIC SINCE THE TWO-CLICK WORKFLOW: the first click is the
+     * ANCHOR on the feature it names (snapped), the second click is where the
+     * TEXT sits, and a leader is drawn between the two. It is still a TARGETED
+     * kind, so the anchor click records the feature the label belongs to.
+     */
+    geometric: true,
     targeted: true,
     text: "A"
   },
@@ -438,16 +449,20 @@ export function createAnnotate({
     /*
      * THE ANNOTATION'S TYPE, FROM THE SHARED SYSTEM.
      *
-     * A note, a label, a leader, a callout and a symbol are PRIMARY canvas text
-     * (16 px). A TABLE is the intentional exception: its cells are compact
-     * auxiliary information inside a grid, so it starts at the auxiliary role
-     * (12 px). Either is the system's decision, not this factory's, and a
-     * `style.fontSize` passed in - the student's own size - wins.
+     * Every kind that carries ordinary engineering lettering starts at the ISO
+     * 3098-1 ordinary height - 2.5 mm of DRAWING UNITS (see
+     * `engineering-lettering.js`) - with a plain upright sans face, normal weight
+     * and black ink. A TABLE is the intentional exception: its cells are compact
+     * auxiliary information inside a grid, so it starts one step down (1.8 mm).
+     * Either is the system's decision, not this factory's, and a style the
+     * student has chosen (`style`) wins.
      */
     style: {
-      fontSize: kind === "table" ? AUXILIARY_FONT_PX : PRIMARY_FONT_PX,
-      stroke: "#000000",
+      height: kind === "table" ? ISO_LETTERING_HEIGHTS[0] : ISO_ORDINARY_TEXT_HEIGHT,
+      fontFamily: ISO_TYPE_CB_VERTICAL.fontFamily,
+      stroke: ISO_TEXT_COLOUR,
       align: kind === "callout" ? "center" : "left",
+      lineSpacing: ISO_LINE_SPACING,
       arrowhead: ["arrow", "leader", "callout"].includes(kind) ? "closed" : "none",
       leaderStyle: "straight",
       ...style
@@ -723,6 +738,20 @@ export function leaderPathPoints(annotation) {
     return [];
   }
 
+  /*
+   * A LABEL'S PEN RUNS TO ITS TEXT, NOT TO ITS OLD `end`.
+   *
+   * A label's text is moved on its own (the text handle) while its anchor stays
+   * put, so the pen has to follow `position` - the words' current place. If it
+   * read `end`, the leader would stay glued to wherever the text was when the
+   * label was made and the words would drift off the end of it. Every other kind
+   * draws to `end`, which is its own stated endpoint.
+   */
+  const end =
+    annotation?.annotateKind === "label" && geometry.position
+      ? geometry.position
+      : geometry.end;
+
   const bends = Array.isArray(geometry.bends) ? geometry.bends : [];
 
   return [
@@ -730,7 +759,7 @@ export function leaderPathPoints(annotation) {
     ...bends.filter(
       (bend) => bend && Number.isFinite(bend.x) && Number.isFinite(bend.y)
     ),
-    geometry.end
+    end
   ];
 }
 
@@ -808,9 +837,13 @@ export function removeLeaderBend(annotation, index) {
 
 /*
  * Whether this annotation's kind carries a bendable path.
+ *
+ * A LABEL CARRIES ONE TOO since the two-click workflow: its pen runs from the
+ * anchor to the text, and bending it is the same edit a leader's bends are - so
+ * the student can route it around the drawing instead of through it.
  */
 export function hasLeaderPath(kind) {
-  return kind === "leader" || kind === "callout";
+  return kind === "leader" || kind === "callout" || kind === "label";
 }
 
 /*
@@ -875,10 +908,13 @@ export function labelLeaderGap(annotation, options = {}) {
   }
 
   /*
-   * THE SIZE THE LABEL IS DRAWN AT - a canvas font size, from the shared
-   * typography rules rather than a private 12.
+   * THE SIZE THE LABEL IS DRAWN AT - its type height, from the shared
+   * lettering rules rather than a private constant.
    */
-  const fontSize = fontSizeOf(Number(annotation.style?.fontSize), PRIMARY_FONT_PX);
+  const fontSize = textHeightOf(
+    annotation.style,
+    Number(annotation.style?.fontSize) || PRIMARY_FONT_PX,
+  );
 
   /*
    * THE WORLD LENGTH OF ONE FONT PIXEL.
@@ -1048,60 +1084,93 @@ export function translateAnnotation(annotation, dx, dy) {
 /*
  * WHERE AN ANNOTATION'S WORDS ARE, IN DRAWING UNITS.
  *
- * THE TYPE IS A SCREEN SIZE AND THE POSITION IS A DRAWING ONE, so the room the
- * words take on the sheet is the screen box DIVIDED BY THE CAMERA. That is why
- * `zoom` appears here at all: it is not resizing the text, it is converting a
- * screen measurement into the drawing units that every box in this model is
- * stated in (Fit, the selection frame, the hit test, box selection).
+ * THE TYPE IS A DRAWING LENGTH NOW, so the box round it is a DRAWING box: the
+ * font size, the line height and the width estimate are all in the same units as
+ * the anchor, and NO camera is involved. That is what keeps the selection frame
+ * on the words at every zoom - the frame and the glyphs are one geometry,
+ * carried by the camera together.
  *
- * WHAT IT REPLACES. This used to call `noteFontPixels(style, zoom)`, which
- * multiplied the size by `sqrt(zoom)` - so at 200% it reserved a box for text
- * 1.41 times its drawn size while the glyphs themselves had stopped scaling at
- * all. The box was then further divided by the camera, which is what made the
- * click target and the selection frame disagree with the text they describe.
+ * IT USED TO DIVIDE BY THE CAMERA. Text was painted at a fixed SCREEN size, so
+ * its box had to be converted back into drawing units by `/ (BASE * zoom)`. When
+ * text started scaling with the drawing (see `textScale` in `svg-primitives.js`)
+ * that division became the drift: at 25% the box reserved four times the room
+ * the tiny words actually took, and at 400% a quarter of it - the frame detached
+ * from the text.
+ *
+ * `state` is accepted and unused: nothing here depends on the camera any more.
  */
 export function textBoundsOf(annotation, state = {}) {
+  void state;
+
   if (!annotation || annotation.visible === false) return null;
   if (annotation.annotateKind === "callout") return calloutBox(annotation, state);
+
   const at = annotation.geometry?.position || annotation.geometry?.end || annotation.geometry?.start;
   const text = displayTextOf(annotation);
+
   if (!at || !text) return null;
-  const zoom = Math.max(Number(state.camera?.zoom) || 1, 0.25);
-  const scale = BASE_PIXELS_PER_UNIT * zoom;
+
   const typography = noteTextStyle(annotation.style);
-  const font = noteFontPixels(annotation.style, zoom);
-  const lines = String(text).split("\n");
+  const font = noteFontPixels(annotation.style);
   const isNote = annotation.annotateKind === "note";
-  const width = noteTextWidth(text, annotation.style, font) / scale;
-  const lineHeight = font * (isNote ? typography.lineSpacing : 1.2);
-  const height = font * 1.2 + (lines.length - 1) * lineHeight;
+
+  /*
+   * A DRAWING length, in the unit the glyphs occupy: the widest line measured by
+   * the SAME estimate the canvas lays the note out with, and the block's height
+   * from the note's own line spacing. No padding is added - the estimate already
+   * errs generous by a character-width factor (`textWidthEstimate`), and a box
+   * measured around its own words is what keeps the frame on the ink.
+   */
+  const width = noteTextWidth(text, annotation.style, font);
+  const height = isNote
+    ? noteTextHeight(text, annotation.style, font)
+    : textHeightEstimate(text, font, { lineSpacing: 1.2 });
+
   const align = annotation.style?.align;
   const indent = isNote ? typography.indent : 0;
+
   const left = at.x + indent - (align === "center" ? width / 2 : align === "right" ? width : 0);
-  const padding = 3 / scale;
-  return { minX: left - padding, maxX: left + width + padding,
-    minY: at.y - height / 2 / scale - padding, maxY: at.y + height / 2 / scale + padding };
+
+  return {
+    minX: left,
+    maxX: left + width,
+    minY: at.y - height / 2,
+    maxY: at.y + height / 2,
+  };
 }
 
 /*
  * A CALLOUT'S BALLOON, in drawing units.
  *
- * The box is sized to the words it holds - in SCREEN pixels, divided by the
- * camera as above - so a callout is the same size relative to its text at every
- * zoom, and a circle stays a circle at every zoom (its radius is derived from
- * one square measurement, not from two independently rounded ones).
+ * THE BOX IS A DRAWING BOX, LIKE THE WORDS IT HOLDS. The font size, the width
+ * estimate and the margins are all drawing lengths, so no camera is divided out:
+ * the balloon and the glyphs are one geometry and the camera carries both, which
+ * is what keeps the box round the words at every zoom.
+ *
+ * A circle's radius is derived from one square measurement, so it stays a circle
+ * at every zoom (two independently rounded half-sizes would not).
  */
 export function calloutBox(annotation, state = {}) {
+  void state;
+
   const at = annotation.geometry?.end || annotation.geometry?.position;
   if (!at) return null;
-  const zoom = Math.max(Number(state.camera?.zoom) || 1, 0.25);
-  const scale = BASE_PIXELS_PER_UNIT * zoom;
-  const font = noteFontPixels(annotation.style, zoom);
+
+  const font = noteFontPixels(annotation.style);
   const text = displayTextOf(annotation);
-  let width = Math.max(20, noteTextWidth(text, annotation.style, font) + 10) / scale;
-  let height = Math.max(20, String(text).split("\n").length * font * 1.2 + 6) / scale;
-  if (annotation.style?.calloutShape === "circle") width = height = Math.hypot(width,height);
-  return {minX:at.x-width/2,maxX:at.x+width/2,minY:at.y-height/2,maxY:at.y+height/2};
+  const lines = String(text).split("\n").length;
+
+  let width = Math.max(20, noteTextWidth(text, annotation.style, font) + 10);
+  let height = Math.max(20, lines * font * 1.2 + 6);
+
+  if (annotation.style?.calloutShape === "circle") width = height = Math.hypot(width, height);
+
+  return {
+    minX: at.x - width / 2,
+    maxX: at.x + width / 2,
+    minY: at.y - height / 2,
+    maxY: at.y + height / 2,
+  };
 }
 
 export function boundsOf(annotation, state = {}) {  if (!annotation || !annotation.geometry) {

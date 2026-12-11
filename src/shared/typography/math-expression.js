@@ -74,6 +74,35 @@ export const MATH_SYMBOLS = Object.freeze({
   infty: "∞",
   partial: "∂",
   nabla: "∇",
+  int: "∫",
+  iint: "∬",
+  oint: "∮",
+  sum: "∑",
+  prod: "∏",
+  sqrt: "√",
+  cbrt: "∛",
+  cdots: "⋯",
+  dots: "…",
+  mp: "∓",
+  div: "÷",
+  in: "∈",
+  notin: "∉",
+  subset: "⊂",
+  cup: "∪",
+  cap: "∩",
+  forall: "∀",
+  exists: "∃",
+  therefore: "∴",
+  rightarrow: "→",
+  leftarrow: "←",
+  Rightarrow: "⇒",
+  Leftrightarrow: "⇔",
+  equiv: "≡",
+  sim: "∼",
+  cong: "≅",
+  ll: "≪",
+  gg: "≫",
+  ldots: "…",
   cdot: "·",
   times: "×",
   pm: "±",
@@ -204,6 +233,58 @@ export function parseMathExpression(input) {
         });
 
         index = group.next;
+        continue;
+      }
+
+      /*
+       * A FRACTION: `\frac{a}{b}` - numerator over denominator.
+       *
+       * It is its own run type because a fraction is not a symbol followed by
+       * text: the two groups are drawn stacked, and both the canvas and the
+       * writer must know which is which. Its halves are parsed in turn, so a
+       * fraction may contain scripts, commands or another fraction.
+       */
+      if (name === "frac" || name === "dfrac" || name === "tfrac") {
+        const numerator = readGroup(source, index + command.length);
+        const denominator = readGroup(source, numerator.next);
+
+        runs.push({
+          type: "frac",
+          numerator: parseMathExpression(numerator.value),
+          denominator: parseMathExpression(denominator.value),
+        });
+
+        index = denominator.next;
+        continue;
+      }
+
+      /*
+       * A ROOT: `\sqrt{x}`, or `\sqrt[n]{x}` with an index.
+       *
+       * The optional `[...]` index is read first; without one the root is a
+       * plain square root. The radicand is parsed so it may hold scripts too.
+       */
+      if (name === "sqrt" || name === "cbrt") {
+        let cursor = index + command.length;
+        let rootIndex = null;
+
+        const optional = /^\s*\[([^\]]*)\]/.exec(source.slice(cursor));
+
+        if (optional) {
+          rootIndex = parseMathExpression(optional[1]);
+          cursor += optional[0].length;
+        }
+
+        const radicand = readGroup(source, cursor);
+
+        runs.push({
+          type: "root",
+          index: rootIndex,
+          value: parseMathExpression(radicand.value),
+          kind: name,
+        });
+
+        index = radicand.next;
         continue;
       }
 

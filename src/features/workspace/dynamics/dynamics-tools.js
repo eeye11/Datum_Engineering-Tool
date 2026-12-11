@@ -117,7 +117,17 @@ export const DYNAMICS_CHILD_TOOLS = {
     "dynamics-angular-vector": {
         label: "Angular Vector",
         type: "dynamics-angular-vector",
-        placement: "point"
+
+        /*
+         * DRAWN CENTRE-OUT, LIKE A PULLEY.
+         *
+         * The press is the rotation's centre and the drag's release is a point
+         * on the circle, so the RADIUS comes from how far the student dragged
+         * and the START ANGLE from which way they dragged. That is the "define
+         * magnitude and angle through the placement" workflow: nothing is fixed
+         * at a default, and the symbol's size and turn are the gesture's.
+         */
+        placement: "angle"
     },
 
     "dynamics-spring": {

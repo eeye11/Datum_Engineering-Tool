@@ -43,6 +43,7 @@ import {
   SECONDARY_FONT_PX,
   fontSizeOf,
 } from "../../typography/canvas-typography.js";
+import enggDrawingState from "../../model/drawing-state.js";
 
 let closeCurrent = null;
 
@@ -179,7 +180,10 @@ export function openDimensionTextEditor({
 
     const width = Math.max(
       90,
-      noteTextWidth(input.value || " ", typography, font) + 18,
+      noteTextWidth(input.value || " ", typography, font) *
+        (Number(enggDrawingState.BASE_PIXELS_PER_UNIT) || 1) *
+        (Number(state?.camera?.zoom) || 1) +
+        18,
     );
     const height = Math.max(font * 1.6, font * typography.lineSpacing + 10);
 

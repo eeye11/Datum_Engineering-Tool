@@ -1,5 +1,6 @@
 /* Engineering drawing body frames - the local geometry every attachment reads. */
 import { BEAM_HALF_DEPTH, SUPPORT_FACE_CLEARANCE } from "../rendering/latex/symbol-sizes.js";
+import { drawnSupportSize, supportSymbol } from "../rendering/latex/support-symbol.js";
 /*
  * A support is attached to a BODY at a point on its centreline, and is
  * drawn on the OUTSIDE of that body. Both halves of that sentence
@@ -33,8 +34,8 @@ import { BEAM_HALF_DEPTH, SUPPORT_FACE_CLEARANCE } from "../rendering/latex/symb
  *
  * The value is the SHARED table's (`BEAM_HALF_DEPTH` in
  * `rendering/latex/symbol-sizes.js`), which the beam factory stores as
- * `depth: 12` and both the canvas and the source writer draw with. It used to
- * be a private `3` here, which is half the bar the rest of the application
+ * `depth: 6` and both the canvas and the source writer draw with. It used to
+ * be a private `3` here, which was half the bar the rest of the application
  * drew: a support placed on an un-resized beam was asked to start from a face
  * three units inside the bar it is meant to clear, and a fixed support's wall
  * was buried inside the beam by the same amount.
@@ -479,32 +480,72 @@ function supportPlacement(
     const side = defaultSide(frame, flipped);
 
     if (options.fixed === true) {
+        /*
+         * A FIXED SUPPORT STANDS ON THE MEMBER'S THICKNESS-END FACE, TURNED.
+         *
+         * A fixed end is where the member STOPS, so the support's contact line
+         * must lie ACROSS the member's THICKNESS at its END - the cap face -
+         * not on one of the long side faces, not at the midpoint, and not a
+         * clearance away. The symbol is therefore not moved or resized: it is
+         * TURNED as one rigid object about its contact point so that `+u` (the
+         * direction its hatching runs) points AWAY from the body along the
+         * member's own axis, and `+v` (its wall) runs along the member's normal
+         * - i.e. across the cap.
+         *
+         * The attachment is already at an end (the tool snaps a fixed support to
+         * the nearest end), but the END ITSELF is what is used here, so a support
+         * built into either end gets the right face even if its click drifted.
+         * The only positional adjustment is the contact point landing on the cap
+         * centre; no symbol length, hatch spacing or spacing is touched.
+         */
         const atStart = positionOn(frame, attachment) <= frame.length / 2;
+
+        /* Outward ALONG the member, past the end: `-t` at the start, `+t` at the end. */
         const sign = atStart ? -1 : 1;
 
+        /* The centre of the thickness-end cap: the end point itself. */
+        const render = atStart
+            ? { x: frame.start.x, y: frame.start.y }
+            : { x: frame.end.x, y: frame.end.y };
+
         /*
-         * THE WALL IS ON THE MEMBER'S FACE. The render point is the
-         * attachment pushed OUT to the face along the member's normal -
-         * so a wall drawn across the face sits exactly on it, not a
-         * clearance beyond, and not buried along the centreline.
+         * THE HATCHING'S OUTWARD DIRECTION - away from the body, past the end.
+         *
+         * A LEVELLED BEAM KEEPS THE CONVENTIONAL SUPPORT: with the member level
+         * and the support at its left end, this is the world `-x` the symbol was
+         * always drawn with (hatching to decreasing x), and the local frame below
+         * turns the symbol so its wall stays upright on paper - exactly the
+         * symbol as it was, standing on the beam's thickness end. On any other
+         * attitude the same derivation simply carries that turn round with the
+         * beam, which is the rigid rotation a fixed end needs.
          */
-        const render = {
-            x: attachment.x + frame.normal.x * side * frame.halfDepth,
-            y: attachment.y + frame.normal.y * side * frame.halfDepth
-        };
+        const axis = { x: frame.tangent.x * sign, y: frame.tangent.y * sign };
+
+        /*
+         * THE WALL'S SPAN - along the member's normal, i.e. across its cap.
+         * The sign is chosen so the symbol's local frame is RIGHT-HANDED in
+         * world terms (`across` is `axis` turned a quarter the same way
+         * `supportFrameFor` turns it), which is what makes the hatching lead the
+         * wall rather than trail it.
+         */
+        const across = { x: -axis.y, y: axis.x };
 
         return {
-            attachment: { ...attachment }, render, side,
-            distance: positionOn(frame, attachment), frame,
-            orientation: Math.atan2(frame.tangent.y * sign, frame.tangent.x * sign)
+            attachment: { ...attachment },
+            render,
+            side,
+            distance: positionOn(frame, attachment),
+            frame,
+            axis,
+            across,
+            orientation: Math.atan2(axis.y, axis.x)
         };
     }
 
     /*
      * The offset from the centreline out to the member's own face, and a little
-     * beyond it so a triangular symbol sits clear of the drawn body. A FIXED
-     * support sits ON the face - no clearance - because its wall is the end of
-     * the member rather than a mark beside it.
+     * beyond it so a triangular symbol sits clear of the drawn body. (The fixed
+     * support returns above, on the member's end cap, with no standoff.)
      */
     const standoff =
         frame.halfDepth +
@@ -577,18 +618,26 @@ function supportAngle(
  * size grip and the hit test so the symbol and the things that grip it cannot
  * disagree.
  *
- *   ATTACHED   the member's outward normal - the side the symbol hangs - and
- *              the CONTACT POINT on the member's face (the render point
- *              stepped back by the clearance). A fixed support's wall sits ON
- *              the face, so its contact is its render point.
+ *   ATTACHED   the member's outward direction and the CONTACT POINT on the
+ *              member's face (the render point stepped back by the clearance).
+ *              A pin, roller and smooth support hang on the LOWER face:
+ *              `out` is the member's normal on the side that faces DOWN THE
+ *              SHEET, and `across` runs along the member. A fixed support is
+ *              the exception - its wall sits on the member's end cap with
+ *              `out` along the member axis and `across` across its thickness.
  *
- *   FREE       the stored angle, which is a SCREEN angle: down the sheet is
- *              +90 degrees. A support the student has not turned (0) hangs
- *              straight down, so it is drawn upright - apex up, ground below -
- *              exactly as it is under a level member. Any other angle is the
- *              student's own facing, honoured as it is.
+ *   FREE       the stored angle, in DEGREES, read as a WORLD direction and
+ *              taken to be the side the symbol HANGS. World y grows UP, so
+ *              "down the sheet" is -y and an unturned support - the factory's
+ *              0, and what a drawing saved before it was ever turned says -
+ *              hangs straight down. This is the same convention the attachment
+ *              factory writes and the source writer reads, so a free support
+ *              is the same way up in the drawing and in its generated source.
  *
- * The result is a unit vector and a contact point, in world coordinates. A
+ * `out` and `across` ARE UNIT WORLD VECTORS in the same right-handed sense
+ * the painter draws with: a world point is `contact + out * u + across * v`.
+ *
+ * The result is a unit frame and a contact point, in world coordinates. A
  * support with no usable position answers null.
  */
 function supportFrameFor(
@@ -630,32 +679,51 @@ function supportFrameFor(
               )
             : null;
 
+        const fixed = object.type === "fixed-support";
+
+        /*
+         * OUT AND ACROSS DEPEND ON THE SUPPORT KIND.
+         *
+         * A TRIANGLE PIN / ROLLER (and a smooth support) hangs ACROSS the
+         * member, on its LOWER face: the side is chosen by `defaultSide`, and
+         * `flipped` turns it to the other side. `out` is that side of the
+         * member's normal and `across` runs ALONG the member.
+         *
+         * A FIXED support stands on the member's THICKNESS-END FACE, turned as
+         * one rigid symbol. Its `out` - the direction the symbol's +u runs,
+         * where the hatching goes - is the member's AXIS pointing out PAST the
+         * end (the placement's `axis`), and its `across` - the wall's span - is
+         * the member's NORMAL, so the wall lies along the cap and the hatching
+         * runs away from the body, on any beam attitude and at either end.
+         */
         const side = defaultSide(frame, geometry.flipped === true);
 
-        const out = {
-            x: frame.normal.x * side,
-            y: frame.normal.y * side
-        };
+        const out = fixed && placement?.axis
+            ? { x: placement.axis.x, y: placement.axis.y }
+            : { x: frame.normal.x * side, y: frame.normal.y * side };
 
-        const fixed = object.type === "fixed-support";
+        const across = fixed && placement?.across
+            ? { x: placement.across.x, y: placement.across.y }
+            : { x: -out.y, y: out.x };
 
         /*
          * THE CONTACT POINT IS THE MEMBER'S FACE, FOR EVERY SUPPORT.
          *
-         * `render` is half the member's depth out from its centreline, which IS
-         * the face; a fixed support's `render` is the face already (its
-         * placement puts it there). The apex - the triangle's tip or the wall's
-         * near end - therefore lands ON the face, so the symbol touches the
-         * body it supports rather than floating a gap below it.
+         * A triangle rests on a side face (the placement's `render` is half the
+         * depth out from the centreline). A FIXED support's placement `render`
+         * is the END point itself - the centre of the thickness-end cap - so its
+         * wall sits on that cap. THE PLACEMENT IS USED, not the stored
+         * `geometry.position`: a support saved before the fixed-end rule changed
+         * would otherwise keep its old face, and the canvas would draw it off the
+         * beam while the source writer (which recomputes) put it right.
          */
-        const face = render;
+        const face = placement?.render || render;
 
         const inset = fixed ? 0 : SUPPORT_CLEARANCE;
 
         return {
             out,
-            /* See the free-support note below: `across` is the base on paper. */
-            across: { x: out.y, y: -out.x },
+            across,
             contact: {
                 x: face.x - out.x * inset,
                 y: face.y - out.y * inset
@@ -664,39 +732,306 @@ function supportFrameFor(
         };
     }
 
-    /* A FREE SUPPORT. Its stored angle is a screen angle; 0 means "down". */
-    const stated = Number(geometry.orientation);
-
-    /*
-     * A SUPPORT THE STUDENT HAS NOT TURNED IS UPRIGHT.
-     *
-     * The symbol is drawn by `appendSupportSymbol` from an angle where 0 is
-     * ACROSS the sheet (`out = (cos, sin)`), while the symbol's own convention
-     * is "0 means down". Treating a stored 0 as `sin(0) = 0` therefore gave a
-     * horizontal `out` - a free support laid on its side - so an unturned one
-     * takes the "down the sheet" direction here, exactly as the painter does.
-     */
-    const radians =
-        Number.isFinite(stated) && stated !== 0 ? stated : Math.PI / 2;
-
-    const out = { x: Math.cos(radians), y: Math.sin(radians) };
+    /* A FREE SUPPORT answers with `freeSupportOut`, the same rule the writer uses. */
+    const out = freeSupportOut(geometry);
 
     return {
         out,
-        /*
-         * `across` IS THE BASE DIRECTION ON PAPER.
-         *
-         * A world point is `contact + out * u + across * v` with y growing UP,
-         * and the painter draws the symbol in SCREEN space (y growing down)
-         * before projecting it. To land on the same pixel, the world `across`
-         * has its vertical component negated relative to the screen
-         * perpendicular - without that, a base that should be horizontal came
-         * out mirrored about the symbol's axis.
-         */
-        across: { x: out.y, y: -out.x },
+        across: { x: -out.y, y: out.x },
         contact: { x: render.x, y: render.y },
         placement: null
     };
+}
+
+/*
+ * THE OUTWARD DIRECTION OF A FREE SUPPORT, in WORLD terms.
+ *
+ * `orientation` is a SCREEN angle in DEGREES: down the sheet is +90 (the same
+ * convention the source writer states), and a stored 0 - the factory's seed -
+ * means "not turned yet", which is also down. So an unturned support hangs
+ * straight down, upright - apex up, ground below - exactly as it is under a
+ * level member, and any other angle is the student's own facing.
+ *
+ * Screen y grows DOWN and world y grows UP, so the screen `(cos, sin)` is
+ * carried into world coordinates with the vertical part negated. Read as
+ * radians instead of degrees, the default was a quarter turn the wrong way and
+ * a free pin was drawn on its side.
+ *
+ * This is the ONE definition: `supportFrameFor`, the canvas, the selection box
+ * and the hit test all read it - and the source writer states the same rule -
+ * so the sheet and its generated code cannot disagree.
+ */
+function freeSupportOut(geometry) {
+    const stated = Number(geometry?.orientation);
+
+    /* "Not turned" and "down" are the same facing, at +90 screen degrees. */
+    const degrees =
+        Number.isFinite(stated) && stated !== 0 ? stated : 90;
+
+    const radians = (degrees * Math.PI) / 180;
+
+    /* A screen direction, carried into world terms: screen y grows DOWN. */
+    return { x: Math.cos(radians), y: -Math.sin(radians) };
+}
+
+/*
+ * ========================================================
+ * A SUPPORT'S INK, IN WORLD COORDINATES
+ * ========================================================
+ *
+ * The points the painter actually draws - the body's shape, its ground and
+ * hatching, a roller's wheels, a fixed wall and its hatching - turned into the
+ * sheet's own coordinates from the SAME frame and the SAME symbol table the
+ * canvas renders. Used by the watchful bits that must agree with the picture:
+ *
+ *   selection bounds   the square drawn round a selected support
+ *   box hit-testing    whether a dragged rectangle covers it
+ *
+ * A symbol is smooth between its corners (lines, polygons, circles), so the
+ * four corners of each shape are not enough on their own; the extremes of a
+ * circle are its centre plus/minus its radius on each axis, and a polygon's
+ * corners are its vertices. Everything is measured from the shapes, so a new
+ * part of a symbol is enclosed without this list being edited.
+ *
+ * The pen is added as a margin: a stroke is drawn either side of its path, so
+ * the ink reaches half a pen beyond the geometry.
+ */
+function supportInkPoints(object, objects = []) {
+    const frame = supportFrameFor(object, objects);
+
+    if (!frame) {
+        return null;
+    }
+
+    const geometry = object?.geometry || {};
+
+    const symbol = supportSymbol(
+        object.type,
+        drawnSupportSize(geometry.supportSize)
+    );
+
+    const at = (u, v) => ({
+        x: frame.contact.x + frame.out.x * u + frame.across.x * v,
+        y: frame.contact.y + frame.out.y * u + frame.across.y * v
+    });
+
+    const points = [];
+
+    symbol.lines.forEach((line) => {
+        points.push(at(line.from.u, line.from.v), at(line.to.u, line.to.v));
+    });
+
+    symbol.polygons.forEach((polygon) => {
+        polygon.points.forEach((corner) => points.push(at(corner.u, corner.v)));
+    });
+
+    symbol.circles.forEach((circle) => {
+        const centre = at(circle.centre.u, circle.centre.v);
+
+        /* A circle's extremes are its centre plus/minus its radius on each axis. */
+        const reach = Math.abs(Number(circle.radius)) || 0;
+
+        points.push(
+            { x: centre.x - reach, y: centre.y - reach },
+            { x: centre.x + reach, y: centre.y + reach },
+            { x: centre.x - reach, y: centre.y + reach },
+            { x: centre.x + reach, y: centre.y - reach }
+        );
+    });
+
+    if (!points.length) {
+        return null;
+    }
+
+    return points;
+}
+
+/*
+ * ========================================================
+ * A MEMBER'S SELECTABLE BODY - THE BAR, NOT JUST THE LINE
+ * ========================================================
+ *
+ * A Beam, Cable and Shaft are drawn as a BAR of some depth around their
+ * centreline, not as a hairline. Selection used to test only the CENTRELINE,
+ * which meant a click or a box had to land within a few pixels of an invisible
+ * line down the middle of the member: clicking the visible top or bottom EDGE
+ * missed it (the edge is half a depth away, and at higher zoom the click
+ * tolerance shrinks below that), and a selection box drawn over most of the
+ * bar but not crossing the centreline caught nothing. That is the "you must
+ * cover the whole body / click the exact centre" report.
+ *
+ * These test what is DRAWN: a click anywhere within `halfDepth + tolerance` of
+ * the centreline, and a box that touches the bar's rectangle (the centreline
+ * grown by `halfDepth`). The geometry is not enlarged - only the test now
+ * matches the ink.
+ */
+
+/* Distance from a point to a segment, in the sheet's own units. */
+function distanceToCenterline(point, frame) {
+    const dx = frame.end.x - frame.start.x;
+    const dy = frame.end.y - frame.start.y;
+    const lengthSquared = dx * dx + dy * dy;
+
+    if (!(lengthSquared > 1e-12)) {
+        return Math.hypot(point.x - frame.start.x, point.y - frame.start.y);
+    }
+
+    const t = Math.max(
+        0,
+        Math.min(
+            1,
+            ((point.x - frame.start.x) * dx + (point.y - frame.start.y) * dy) /
+                lengthSquared
+        )
+    );
+
+    return Math.hypot(
+        point.x - (frame.start.x + dx * t),
+        point.y - (frame.start.y + dy * t)
+    );
+}
+
+/*
+ * Is a point on the member's DRAWN bar?
+ *
+ * True within `halfDepth + tolerance` of the centreline - so any point on the
+ * bar's body, its faces and its edges counts, not just its middle line.
+ */
+function memberBodyContainsPoint(object, point, tolerance = 0) {
+    if (!object || !point || !isPoint(point)) {
+        return false;
+    }
+
+    const frame = frameOf(object);
+
+    if (!frame) {
+        return false;
+    }
+
+    const reach = frame.halfDepth + Math.max(0, Number(tolerance) || 0);
+
+    return distanceToCenterline(point, frame) <= reach;
+}
+
+/*
+ * Does a box touch the member's DRAWN bar?
+ *
+ * The bar is the centreline grown by `halfDepth`, so this asks whether the box
+ * meets that rectangle - either a cap end, a face, or the body itself. A box
+ * that covers part of the bar selects the member; it never has to cover it.
+ */
+function memberBodyIntersectsBox(object, box) {
+    if (
+        !object ||
+        !box ||
+        !Number.isFinite(box.minX) ||
+        !Number.isFinite(box.maxX) ||
+        !Number.isFinite(box.minY) ||
+        !Number.isFinite(box.maxY)
+    ) {
+        return false;
+    }
+
+    const frame = frameOf(object);
+
+    if (!frame) {
+        return false;
+    }
+
+    /* The four corners of the bar: the centreline ends pushed out by halfDepth. */
+    const dx = frame.end.x - frame.start.x;
+    const dy = frame.end.y - frame.start.y;
+    const length = Math.hypot(dx, dy);
+
+    if (!(length > 1e-9)) {
+        return false;
+    }
+
+    const nx = (-dy / length) * frame.halfDepth;
+    const ny = (dx / length) * frame.halfDepth;
+
+    const corners = [
+        { x: frame.start.x + nx, y: frame.start.y + ny },
+        { x: frame.end.x + nx, y: frame.end.y + ny },
+        { x: frame.end.x - nx, y: frame.end.y - ny },
+        { x: frame.start.x - nx, y: frame.start.y - ny },
+    ];
+
+    const inside = (p) =>
+        p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY;
+
+    if (corners.some(inside)) {
+        return true;
+    }
+
+    /*
+     * A box wholly inside the bar still touches it: test each box corner
+     * against the bar's outline, and each bar edge against the box edges.
+     */
+    const boxCorners = [
+        { x: box.minX, y: box.minY },
+        { x: box.maxX, y: box.minY },
+        { x: box.maxX, y: box.maxY },
+        { x: box.minX, y: box.maxY },
+    ];
+
+    const side = (a, b, c) =>
+        (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+    const withinBar = (p) => {
+        let sign = 0;
+
+        for (let i = 0; i < corners.length; i += 1) {
+            const c = side(corners[i], corners[(i + 1) % corners.length], p);
+
+            if (Math.abs(c) < 1e-9) {
+                continue;
+            }
+
+            const s = c > 0 ? 1 : -1;
+
+            if (sign === 0) {
+                sign = s;
+            } else if (s !== sign) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    if (boxCorners.some(withinBar)) {
+        return true;
+    }
+
+    /* A bar edge crossing a box edge - the remaining way the two can meet. */
+    const segmentsCross = (a, b, c, d) => {
+        const d1 = side(c, d, a);
+        const d2 = side(c, d, b);
+        const d3 = side(a, b, c);
+        const d4 = side(a, b, d);
+
+        return (
+            ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+            ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+        );
+    };
+
+    for (let i = 0; i < corners.length; i += 1) {
+        const a = corners[i];
+        const b = corners[(i + 1) % corners.length];
+
+        for (let j = 0; j < boxCorners.length; j += 1) {
+            const c = boxCorners[j];
+            const d = boxCorners[(j + 1) % boxCorners.length];
+
+            if (segmentsCross(a, b, c, d)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 const enggBodyFrames = {
@@ -712,7 +1047,11 @@ const enggBodyFrames = {
     pointAt,
     supportPlacement,
     supportAngle,
-    supportFrameFor
+    supportFrameFor,
+    supportInkPoints,
+    freeSupportOut,
+    memberBodyContainsPoint,
+    memberBodyIntersectsBox
 };
 
 export default enggBodyFrames;

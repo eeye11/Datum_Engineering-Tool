@@ -62,6 +62,19 @@ import enggMathModel from "../../../features/workspace/math/math-model.js";
 import rotationalArrow from "../../../features/workspace/model/analysis/rotational-arrow.js";
 import rotationalArrowSupport from "../../../shared/rendering/latex/symbol-sizes.js";
 import { isSupportType } from "../../../shared/model/feature-types.js";
+import { BEAM_HALF_DEPTH } from "../../../shared/rendering/latex/symbol-sizes.js";
+
+/*
+ * A BEAM'S THICKNESS RANGE, in drawing units.
+ *
+ * The floor is a bar still wider than its own outline at the default pen, and
+ * the ceiling is far thicker than any beam a sheet carries - so a typed value
+ * is bounded rather than refused, and an absurd one cannot make the drawing
+ * unreadable. Neither bound is a default: a beam that was never edited keeps
+ * the thickness it already had.
+ */
+const BEAM_THICKNESS_MIN = 1;
+const BEAM_THICKNESS_MAX = 200;
 
 const COORDINATE_SYSTEM = "coordinate-system-2d";
 
@@ -217,13 +230,19 @@ const STATICS_REFERENCE_GEOMETRY = Object.freeze(["point", "line", "arc"]);
  * moment's own heading (in `staticsSectionsFor`) is the only one that leaves
  * `label` out.
  */
+/*
+ * A LOAD STATES A MAGNITUDE, NOT A UNIT.
+ *
+ * The Unit choice was a second door to a value the drawing never printed and
+ * the source never wrote, so a load's magnitude is a plain number here - for a
+ * distributed load and a varying distributed load alike.
+ */
 const STATICS_LOAD_OBJECT_FIELDS = Object.freeze([
     "name",
     "label",
     "fixed",
     "staticsMagnitude",
-    "loadDirection",
-    "staticsLoadUnit"
+    "loadDirection"
 ]);
 
 /*
@@ -3012,28 +3031,57 @@ const FIELDS = {
         step: 1
     },
 
-    staticsLoadUnit: {
-        kind: "choice",
-        label: "Unit",
-        applies: (object) => object?.type === "load" || object?.type === "varying-load",
-        read: (object) => String(object?.geometry?.loadUnit || "kN/m"),
-        write: (object, value) => {
-            const unit = String(value || "");
+    /*
+     * A BEAM'S PHYSICAL THICKNESS - its drawn "depth".
+     *
+     * THIS IS THE BAR, NOT ITS OUTLINE PEN.
+     *
+     * `geometry.depth` is how wide the beam is DRAWN - the distance between its
+     * two visible faces - and it is the value the renderer, the TikZ writer and
+     * the support placement (which measures a support out from the lower FACE)
+     * all read. The outline's stroke is `style.lineWidth`, an Appearance row, and
+     * the two are deliberately different things: a thick PEN on a thin bar is a
+     * heavier outline, not a thicker beam.
+     *
+     * THE DEFAULT IS THE BEAM'S EXISTING THICKNESS. A beam made before this row
+     * existed has no stored `depth` (or the factory's own 6), and `read`
+     * answers exactly the value the canvas would draw - the stored depth when
+     * there is one, `BEAM_HALF_DEPTH x 2` otherwise - so opening an old drawing
+     * shows the thickness it already has and writes nothing back until the
+     * student edits it.
+     *
+     * Editing it writes ONLY `geometry.depth`. Everything downstream already
+     * derives from it: the outline, the source, the compiled figure, the
+     * selection box, and every support's attachment to the lower face (which is
+     * recomputed from the live half-depth on every frame, so the supports simply
+     * move with the new face).
+     */
+    beamThickness: {
+        kind: "number",
+        label: "Thickness",
+        applies: (object) => object?.type === "beam",
+        read: (object) => {
+            const stored = Number(object?.geometry?.depth);
 
-            if (!["kN/m", "N/mm", "N/m"].includes(unit)) {
+            return Number.isFinite(stored) && stored > 0
+                ? stored
+                : BEAM_HALF_DEPTH * 2;
+        },
+        write: (object, value) => {
+            const thickness = Number(value);
+
+            if (!Number.isFinite(thickness) || thickness <= 0) {
                 return false;
             }
 
             object.geometry = object.geometry || {};
-            object.geometry.loadUnit = unit;
+            object.geometry.depth = Math.min(BEAM_THICKNESS_MAX, thickness);
 
             return true;
         },
-        options: [
-            { value: "kN/m", label: "kN/m" },
-            { value: "N/m", label: "N/m" },
-            { value: "N/mm", label: "N/mm" }
-        ]
+        min: BEAM_THICKNESS_MIN,
+        max: BEAM_THICKNESS_MAX,
+        step: 1
     },
 
     /*
@@ -7674,6 +7722,26 @@ export function staticsSectionsFor(object) {
     }
 
     if (STATICS_BODY_TYPES.includes(type)) {
+        /*
+         * A BEAM'S THICKNESS IS A TRANSFORM ROW, because it is a dimension of
+         * the body rather than a fact about its appearance.
+         *
+         * It is the SAME `geometry.depth` the canvas draws the bar with,
+         * the source writer states and the support placement measures its
+         * half-depth from - so editing it here moves the drawn outline, the
+         * TikZ and every support propped under it, and it cannot disagree with
+         * any of them. A Cable, Shaft, Truss or Rigid Body has no depth row: the
+         * first two take a diameter or radius through their own tools, and the
+         * other two are not drawn as a bar with a settable thickness.
+         */
+        if (type === "beam") {
+            return STATICS_SECTIONS.bodies.map((section) =>
+                section.id === "transform"
+                    ? { ...section, fields: ["beamThickness"] }
+                    : section
+            );
+        }
+
         return STATICS_SECTIONS.bodies;
     }
 
@@ -8027,10 +8095,30 @@ export function groupsFor(object) {
             .map((section) => ({ ...section, fields: rowsOf(section.fields) }))
             .filter((section) => section.fields.length);
 
+        /*
+         * A DATA SECTION SITS BETWEEN OBJECT AND APPEARANCE.
+         *
+         * A profile's Axes are the graph's own data settings: WHAT the thing
+         * is (Object), then its DATA (Axes), then how it is drawn (Appearance)
+         * and where it sits (Transform). That is the reading order the
+         * requirement states, so a named DATA section is placed straight after
+         * Object rather than with the other tool cards under Appearance.
+         *
+         * ONLY `profile-axes` MOVES. A LABEL is not data: its order is Object,
+         * Appearance, Label, Transform (how it is drawn, then what is written
+         * on it), so it stays among the other own cards after Appearance - which
+         * is why this is a named subset and not every schematic section.
+         */
+        const DATA_SECTIONS_BEFORE_APPEARANCE = ["profile-axes"];
+
+        const dataSections = own.filter((section) => DATA_SECTIONS_BEFORE_APPEARANCE.includes(section.id));
+        const otherOwn = own.filter((section) => !DATA_SECTIONS_BEFORE_APPEARANCE.includes(section.id));
+
         return [
             cardFor("object"),
+            ...dataSections,
             cardFor("appearance"),
-            ...own,
+            ...otherOwn,
             withTransform ? cardFor("transform") : null
         ].filter(Boolean);
     };
@@ -8382,16 +8470,22 @@ export function groupsFor(object) {
     const isFlowArrow = object.type === "flow-arrow";
 
     /*
-     * THE ARROW'S OWN ROWS JOIN THE SHARED OBJECT CARD, and nothing else is
-     * removed. Its `attachedPipe` states its host, and `reverseDirection`,
-     * `arrowheadFill` and `arrowSize` are the arrow's own engineering controls;
-     * all four are rows of an OBJECT, so they are read in the one Object card
-     * every tool has, after Name, Label and Fix. Nothing is renamed, nothing is
-     * folded into Appearance, and the arrow gains the shared Appearance it is
-     * drawn with.
+     * THE ARROW'S OWN ROWS JOIN THE SHARED OBJECT CARD, and only the shared
+     * NAME is left to the skeleton. Its `attachedPipe` states its host, and
+     * `reverseDirection`, `arrowheadFill` and `arrowSize` are the arrow's own
+     * engineering controls; `fixed` is the lock every object has. All of them
+     * are rows of an OBJECT, so they are read in the one Object card every tool
+     * has, after Name, Label and Fix. Nothing is renamed, nothing is folded into
+     * Appearance, and the arrow gains the shared Appearance it is drawn with.
+     *
+     * `fixed` USED TO BE DROPPED HERE TOO, and it was not a duplicate of the
+     * skeleton's own Fix row: the arrow's Object list is the declared card (its
+     * host must come first), and the skeleton does not inject `fixed` into a
+     * DECLARED list. Dropping it here therefore removed the lock from the Flow
+     * Arrow's panel entirely.
      */
     const ownObjectFields = isFlowArrow
-        ? FLOW_ARROW_GROUP.fields.filter((key) => key !== "name" && key !== "fixed")
+        ? FLOW_ARROW_GROUP.fields.filter((key) => key !== "name")
         : [];
 
     /*

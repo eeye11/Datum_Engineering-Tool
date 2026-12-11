@@ -152,7 +152,9 @@ function createSheetContent(overrides) {
       fill: "none",
       lineWidth: 0.5,
       lineType: "solid",
-      opacity: 1
+      opacity: 1,
+      /* The primary role, the size new text starts at - see `canvas-typography`. */
+      fontSize: 16
     },
     viewport: {
       zoom: 1,

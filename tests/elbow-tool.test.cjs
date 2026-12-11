@@ -78,19 +78,27 @@ function near(actual, expected, slack = 1) {
  * A. CREATION, SELECTION AND INTERACTION
  * ============================================================ */
 
-test("A1: the Elbow tool is registered under Flow Paths and is not planned", () => {
+test("A1: the Elbow is a fitting Pipe / Duct generates, not an armed tool", () => {
   const m = modules();
 
-  const menu = m.fluids.FLUIDS_TOOL_MENUS["fluids-flow-paths"];
-
-  assert.deepEqual(
-    menu.map((item) => item.label),
-    ["Pipe / Duct", "Elbow", "Junction", "Reducer / Expander"],
-    "Elbow sits between Pipe / Duct and Junction"
+  /*
+   * THERE IS NO FLOW PATHS SUBMENU ANY MORE.
+   *
+   * Pipe / Duct is the Create tool, and an elbow is a FITTING it generates at a
+   * corner rather than a button of its own. So the menu that used to hold Elbow
+   * is gone, and `elbow` is not an armed tool - there is nothing to select on
+   * the toolbar to arm it.
+   */
+  assert.equal(
+    m.fluids.FLUIDS_TOOL_MENUS["fluids-flow-paths"],
+    undefined,
+    "Flow Paths has been retired; Pipe / Duct stands directly under Create"
   );
 
-  assert.equal(m.fluids.isPlannedFluidsTool("elbow"), false, "Elbow must be a working tool");
-  assert.equal(m.fluids.fluidsCapability("elbow"), "route", "it travels the drag-creation system");
+  /* The feature KIND stays in the model, so a generated elbow still draws and
+     round-trips - it is simply not an armed tool. */
+  assert.equal(m.fluids.isPlannedFluidsTool("elbow"), false, "Elbow is implemented, not planned");
+  assert.equal(m.fluids.fluidsCapability("elbow"), null, "the elbow is a fitting, not an armable tool");
 });
 
 test("A2: the Elbow icon is two parallel curved lines with open ends", () => {

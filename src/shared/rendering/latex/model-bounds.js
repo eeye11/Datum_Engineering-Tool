@@ -44,6 +44,7 @@ import {
   LABEL_REACH,
 } from "./symbol-sizes.js";
 import { boundsOfPoint, unionBounds } from "./export-transform.js";
+import bodyFrames from "../../geometry/body-frames.js";
 
 function finite(value) {
   const number = Number(value);
@@ -134,7 +135,7 @@ function everyPointIn(value) {
  * points it stores - which is the honest answer: it covers what the object
  * mentions, and an unrecognised type contributes no invented extent.
  */
-export function objectBounds(object) {
+export function objectBounds(object, objects = []) {
   if (!object || typeof object !== "object") {
     return null;
   }
@@ -277,9 +278,17 @@ export function objectBounds(object) {
           return null;
         }
 
-        const angle = finite(geometry.orientation) ?? 0;
-        const out = { x: Math.cos(angle), y: Math.sin(angle) };
-        const across = { x: -out.y, y: out.x };
+        const supportFrame =
+          object.parentId
+            ? bodyFrames.supportFrameFor(object, objects)
+            : null;
+
+        const out = supportFrame?.out || bodyFrames.freeSupportOut(geometry);
+        const across = supportFrame?.across || {
+          x: -out.y,
+          y: out.x,
+        };
+        const origin = supportFrame?.contact || anchor;
 
         /*
          * THE SYMBOL'S SIZE IS THE STUDENT'S, so the room reserved is the room
@@ -296,8 +305,8 @@ export function objectBounds(object) {
           scale;
 
         const offset = (u, v) => ({
-          x: anchor.x + out.x * u + across.x * v,
-          y: anchor.y + out.y * u + across.y * v,
+          x: origin.x + out.x * u + across.x * v,
+          y: origin.y + out.y * u + across.y * v,
         });
 
         return unionBounds([
@@ -464,7 +473,7 @@ export function drawingBounds(objects) {
    * draws, which is a real measurement rather than a guess, and they agree with
    * the writers because both read `symbol-sizes.js`.
    */
-  return unionBounds(drawn.map(objectBounds));
+  return unionBounds(drawn.map(object => objectBounds(object, drawn)));
 }
 
 /*

@@ -628,10 +628,16 @@ function syncSelectionFromSource(info) {
         return;
     }
 
-    if (info.start === info.end) {
-        return;
-    }
-
+    /*
+     * A BARE CARET ON A LINE SELECTS THAT OBJECT TOO.
+     *
+     * The rule was "only a selection inside one block selects", because a caret
+     * is also how a student writes. But clicking a line of a feature's code is
+     * a direct, deliberate way to say "this one" - and the requirement is that
+     * clicking a line associated with an object highlights it - so a caret takes
+     * the block it sits in, as long as it is not in the middle of an EDIT it is
+     * responsible for (see the guard below).
+     */
     const manager = activeSourceManager();
     const source = manager.getSource();
 
@@ -643,8 +649,17 @@ function syncSelectionFromSource(info) {
     const blockAt = (line) =>
         parseDrawingSource(source).find((block) => line >= block.beginLine && line <= block.endLine) || null;
 
+    /*
+     * A CARET IS A ONE-CHARACTER RANGE. `end - 1` would look at the character
+     * BEFORE the caret and could fall in the previous block, so a bare caret is
+     * read as the block under the cursor itself.
+     */
+    const isCaret = info.start === info.end;
+
     const first = blockAt(lineOf(start));
-    const last = blockAt(lineOf(Math.max(start, end - 1)));
+    const last = isCaret
+        ? first
+        : blockAt(lineOf(Math.max(start, end - 1)));
 
     if (!first || !last || first.id !== last.id) {
         return;
@@ -664,6 +679,26 @@ function syncSelectionFromSource(info) {
     withSelectionOrigin("source", () => {
         enggDrawingState.selectObject(drawingState, first.id);
     });
+
+    /*
+     * AND THE BLOCK IS BANDED AT ONCE.
+     *
+     * The canvas -> source path deliberately skips its own echo while a
+     * SOURCE-originated selection is in flight, so on its own it would leave the
+     * block unbanded until the next unrelated refresh. Banding here is the same
+     * editor call that path makes, from the same region list, so selecting a
+     * line lights the object AND its block together.
+     *
+     * The caret is not moved and the tab is not scrolled: the student already
+     * has the cursor where they put it, and their scroll position is theirs.
+     */
+    if (typeof editor.setHighlightedRegions === "function") {
+        editor.setHighlightedRegions(
+            selectedObjectIds()
+                .map((id) => visibleRegionForObject(id))
+                .filter(Boolean)
+        );
+    }
 }
 
 /* ============================================================
@@ -1372,7 +1407,7 @@ export function objectAtVisibleOffset(offset) {
 }
 
 /* Export the pieces the Format command and the panel need. */
-export { removeObjectBlock, sourceForObjectRegion };
+export { removeObjectBlock, sourceForObjectRegion, syncSelectionFromSource };
 
 export default {
     renderSourceTab,

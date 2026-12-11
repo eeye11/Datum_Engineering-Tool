@@ -45,6 +45,11 @@ import {
   applyGridToGeometry,
   gridFromGeometry,
 } from "../../../shared/sketch/sketch-grid-legacy.js";
+import {
+  PRIMARY_FONT_PX,
+  fontSizeOf,
+  textSizeInDrawingUnits,
+} from "../../../shared/typography/canvas-typography.js";
 
 /* ============================================================
  * THE TYPES
@@ -1846,6 +1851,98 @@ export function createMathEquation(position, options = {}) {
   );
 }
 
+/*
+ * ============================================================
+ * WHERE AN EQUATION'S WORDS ARE, IN DRAWING UNITS
+ * ============================================================
+ *
+ * An equation stores its ANCHOR and its CONTENT, and the painter sets the
+ * glyphs about that anchor by `align` and `verticalAlign`. So the room the words
+ * take on the sheet is a screen measurement divided by the camera - the same
+ * conversion `annotate-model.js` makes for a note.
+ *
+ * THE MEASUREMENT IS THE SAME EXPRESSION THE PAINTER USES:
+ *
+ *   px    fontSizeOf(engineering.fontSize, PRIMARY_FONT_PX)   (fixed screen px)
+ *   line  px x 1.25                                           (the tspan advance)
+ *   width widest line x px x EQUATION_CHARACTER_WIDTH          (a monospace-ish
+ *         estimate, and the maths font is not proportional)
+ *
+ * It is what the selection frame, box selection and Fit measure - not a stored
+ * box, so it follows an edit to the content, the size or the turn with no second
+ * copy to keep in step, and it never drifts with the zoom because it is divided
+ * back into drawing units every time it is asked for.
+ */
+const EQUATION_CHARACTER_WIDTH = 0.62;
+const EQUATION_LINE_SPACING = 1.25;
+
+/*
+ * HOW MUCH LARGER A DISPLAY EQUATION IS TYPESET than an inline one. Stated here
+ * rather than only in the painter, because the box round the words must be the
+ * box round the words it is drawn at - see `drawMathEquation`.
+ */
+const EQUATION_DISPLAY_SCALE = 1.25;
+
+export function mathEquationBounds(object, state = {}) {
+  const geometry = object?.geometry || {};
+  const engineering = object?.engineering || {};
+
+  if (!finitePoint(geometry.position)) {
+    return null;
+  }
+
+  const content = String(engineering.content ?? "");
+  const lines = content.split("\n");
+
+  const size = fontSizeOf(Number(engineering.fontSize), PRIMARY_FONT_PX);
+
+  /*
+   * THE TYPE IS A DRAWING LENGTH, MEASURED FROM THE UNIT IT IS PAINTED IN.
+   *
+   * The painter sets the equation with `applyCanvasText`, which converts the
+   * canvas size through the camera (`size x zoom` overlay pixels). A canvas font
+   * size is therefore `TEXT_UNIT_DRAWING_UNITS` drawing units - not one - and
+   * the box was `BASE_PIXELS_PER_UNIT` times too small, which is why the
+   * highlight fitted only a sliver of the words. The camera is not divided out
+   * separately: the factor is a constant, so the same conversion is right at
+   * every zoom.
+   *
+   * DISPLAY MODE IS SET LARGER BY THE PAINTER, so it is measured larger here.
+   */
+  const display =
+    engineering.displayMode === "inline" ? 1 : EQUATION_DISPLAY_SCALE;
+  const typeUnits = textSizeInDrawingUnits(size) * display;
+
+  const widest = lines.reduce((max, line) => Math.max(max, line.length), 0);
+  const width = Math.max(1, widest) * typeUnits * EQUATION_CHARACTER_WIDTH;
+  const lineAdvance = typeUnits * EQUATION_LINE_SPACING;
+  const height = typeUnits + (lines.length - 1) * lineAdvance;
+
+  const align = engineering.align === "left"
+    ? 0
+    : engineering.align === "right"
+      ? -1
+      : -0.5;
+
+  const vertical = engineering.verticalAlign === "top"
+    ? 0
+    : engineering.verticalAlign === "bottom"
+      ? -1
+      : -0.5;
+
+  const at = geometry.position;
+
+  const left = at.x + width * align;
+  const top = at.y - height * vertical - height;
+
+  return {
+    minX: left,
+    maxX: left + width,
+    minY: top,
+    maxY: top + height,
+  };
+}
+
 export function createMathTangent(geometry, options = {}) {
   if (!finitePoint(geometry?.contact)) {
     return null;
@@ -2126,6 +2223,7 @@ const enggMathModel = {
   graphInsetOf,
   graphFrame,
   graphLimits,
+  mathEquationBounds,
   graphMapping,
   graphToDrawing,
   drawingToGraph,

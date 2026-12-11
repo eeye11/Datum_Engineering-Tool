@@ -903,13 +903,27 @@ function isCircularBody(object) {
  * Polygonal geometry.
  *
  * A polygon is many sides and many angles, and offering all of them
- * at once would be clutter. Only its overall extent is offered here;
- * an individual side is dimensioned by selecting that side's two
- * vertices, which is the existing two-point workflow and needs no
- * separate mechanism.
+ * at once would be clutter. Its overall extent is offered, and so is each
+ * SIDE - because an individual side is a straight reference an angle or a
+ * length is measured against, and asking a student to pick a side's two
+ * vertices by hand is the very thing the side anchors exist to save.
+ *
+ * A REGULAR POLYGON AND AN IRREGULAR (FREEFORM) ONE ARE THE SAME REFERENCE.
+ *
+ * Both are a closed outline of straight sides, so both are registered through
+ * `polygonRegistration`. The regular form derives its vertices from a centre
+ * and a side count; the freeform form stores its points. `polygonVertices`
+ * reads whichever the shape has, so a side of either is snapped to and picked
+ * identically - which is what makes "dimension the angle between two sides of
+ * an irregular polygon" a thing a student can actually do.
+ *
+ * The sides are published as `segment{i}Start/End/Mid` over a CLOSED chain -
+ * the same vocabulary a polyline, a rectangle and a triangle publish - so the
+ * existing segment hit test, the existing reference resolution and the existing
+ * dimension drawing all work on a polygon without a polygon-specific rule.
  */
-function registerPolygons() {
-  register("polygon", {
+function polygonRegistration() {
+  return {
     /*
      * NOT a diameter.
      *
@@ -923,7 +937,7 @@ function registerPolygons() {
       "vertical",
       "coordinate"
     ],
-  
+
     anchorNames: (object) => {
       const vertices =
         polygonVertices(object);
@@ -933,7 +947,10 @@ function registerPolygons() {
         ...vertices
           .map(
             (_, index) => `vertex${index}`
-          )
+          ),
+        ...segmentAnchorNames(
+          polygonEdgePoints(object)
+        )
       ];
     },
     anchors: (object) => {
@@ -947,9 +964,21 @@ function registerPolygons() {
           normalisePoint(point);
       });
 
+      Object.assign(
+        resolved,
+        segmentAnchors(
+          polygonEdgePoints(object)
+        ) || {}
+      );
+
       return resolved;
     }
-  });
+  };
+}
+
+function registerPolygons() {
+  register("polygon", polygonRegistration());
+  register("freeform-polygon", polygonRegistration());
 
   register("polyline", {
     dimensions: [
@@ -1043,6 +1072,22 @@ function registerPolygons() {
 function polygonVertices(object) {
   const g = object?.geometry || {};
 
+  /*
+   * A FREEFORM POLYGON'S VERTICES ARE ITS OWN POINTS.
+   *
+   * A regular polygon is a centre, a radius and a side count, and its vertices
+   * are derived. A freeform polygon is an arbitrary outline and STORES its
+   * points. Reading only the derived form meant an irregular polygon had no
+   * vertices at all - so its side could not be snapped to and could not be
+   * picked as an angle's reference. The stored points are used first, so an
+   * irregular outline is treated as the polygon it is.
+   */
+  if (Array.isArray(g.points) && g.points.length >= 3) {
+    return g.points
+      .map(normalisePoint)
+      .filter(Boolean);
+  }
+
   try {
     return (
       enggDrawingState
@@ -1053,6 +1098,23 @@ function polygonVertices(object) {
   } catch (error) {
     return [];
   }
+}
+
+/*
+ * A polygon's sides, as a CLOSED chain of points.
+ *
+ * A polygon is a closed outline, so its last vertex joins back to its first -
+ * the same closure a triangle needs (see `register("triangle")`). Without it
+ * one side is missing and the side a student clicks could be that one.
+ */
+function polygonEdgePoints(object) {
+  const vertices = polygonVertices(object);
+
+  if (vertices.length < 3) {
+    return vertices;
+  }
+
+  return [...vertices, vertices[0]];
 }
 
 /*

@@ -11,6 +11,7 @@ import { analysisAxisForPlacement } from "../statics/analysis-tools.js";
 import { syncSelectionInteraction } from "./canvas-click.js";
 import { renderCurrentDrawing, requestRender } from "../../../components/layout/workspace/canvas-render.js";
 import { isConstructionTool } from "../../../components/layout/toolbar/construction-tools.js";
+import { isDimensionTool } from "../annotate/dimension-tool.js";
 import { drawingCanvas, drawingCoordinates } from "../dom.js";
 import { drawingSnap, drawingState, editorState } from "../editor-state.js";
 import { trussInferenceAnchor } from "../geometry/geometry-creation.js";
@@ -227,10 +228,38 @@ function resolvePointerPoint(
             drawingState.activeTool
         );
 
+    /*
+     * ========================================================
+     * A DIMENSION RESOLVES THROUGH THE SAME SNAPPING PIPELINE
+     * ========================================================
+     *
+     * A dimension's references are POINTS on the sheet - an endpoint, a
+     * midpoint, a centre, a point along a span - and choosing between them is
+     * exactly what the shared resolver does. It was never asked for a
+     * dimension: the dimension ids are NOT in `isConstructionTool`, so the
+     * pointer fell through to the bare-coordinate return below and every
+     * dimension point arrived UNSNAPPED.
+     *
+     * That is the fault this changes. The dimension tools get the engine every
+     * other tool gets - same candidates, same tolerance, same object-over-grid
+     * priority, same indicators - by being named here rather than by making
+     * them construction tools, because `isConstructionTool` also routes clicks
+     * into the generic two-point pipeline a dimension must not enter.
+     *
+     * The candidate list is narrowed once, in `object-snap.js` (a dimension
+     * takes points, never a centreline), so nothing here re-implements a rule
+     * of the snap engine.
+     */
+    const isDimension =
+        isDimensionTool(
+            drawingState.activeTool
+        );
+
     if (
         !isHeatTransfer &&
         !isAnnotate &&
         !isSchematic &&
+        !isDimension &&
         !isConstructionTool(
             drawingState.activeTool
         )

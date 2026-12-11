@@ -62,21 +62,28 @@
      */
     max-width: 100%;
     /*
-     * The Features rail is 236px, not 168px.
+     * THE RAILS ARE THE NARROWEST THEY CAN BE, so the canvas - the flexible
+     * middle column - gets the most usable drawing space.
      *
      * A property row is four tracks - label, value, unit, fix - and on a
-     * statics quantity the unit track also carries the `?` unknown toggle.
-     * At 168px the panel body was 131px, which is not enough for four
-     * columns of readable content: the label and value tracks compressed
-     * to nothing while the unit track stayed at its minimum, so the toggle
-     * overflowed onto the Fix checkbox.
+     * statics quantity the unit track also carries the `?` unknown toggle. At
+     * 168px the Features body was 131px, which is not enough for four columns of
+     * readable content: the label and value tracks compressed to nothing while
+     * the unit track stayed at its minimum, so the toggle overflowed onto the
+     * Fix checkbox. 220px is the proven floor for that grid (it is the width the
+     * <=900px responsive layout already uses), so the rail sits at 220px rather
+     * than the old 236px, and the Tools rail at 184px rather than 202px.
      *
-     * The canvas takes the difference. It is the one column that can give
-     * up width without losing anything, and the same widening is applied
-     * to the collapsed-state and responsive variants so the rail never
-     * goes back to being too narrow in another layout.
+     * THE CANVAS IS WHAT GROWS. Shrinking a rail does NOT shrink the drawing,
+     * move a coordinate or change the grid: the canvas simply has more pixels to
+     * show the SAME world at the SAME 100% zoom calibration (`pixelsPerUnit`), so
+     * a grid interval is the same 28.45px it was and a 20-unit beam is still the
+     * same number of millimetres wide. The extra width is pure work surface.
+     *
+     * The same figures are applied to the collapsed-state and responsive
+     * variants so a rail never jumps width between layouts.
      */
-    grid-template-columns: 202px minmax(0, 1fr) 236px;
+    grid-template-columns: 184px minmax(0, 1fr) 220px;
     /*
      * Rows: the shared top rail (the menu bar stacked over the toolset
      * nav), the top-of-canvas Show row, the panels, the sheet bar, the

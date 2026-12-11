@@ -280,14 +280,13 @@ const SINGLE_POINT_DRAG_TOOLS = [
 /*
  * THE DYNAMICS TOOLS THAT ARE FINISHED BY ONE CLICK.
  *
- * A Particle has no extent to drag and an Angular Vector is placed at its
- * centre with a default radius and sweep. A Rigid Body joined them until it
- * became a drag-sized rectangle - it is now a span tool, so it is deliberately
+ * Only a Particle, which has no extent to drag. An Angular Vector is drawn
+ * centre-out by a drag (centre to radius point), and a Rigid Body is drawn
+ * between two corners - both are angle/span tools, so both are deliberately
  * absent here.
  */
 const CLICK_PLACED_DYNAMICS_TOOLS = new Set([
-    "dynamics-particle",
-    "dynamics-angular-vector"
+    "dynamics-particle"
 ]);
 
 

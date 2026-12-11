@@ -6,11 +6,10 @@
  */
 import enggDiagramEquations from "../../features/workspace/model/analysis/diagram-equations.js";
 import enggAnalysisFrame from "../../features/workspace/model/analysis/analysis-frame.js";
-import { activeZoom, createSvgElement } from "./svg-primitives.js";
+import { applyCanvasText, createSvgElement } from "./svg-primitives.js";
 import {
     AUXILIARY_FONT_PX,
-    CANVAS_FONT_STACK,
-    setTextTransform
+    CANVAS_FONT_STACK
 } from "../typography/canvas-typography.js";
 
 
@@ -608,10 +607,9 @@ import {
                             "font-family": CANVAS_FONT_STACK
                         });
 
-                    const zoom = Math.max(Number(activeZoom) || 1, 0.0001);
-
-                    text.setAttribute("font-size", String(Math.round(AUXILIARY_FONT_PX * zoom * 1000) / 1000));
-                    setTextTransform(text, { x: at.x, y: at.y - 6 }, zoom);
+                    /* A drawing length through the camera - the glyph shrinks
+                     * with the sheet, like the diagram it annotates. */
+                    applyCanvasText(text, { x: at.x, y: at.y - 6 }, AUXILIARY_FONT_PX);
                     text.setAttribute("fill", tint);
                     text.setAttribute("stroke", "none");
 

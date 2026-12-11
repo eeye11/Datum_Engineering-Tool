@@ -348,11 +348,11 @@
  * difference and the freed width becomes drawing area.
  */
 .drawing-workspace-tools-collapsed {
-    grid-template-columns: 22px minmax(0, 1fr) 236px;
+    grid-template-columns: 22px minmax(0, 1fr) 220px;
 }
 
 .drawing-workspace-features-collapsed {
-    grid-template-columns: 202px minmax(0, 1fr) 22px;
+    grid-template-columns: 184px minmax(0, 1fr) 22px;
 }
 
 /*

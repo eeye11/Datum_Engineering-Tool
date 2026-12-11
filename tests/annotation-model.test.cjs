@@ -286,13 +286,21 @@ const loadAnnotation = model.createAnnotation({
   kind: "load-value",
   sourceFeatureId: "load-1"
 });
+/*
+ * A LOAD STATES ITS INTENSITY, NOT A UNIT.
+ *
+ * The Unit row is gone from the Features panel, the sheet prints no unit beside
+ * a load's intensity, and the generated TikZ writes the student's own label
+ * alone - so all three surfaces read the same number, and a load annotation is
+ * that number.
+ */
 check(
   "states its intensity",
   model.textFor(loadAnnotation, state(load)),
-  "5.00 kN/m"
+  "5.00"
 );
 load.geometry.intensity = 12;
-check("and follows it", model.textFor(loadAnnotation, state(load)), "12.0 kN/m");
+check("and follows it", model.textFor(loadAnnotation, state(load)), "12.0");
 
 console.log("\nA varying load's profile");
 const varying = {
@@ -325,18 +333,19 @@ const second = model.createAnnotation({
   anchorRef: { index: 2 }
 });
 const profile = state(varying);
-check("each profile point is its own annotation", model.textFor(first, profile), "w1 = 0.00 kN/m");
-check("naming the point it describes", model.textFor(second, profile), "w3 = 10.0 kN/m");
+/* A profile point's value carries no unit either - see the load note above. */
+check("each profile point is its own annotation", model.textFor(first, profile), "w1 = 0.00");
+check("naming the point it describes", model.textFor(second, profile), "w3 = 10.0");
 varying.geometry.points[2].magnitude = 14;
 check(
   "and changing a point's magnitude updates that annotation",
   model.textFor(second, profile),
-  "w3 = 14.0 kN/m"
+  "w3 = 14.0"
 );
 check(
   "while the others are untouched",
   model.textFor(first, profile),
-  "w1 = 0.00 kN/m"
+  "w1 = 0.00"
 );
 
 console.log("\nSupports");
@@ -436,3 +445,4 @@ check(
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);
+

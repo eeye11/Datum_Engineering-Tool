@@ -14,10 +14,26 @@ import { SVG_NAMESPACE } from "../../features/workspace/constants.js";
 import { selectionBounds, selectionCorners } from "../selection/selection-transform.js";
 import { cylinderPoint, isPistonCylinder, pistonFraction, stopperFraction } from "../../features/workspace/model/thermodynamics/piston-cylinder.js";
 import {
-    LINE_SPACING,
     SECONDARY_FONT_PX,
-    fontSizeOf
+    fontSizeOf,
+    textHeightEstimate,
+    textWidthEstimate
 } from "../typography/canvas-typography.js";
+
+    /*
+     * THE PIXELS ONE DRAWING UNIT IS PAINTED AT, for this frame.
+     *
+     * A box measured in DRAWING units (the annotation model's own text bounds)
+     * becomes a box on the sheet by the SAME scale `engineeringToScreen` applies
+     * to a coordinate, so the frame and the glyphs it encloses are projected
+     * together - one factor, at every zoom and pan.
+     */
+    function cameraPixelsPerUnit(state) {
+        return (
+            enggDrawingState.BASE_PIXELS_PER_UNIT *
+            (Number(state?.camera?.zoom) || 1)
+        );
+    }
 
     /*
      * THE SIZE A COORDINATE SYSTEM'S AXIS LABELS ARE DRAWN AT.
@@ -826,55 +842,54 @@ import {
                         model.textFor(annotation, state) || ""
                     );
 
-                    const lines = text.split("\n");
-
                     /*
-                     * THE SIZE THE LABEL IS DRAWN AT, read from the same
-                     * typography rules `textNode` paints with - so the frame is
-                     * a SCREEN box around glyphs of exactly this size. It does
-                     * not grow with the zoom, because neither do the glyphs.
+                     * THE SAME MEASUREMENT THE HIT TEST AND THE ANNOTATION
+                     * MODEL USE. A magnitude is painted at `fontSize x zoom`
+                     * overlay pixels, so its box on the sheet is the type
+                     * converted through the one type unit
+                     * (`TEXT_UNIT_DRAWING_UNITS`) and then projected by the
+                     * camera - which is exactly what `annotationTextBounds`
+                     * answers, in drawing units. The box below is that box
+                     * projected, so it is the size of the glyphs at EVERY zoom
+                     * rather than a bare `fontSize` that ignored the type unit
+                     * and left the words several times larger than their frame.
                      */
                     const fontSize =
                         fontSizeOf(Number(annotation.style?.fontSize), SECONDARY_FONT_PX);
 
-                    const lineHeight = fontSize * LINE_SPACING;
-
-                    const longest = lines.reduce(
-                        (max, line) => Math.max(max, line.length),
-                        0
-                    );
+                    const textBox = model.annotationTextBounds
+                        ? model.annotationTextBounds(annotation, state)
+                        : null;
 
                     /*
-                     * The same character-width estimate the hit test uses,
-                     * so what is outlined is what a click can grab.
+                     * The box's two corners, PROJECTED - so the frame is drawn
+                     * from the same drawing coordinates the hit test measures,
+                     * at whatever zoom and pan the frame is painted at.
                      */
-                    const textWidth =
-                        longest * fontSize * 0.62;
+                    const topLeft = textBox
+                        ? toScreen({ x: textBox.minX, y: textBox.maxY })
+                        : { x: toScreen(placement).x - textWidthEstimate(text, fontSize) * cameraPixelsPerUnit(state) / 2, y: toScreen(placement).y - textHeightEstimate(text, fontSize) * cameraPixelsPerUnit(state) / 2 };
 
-                    const textHeight = Math.max(
-                        fontSize * 1.2,
-                        lines.length * lineHeight
-                    );
+                    const bottomRight = textBox
+                        ? toScreen({ x: textBox.maxX, y: textBox.minY })
+                        : { x: toScreen(placement).x + textWidthEstimate(text, fontSize) * cameraPixelsPerUnit(state) / 2, y: toScreen(placement).y + textHeightEstimate(text, fontSize) * cameraPixelsPerUnit(state) / 2 };
+
+                    const left = Math.min(topLeft.x, bottomRight.x) - selectionPaddingPx;
+                    const top = Math.min(topLeft.y, bottomRight.y) - selectionPaddingPx;
+                    const right = Math.max(topLeft.x, bottomRight.x) + selectionPaddingPx;
+                    const bottom = Math.max(topLeft.y, bottomRight.y) + selectionPaddingPx;
 
                     /*
                      * The text is centred on the placement point (the
-                     * renderer uses text-anchor: middle), so the box is
-                     * centred there too and grows by the padding on each
-                     * side.
+                     * renderer uses text-anchor: middle), so the model's box is
+                     * centred there too - and the padding is a couple of pixels
+                     * on every side: enough to read as a frame around the text,
+                     * not the large surrounding rectangle it used to be.
                      */
-                    const origin = toScreen(placement);
-
-                    const x =
-                        origin.x - textWidth / 2 - selectionPaddingPx;
-
-                    const y =
-                        origin.y - textHeight / 2 - selectionPaddingPx;
-
-                    const width =
-                        textWidth + selectionPaddingPx * 2;
-
-                    const height =
-                        textHeight + selectionPaddingPx * 2;
+                    const x = left;
+                    const y = top;
+                    const width = right - left;
+                    const height = bottom - top;
 
                     svg.appendChild(createSvgElement("rect", {
                         x,
@@ -914,12 +929,20 @@ import {
 
                 const fontSize = axisLabelFontSize();
 
+                /*
+                 * THE BOX IS THE SIZE OF THE DRAWN WORDS, measured in the unit
+                 * the glyphs occupy (see `TEXT_UNIT_DRAWING_UNITS`) and then
+                 * projected by the camera - so the frame around an axis name is
+                 * the frame around the name at every zoom, not a bare character
+                 * count that ignored the type unit.
+                 */
                 const width =
-                    label.text.length * fontSize * 0.62 +
+                    textWidthEstimate(label.text, fontSize) * cameraPixelsPerUnit(state) +
                     selectionPaddingPx * 2;
 
                 const height =
-                    fontSize * 1.2 + selectionPaddingPx * 2;
+                    textHeightEstimate(label.text, fontSize) * cameraPixelsPerUnit(state) +
+                    selectionPaddingPx * 2;
 
                 const origin = toScreen(label.position);
 

@@ -141,28 +141,26 @@ import canvasStroke from "./canvas-stroke-constants.js";
      * THE ONE WAY CANVAS TEXT IS DRAWN
      * ========================================================
      *
-     * THE NODE IS SCALED BY THE CAMERA AND THEN DIVIDED BACK OUT.
+     * TEXT SCALES WITH THE DRAWING, LIKE EVERY OTHER MARK.
      *
-     * A `<text>` inside the overlay inherits the camera, so a plain
-     * `font-size="16"` is sixteen DRAWING units and grows with the zoom. This
-     * emits `font-size = 16 * zoom` together with `transform = scale(1 / zoom)`
-     * anchored on the text's own point, so what reaches the screen is exactly
-     * sixteen pixels - at 25%, at 100% and at 400% - while the POSITION is
-     * still the projected drawing position. See `textTransform` in
-     * `canvas-typography.js` for why the transform is anchored rather than
-     * applied about the SVG origin.
+     * A `<text>` inside the overlay inherits the camera, so a `font-size` of 16
+     * is sixteen DRAWING units and grows and shrinks with the zoom: zoom out and
+     * the words get smaller, exactly as the lines, arrowheads and supports
+     * around them do. That is the whole rule, and this function is where it is
+     * kept - every painter that puts words on the sheet goes through here, so
+     * notes, dimensions, tick numbers, equations, symbols and feature labels
+     * all follow it without a per-painter case.
      *
-     * WHY A FUNCTION AND NOT TWELVE MORE `setAttribute` CALLS. Every painter
-     * that puts words on the sheet goes through here, so "canvas text does not
-     * scale with the zoom" is ONE rule that holds for notes, dimensions, tick
-     * numbers, equations, symbols and feature labels alike - instead of a
-     * property each painter has to remember. It also keeps the attribute
-     * writer honest: a computed attribute name would have to be spelled
-     * `["font-size"]`, and a quoted key in some builds is WHATWG-mapped onto a
-     * DOM property instead of being written as an attribute.
+     * IT USED TO FIGHT THE CAMERA. The node was drawn at `font-size = size x
+     * zoom` with a `scale(1 / zoom)` on top, which pinned every label to a
+     * fixed SCREEN size while the geometry magnified. The words then refused to
+     * shrink on zoom-out (the "text flies off its box" report) and could not
+     * grow with their frame on zoom-in. Both halves of that compensation are
+     * gone: the size is stated once, in drawing units, and the camera carries it.
      *
      * The caller still owns the CONTENT, the colour, the alignment and any
-     * rotation: this only decides the TYPE.
+     * rotation (a rotation is still applied about the anchor by
+     * `setTextTransform`); this only decides the TYPE.
      */
     function textNode(svg, at, content, options = {}) {
         const zoom =
@@ -187,10 +185,16 @@ import canvasStroke from "./canvas-stroke-constants.js";
             node.setAttribute("class", options.className);
         }
 
-        const view = zoom > 0 ? zoom : 1;
-
+        /*
+         * THE SIZE SCALES WITH THE ZOOM - see `textScale`.
+         *
+         * A canvas font size is a pixel size at 100% (the unit every role in the
+         * typography system is stated in). Painting it at `size * zoom` makes it
+         * grow and shrink with the sheet: zoom out and the words get smaller,
+         * like every other mark.
+         */
         const attributes = {
-            "font-size": Math.round(size * view * 1000) / 1000,
+            "font-size": Math.round(size * textScale(zoom) * 1000) / 1000,
             "font-family": options.fontFamily || undefined,
             "font-weight": options.fontWeight || undefined,
             "font-style": options.fontStyle || undefined,
@@ -208,13 +212,13 @@ import canvasStroke from "./canvas-stroke-constants.js";
         /*
          * THE TRANSFORM IS SET OR CLEARED, NEVER WRITTEN AS "null".
          *
-         * At 1:1 there is no compensation to apply, so there is no transform -
-         * and a node built by an earlier frame may still be carrying one. The
-         * helper removes the attribute in that case rather than storing the
-         * word "null", which the browser refuses as a transform and logs as an
-         * error on the sheet.
+         * The only transform a text node carries now is the caller's own (a
+         * rotation); there is no camera compensation. A node built by an earlier
+         * frame may still be carrying one, so the helper is asked to set or
+         * CLEAR it rather than store the word "null", which the browser refuses
+         * as a transform and logs as an error on the sheet.
          */
-        setTextTransform(node, at, view, options.transform || "");
+        setTextTransform(node, at, 1, options.transform || "");
 
         Object.entries(options.extra || {}).forEach(([key, value]) => {
             if (value !== undefined && value !== null) {
@@ -234,8 +238,10 @@ import canvasStroke from "./canvas-stroke-constants.js";
     /*
      * A MULTI-LINE BLOCK, as `<tspan>` lines off the first.
      *
-     * The advance is the SCREEN line height converted into the node's own
-     * camera-scaled space, so leading stays constant on screen at every zoom.
+     * The advance is the line height in DRAWING units, so the leading scales
+     * with the type (and the type with the camera). It used to be multiplied
+     * by the zoom to survive a compensation that is gone; left in, leading
+     * would grow by the zoom on top of the type already scaling with it.
      * `parseMath` sends each line through the shared expression typesetter, so
      * `T_1` renders as a real subscript wherever it appears.
      */
@@ -255,7 +261,9 @@ import canvasStroke from "./canvas-stroke-constants.js";
 
         const size = zoomedFont(options.size ?? DEFAULT_CANVAS_FONT_PX);
         const spacing = Number(options.lineSpacing) > 0 ? Number(options.lineSpacing) : 1.2;
-        const advance = Math.round(size * (zoom > 0 ? zoom : 1) * spacing * 1000) / 1000;
+
+        /* The line advance scales by the same bare zoom the type does. */
+        const advance = Math.round(size * spacing * textScale(zoom) * 1000) / 1000;
 
         list.forEach((line, index) => {
             if (index === 0) {
@@ -305,6 +313,15 @@ import canvasStroke from "./canvas-stroke-constants.js";
 
         const scriptSize = `${Math.round(SCRIPT_SCALE * 100)}%`;
 
+        /*
+         * A NESTED RUN (inside a fraction or a root) WRITES ITSELF INTO A NODE.
+         *
+         * `appendMathRuns` normally appends straight onto the `<text>`; a
+         * fraction's halves and a root's radicand belong inside their own
+         * `<tspan>`, so the same parser is called again on a child node. This is
+         * the ONE recursion point - every renderer that uses runs gets fractions
+         * and roots, and so does every renderer that later uses THIS helper.
+         */
         runs.forEach((run) => {
             if (run.type === "text") {
                 node.appendChild(globalThis.document.createTextNode(run.value));
@@ -313,6 +330,44 @@ import canvasStroke from "./canvas-stroke-constants.js";
 
             if (run.type === "accent") {
                 node.appendChild(globalThis.document.createTextNode(run.value + run.accent));
+                return;
+            }
+
+            if (run.type === "frac") {
+                /*
+                 * A FRACTION, SET INLINE: `( numerator )/( denominator )`.
+                 *
+                 * A stacked fraction needs its own block, which a single `<text>`
+                 * line cannot give without breaking the baseline of the words
+                 * around it. The parenthesised inline form is the standard linear
+                 * notation, it keeps the expression on one line beside ordinary
+                 * text, and it is what the source states (`(a)/(b)`), so the
+                 * picture and the compiled figure agree.
+                 */
+                appendMathRuns(node, "(");
+                appendRunChildren(node, run.numerator, size);
+                appendMathRuns(node, ")/(");
+                appendRunChildren(node, run.denominator, size);
+                appendMathRuns(node, ")");
+                return;
+            }
+
+            if (run.type === "root") {
+                /*
+                 * A ROOT: `√( radicand )`, with `[n]` before the sign when an
+                 * index is given (`\sqrt[3]{x}` -> `∛(x)`).
+                 */
+                const sign = run.kind === "cbrt" ? "∛" : "√";
+
+                if (run.index && run.kind !== "cbrt") {
+                    appendMathRuns(node, "[");
+                    appendRunChildren(node, run.index, size);
+                    appendMathRuns(node, "]");
+                }
+
+                appendMathRuns(node, `${sign}(`);
+                appendRunChildren(node, run.value, size);
+                appendMathRuns(node, ")");
                 return;
             }
 
@@ -327,6 +382,83 @@ import canvasStroke from "./canvas-stroke-constants.js";
         });
 
         return node;
+    }
+
+    /*
+     * WRITE A LIST OF PARSED RUNS INTO A NODE, one level down.
+     *
+     * Used by fractions and roots for their inner content. The runs are already
+     * parsed (the parser returned a tree), so their values are written directly -
+     * a `sub`/`sup` becomes a shifted `<tspan>`, ordinary text is text, an accent
+     * is its combined character. This is the same shape `appendMathRuns` writes,
+     * so an inner script looks exactly like an outer one.
+     */
+    function appendRunChildren(node, runs, size) {
+        void size;
+
+        if (!Array.isArray(runs) || !runs.length) {
+            return node;
+        }
+
+        const scriptSize = `${Math.round(SCRIPT_SCALE * 100)}%`;
+
+        runs.forEach((run) => {
+            if (!run) {
+                return;
+            }
+
+            if (run.type === "text") {
+                node.appendChild(globalThis.document.createTextNode(run.value ?? ""));
+                return;
+            }
+
+            if (run.type === "accent") {
+                node.appendChild(
+                    globalThis.document.createTextNode((run.value ?? "") + (run.accent ?? ""))
+                );
+                return;
+            }
+
+            if (run.type === "frac" || run.type === "root") {
+                /* A nested fraction or root is flattened to its value text. */
+                node.appendChild(
+                    globalThis.document.createTextNode(plainValueOfRun(run))
+                );
+                return;
+            }
+
+            const script = createSvgElement("tspan", {
+                "baseline-shift": run.type === "sub" ? "sub" : "super",
+                "font-size": scriptSize,
+                dy: run.type === "sub" ? "0.15em" : "-0.35em"
+            });
+
+            script.textContent = run.value ?? "";
+            node.appendChild(script);
+        });
+
+        return node;
+    }
+
+    /* A run's value as plain text - the linear form used for nested content. */
+    function plainValueOfRun(run) {
+        const text = (list) =>
+            (Array.isArray(list) ? list : []).map((entry) => entry?.value ?? "").join("");
+
+        if (run.type === "frac") {
+            return `(${text(run.numerator)})/(${text(run.denominator)})`;
+        }
+
+        if (run.type === "root") {
+            const sign = run.kind === "cbrt" ? "∛" : "√";
+            const index = Array.isArray(run.index) && run.index.length
+                ? `[${text(run.index)}]`
+                : "";
+
+            return `${index}${sign}(${text(run.value)})`;
+        }
+
+        return String(run.value ?? "");
     }
 
     function createSvgElement(type, attributes = {}) {
@@ -602,7 +734,7 @@ import canvasStroke from "./canvas-stroke-constants.js";
      * the source writer states - and this is the one place it becomes overlay
      * pixels at the current zoom.
      */
-    const STRUCTURAL_LINE_WIDTH = 0.6;
+    const STRUCTURAL_LINE_WIDTH = 0.5;
 
     /*
      * ========================================================
@@ -748,16 +880,6 @@ import canvasStroke from "./canvas-stroke-constants.js";
      * dash - becoming overlay pixels. NOT for a stroke, which
      * `scaledStrokeWidth` already states in the drawing's own pixels.
      */
-    function worldLength(units) {
-        const length = Number(units);
-
-        if (!Number.isFinite(length)) {
-            return 0;
-        }
-
-        return length * (Number(activeZoom) > 0 ? Number(activeZoom) : 1);
-    }
-
     /*
      * THE CAMERA'S SCALE, IN OVERLAY PIXELS PER DRAWING UNIT.
      *
@@ -774,6 +896,53 @@ import canvasStroke from "./canvas-stroke-constants.js";
         const zoom = Number(activeZoom) > 0 ? Number(activeZoom) : 1;
 
         return BASE_PIXELS_PER_UNIT * zoom;
+    }
+
+    /*
+     * ========================================================
+     * HOW MUCH A FONT SIZE GROWS WITH THE ZOOM
+     * ========================================================
+     *
+     * A canvas font size is a PIXEL size at 100% - that is the unit every role in
+     * the typography system is stated in (primary 16, secondary 14, auxiliary
+     * 12). So a text node's size is scaled by the BARE zoom, not by
+     * `cameraScale`: multiplying by `BASE_PIXELS_PER_UNIT` as well would state a
+     * 16 px label as 58 px, because one "canvas pixel" of type is not one
+     * drawing unit of geometry.
+     *
+     * This is the ONE number text scales by. There is no matching `1 / zoom`
+     * anywhere: the type grows and shrinks with the sheet, exactly as the
+     * geometry does. (The old compensation divided it back out, pinning every
+     * label to a fixed screen size - the "text flies off its box" report.)
+     */
+    function textScale(zoom = activeZoom) {
+        return Number(zoom) > 0 ? Number(zoom) : 1;
+    }
+
+    /*
+     * A LENGTH THAT BELONGS TO THE DRAWING, IN THE OVERLAY PIXELS IT IS PAINTED AT.
+     *
+     * This is the SAME conversion `engineeringToScreen` applies to a coordinate:
+     * one drawing unit is `BASE_PIXELS_PER_UNIT * zoom` overlay pixels. Stated as
+     * `cameraScale()` so there is ONE pixels-per-unit number in the pass - a
+     * symbol's reach, a beam's depth, a joint radius and a dash gap all convert
+     * through the scale their own geometry was projected through.
+     *
+     * IT READ A BARE `zoom` BEFORE, and that was the beam-thickness fault: the
+     * geometry was projected at `BASE * zoom` pixels per unit while its depth was
+     * added at only `zoom`, so a 20-unit beam drew 20 px tall on a sheet where its
+     * own outline spans 76 px - every symbol was `BASE_PIXELS_PER_UNIT` times too
+     * small against the drawing, and the generated source disagreed with the
+     * sheet about how thick the member is.
+     */
+    function worldLength(units) {
+        const length = Number(units);
+
+        if (!Number.isFinite(length)) {
+            return 0;
+        }
+
+        return length * cameraScale();
     }
 
     /*
@@ -911,15 +1080,50 @@ import canvasStroke from "./canvas-stroke-constants.js";
         activeTheme = theme;
     }
 
+    /*
+     * ========================================================
+     * THE SIZE AND TRANSFORM FOR A PIECE OF CANVAS TEXT
+     * ========================================================
+     *
+     * A painter that builds its own `<text>` node (rather than going through
+     * `textNode`) states the size and the transform itself. It must do it the
+     * SAME way: the size is a DRAWING length converted through the camera the
+     * way every coordinate beside it was, and the transform is only the caller's
+     * rotation about the node's own point.
+     *
+     * There is NO `x zoom` and NO `scale(1 / zoom)`. Those two used to cancel
+     * each other and pin every label to a fixed SCREEN size - so the words did
+     * not shrink when the student zoomed out, and slid out of the frame drawn
+     * around them. The camera now carries the type exactly as it carries the
+     * geometry: zoom out and text gets smaller, like every other mark.
+     *
+     * `sizePx` is a CANVAS font size - a pixel size at 100% (the unit the
+     * typography roles use). It is scaled by the BARE zoom (`textScale`), so the
+     * type grows and shrinks with the sheet exactly as the geometry does.
+     *
+     * `applyCanvasText(node, at, sizePx, rotation)` writes both attributes and
+     * returns the node, so a call site reads as one statement.
+     */
+    function applyCanvasText(node, at, sizePx, rotation = "") {
+        if (!node) {
+            return node;
+        }
+
+        const size = Math.round(Number(sizePx) * textScale() * 1000) / 1000;
+
+        node.setAttribute("font-size", String(size));
+
+        setTextTransform(node, at, 1, rotation);
+
+        return node;
+    }
+
 /*
- * ONLY NAMES THIS MODULE DECLARES. `TEXT_SCALE_MIN`, `TEXT_SCALE_MAX`,
- * `textScale`, `FONT_PX_MIN` and `FONT_PX_MAX` were the old zoom-multiplier
- * constants: a stored size used to be multiplied by `sqrt(zoom)` and clamped
- * between them. Text is now painted at its stored size - see `zoomedFont` - so
- * the constants went, and their names were left behind in the list below. A
- * name in an `export { }` clause that the module does not declare is a MODULE
- * LOAD ERROR in ES modules, so the whole renderer failed to load and every
- * test that boots the application failed with it.
+ * ONLY NAMES THIS MODULE DECLARES. A name in an `export { }` clause that the
+ * module does not declare is a MODULE LOAD ERROR in ES modules, so the whole
+ * renderer would fail to load. `textScale` IS declared (it is the zoom a font
+ * size scales by - see `textScale`); the old `TEXT_SCALE_MIN`, `TEXT_SCALE_MAX`,
+ * `FONT_PX_MIN` and `FONT_PX_MAX` are gone and must not be listed.
  *
  * THE LIST IS KEPT FLAT - one name per line, no comments between the names -
  * because the module-export check reads it as text.
@@ -932,6 +1136,8 @@ export {
     paintColour,
     zoomedFont,
     zoomedFontHere,
+    applyCanvasText,
+    textScale,
     textNode,
     appendTextLines,
     appendMathRuns,

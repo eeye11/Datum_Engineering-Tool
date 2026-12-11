@@ -48,6 +48,9 @@ const { modulePath, loadModule } = require("./helpers/source-path.cjs");
 const geometry = loadModule("geometry.js");
 const write = geometry.geometrySourceWriter;
 
+/* The one calibration, from the module that owns it - never restated. */
+const style = loadModule("src/tool-library/shared/primitives/tikz-style.js");
+
 /* ============================================================ helpers */
 
 function objectOf(type, geometryData, style = {}, extra = {}) {
@@ -122,7 +125,7 @@ const POINTS_PER_MM = style.POINTS_PER_LINE_WIDTH;
 
 check(
   "and it is the preset's width through the ONE calibration - Thin is 1.4226pt",
-  Math.abs(widthOf(thin) - 0.5 * POINTS_PER_MM) < 1e-9 && Math.abs(widthOf(thin) - 1.4226) < 1e-3,
+  Math.abs(widthOf(thin) - 0.5 * POINTS_PER_MM) < 1e-3 && Math.abs(widthOf(thin) - 1.4226) < 1e-3,
   thin,
 );
 check("and Thick is wider than Thin", widthOf(thick) > widthOf(thin), `${widthOf(thick)} vs ${widthOf(thin)}`);

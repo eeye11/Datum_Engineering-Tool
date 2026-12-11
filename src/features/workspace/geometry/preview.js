@@ -402,9 +402,18 @@ export function updatePreview(
      * change of state and must not become a history entry.
      */
     if (drawingState.activeTool === "dimension" && interaction.dimensionStage === "selecting" && interaction.dimensionFirstRef) {
-        const raw = resolution.rawPointerPoint || resolution.effectiveConstructionPoint;
+        /*
+         * THE PREVIEWED SECOND ENDPOINT IS THE RESOLVED POINT.
+         *
+         * The pointer has already been through the shared snapping pipeline,
+         * so `effectiveConstructionPoint` is the grid point or object snap
+         * when there was one. Reading the raw pointer here previewed an
+         * endpoint a pixel off the geometry while the click that followed
+         * landed on the snap - the preview and the commit disagreed.
+         */
+        const raw = resolution.effectiveConstructionPoint || resolution.snappedPoint || resolution.rawPointerPoint;
         if (raw) {
-            const ref = dimensionEndpointAt(raw, drawingState);
+            const ref = dimensionEndpointAt(raw, drawingState, resolution);
             interaction.dimensionRefs = [interaction.dimensionFirstRef, ref];
             interaction.dimensionChoice = endpointDimensionType(interaction.dimensionFirstRef, ref, drawingState);
             interaction.dimensionPlacement = endpointPosition(ref, drawingState);
@@ -1361,6 +1370,49 @@ export function updatePreview(
                  * load - which is how the direction came to look fixed to
                  * the body.
                  */
+                /*
+                 * THE SPAN IS SHOWN WHILE IT IS BEING CHOSEN.
+                 *
+                 * A load placed on a body asks for its region with two
+                 * clicks (start, then end). Until both are in there is no
+                 * draft - `constantLoadDraft` answers null without a start
+                 * and an end - so the student used to click twice over a
+                 * blank sheet with no sign of the span they were selecting.
+                 *
+                 * So while only ONE end is down, the region being traced
+                 * to the cursor is previewed with the same dashed span the
+                 * empty-space path draws (see `isLoadSpanPhase`): one line,
+                 * snapped through the ordinary construction point, from the
+                 * placed start to the pointer. It disappears the moment the
+                 * end is committed and the arrow field takes over.
+                 */
+                const placedStart =
+                    drawingState.interaction.loadStart;
+
+                const partialStart =
+                    placedStart &&
+                    !drawingState.interaction.loadEnd
+                        ? placedStart
+                        : null;
+
+                if (partialStart) {
+                    interaction.preview =
+                        createPreview(
+                            "line",
+                            {
+                                start: partialStart,
+                                end: point || partialStart
+                            }
+                        );
+
+                    setToolMessage(
+                        constructionFeedbackMessage(
+                            resolution,
+                            "Specify the end of the loaded span"
+                        )
+                    );
+                }
+
                 const constant =
                     constantLoadDraft(
                         drawingState.interaction,
@@ -1404,6 +1456,14 @@ export function updatePreview(
                 const magnitude =
                     Math.max(0, Number(constant?.magnitude) || 0);
 
+                /*
+                 * THE SPAN PREVIEW STANDS UNTIL THE FIELD OF ARROWS DOES.
+                 *
+                 * While only the start of the region is down the load
+                 * previewed above is the dashed span, and a field cannot be
+                 * drawn yet - so this must NOT clear it, or the span would
+                 * vanish on the very move that followed the click.
+                 */
                 interaction.preview =
                     constant && magnitude > 0
                         ? {
@@ -1459,7 +1519,7 @@ export function updatePreview(
                                 opacity: 1
                             }
                         }
-                        : null;
+                        : interaction.preview || null;
 
                 setToolMessage(
                     constructionFeedbackMessage(

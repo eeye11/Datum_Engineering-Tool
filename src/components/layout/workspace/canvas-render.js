@@ -17,6 +17,7 @@ import { IDENTITY_EXPORT } from "../../../shared/rendering/latex/export-transfor
 import { renderDrawingSource } from "../../../shared/rendering/latex/rendering-adapter.js";
 import { validateDrawingSource } from "../../../shared/rendering/latex/source-validation.js";
 import { AXIS_LABEL_FONT_PX } from "../../../shared/rendering/overlay-render.js";
+import { setSelectionCamera } from "../../../shared/selection/selection-transform.js";
 import {
     paintThemedDrawing,
     registerThemedPicture
@@ -63,6 +64,19 @@ import {
 
 const PICTURE_LAYER_CLASS = "drawing-source-layer";
 const OVERLAY_CLASS = "drawing-overlay";
+
+/*
+ * THE CAMERA A SELECTION BOX IS MEASURED AT.
+ *
+ * A diagram's reserved band, an equation's type and a label's height are
+ * stated or estimated in SCREEN pixels. The selection frame and the hit test
+ * turn them into drawing units, which needs the camera - and a caller that
+ * measures without passing a state (a box-owner test, a press on a selected
+ * feature) must still be at the zoom the student is looking at, or the frame it
+ * tests is a different shape from the one on the sheet. Registered once, here,
+ * where the camera lives.
+ */
+setSelectionCamera(() => drawingState.camera);
 
 /*
  * A sheet changed by a drag reports the pointer many times a second, and every
@@ -673,6 +687,17 @@ function positionPictureLayer(layer, bounds, state, transform = IDENTITY_EXPORT)
     layer.setAttribute("width", String(bounds.width));
     layer.setAttribute("height", String(bounds.height));
     layer.setAttribute("preserveAspectRatio", "none");
+
+    /*
+     * THE PICTURE'S TEXT SCALES WITH THE VIEWBOX, LIKE ITS GEOMETRY.
+     *
+     * A text node inside the picture inherits the camera the viewBox applies, so
+     * its glyphs grow and shrink with the drawing exactly as the lines and
+     * arrowheads do - which is how the Drawing Space matches its own generated
+     * LaTeX, where the label is a document size that scales with the figure.
+     * Nothing here counter-scales the type: a fixed-screen label would float
+     * over the drawing and detach from the dimension line it measures.
+     */
 }
 
 /*
@@ -881,6 +906,21 @@ function shownStrokeWidth(printWidth) {
     return enggCanvasStroke.screenWidthOfPrintPoints(width);
 }
 
+/*
+ * DIMENSION TEXT IS PART OF THE DRAWING, SO IT SCALES WITH IT.
+ *
+ * The compiled picture is shown through a `viewBox` that scales it by the
+ * camera, and a text node inside it inherits that scale - so a `font-size` in
+ * the picture grows with the zoom exactly as the geometry does. That is what
+ * makes the Drawing Space match its own generated LaTeX, where the label's
+ * `\fontsize` is a document size that scales with the figure.
+ *
+ * There is deliberately NO counter-scaling here. Dividing the font size by the
+ * zoom would hold the number at a fixed screen size - which floats it over the
+ * drawing as the student zooms, detaching it from the dimension line it
+ * measures. The label belongs to the drawing and must scale with it, so the
+ * picture's text is left exactly as compiled.
+ */
 function showStrokesAtScreenWidth(layer) {
     layer.querySelectorAll("[stroke-width]").forEach((element) => {
         const screenWidth = shownStrokeWidth(element.getAttribute("stroke-width"));

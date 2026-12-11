@@ -1819,10 +1819,17 @@ test("the vessel is a normal object: named, listed, selectable, hideable and del
   m.state.selection.selectedObjectIds = [];
   assert.deepEqual(m.state.selection.selectedObjectIds, [], "and deselected");
 
-  assert.equal(m.schema.writeField(vessel, "visible", false), true);
+  /*
+   * VISIBILITY IS THE HEADER'S EYE, NOT A SCHEMA ROW.
+   *
+   * `visible` is deliberately not a Features field (the panel's eye control is
+   * the one place it is written), so hiding a vessel goes through the model,
+   * exactly as that control does.
+   */
+  assert.equal(m.ds.setObjectVisible(m.state, vessel.id, false), true);
   assert.equal(vessel.visible, false, "it can be hidden");
 
-  m.schema.writeField(vessel, "visible", true);
+  m.ds.setObjectVisible(m.state, vessel.id, true);
 
   m.ds.removeObject(m.state, vessel.id);
   assert.equal(m.state.objects.length, 0, "and deleted");

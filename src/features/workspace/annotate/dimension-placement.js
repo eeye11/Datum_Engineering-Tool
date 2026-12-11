@@ -37,17 +37,44 @@ export function handleDimensionClick(
     event
 ) {
     if (drawingState.activeTool === "angle") {
-        handleAngleClick(canvasPointFromEvent(event, false) || resolution.rawPointerPoint || resolution.effectiveConstructionPoint);
+        /*
+         * THE RESOLVED POINT AND THE RESOLUTION GO TO THE ANGLE TOOL TOGETHER.
+         *
+         * The pointer ran through the shared snapping pipeline, so
+         * `effectiveConstructionPoint` is the object snap when there was one,
+         * and the resolution's `snapCandidate` names the edge the student
+         * actually aimed at. Handing both over lets the angle tool pick the
+         * SNAPPED edge rather than measuring to whichever edge is nearest a
+         * pixel - the same shared snap every other dimension tool uses.
+         */
+        handleAngleClick(
+            resolution.rawPointerPoint || canvasPointFromEvent(event, false) || resolution.effectiveConstructionPoint,
+            resolution,
+        );
         return;
     }
     if (drawingState.activeTool === "dimension") {
-        const raw = canvasPointFromEvent(event, false) || resolution.rawPointerPoint || resolution.effectiveConstructionPoint || resolution.snappedPoint;
+        /*
+         * THE CLICK IS THE RESOLVED POINT, NOT THE RAW ONE.
+         *
+         * The pointer already ran through the shared snapping pipeline (see
+         * `pointer.js`), so `effectiveConstructionPoint` is the grid point or
+         * the object snap when there was one, and the raw pointer only
+         * otherwise. Reading the raw pointer here re-measured the cursor to
+         * within a pixel and threw the snap away - which is how a dimension
+         * click could never land on a grid line or a feature exactly.
+         *
+         * The bare pointer is kept as the last resort so a click with no
+         * resolution at all (stale state, a headless caller) still has a
+         * place to go.
+         */
+        const raw = resolution.effectiveConstructionPoint || resolution.snappedPoint || resolution.rawPointerPoint || canvasPointFromEvent(event, false);
         if (!raw) return;
         const interaction = drawingState.interaction;
         if (interaction.dimensionStage === "placement") {
             commitDimension(interaction.dimensionChoice, interaction.dimensionRefs, raw);
         } else {
-            const ref = dimensionEndpointAt(raw, drawingState);
+            const ref = dimensionEndpointAt(raw, drawingState, resolution);
             const point = endpointPosition(ref, drawingState);
             if (!interaction.dimensionFirstRef) {
                 enggDrawingState.setInteraction(drawingState, {

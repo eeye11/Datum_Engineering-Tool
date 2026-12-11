@@ -22,23 +22,22 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
          * ============================================================
          *
          * A support with no member is not placed by a frame, so its angle is
-         * all there is - and it is a SCREEN angle: down the sheet is +90
-         * degrees, because screen y grows downward. A support standing in free
-         * space is drawn UPRIGHT, apex up and ground below, exactly as it is
-         * drawn under a level member - so the angle handed to the painter is
-         * `supportAngle`'s own convention (the direction AWAY from the member,
-         * measured the SVG way) rather than the stored number read as if it were
-         * 0 degrees across.
+         * all there is - and it is the same WORLD direction the selection box
+         * and the hit test read (`freeSupportOut`), turned into the SCREEN angle
+         * the painter draws with.
          *
-         * A stored angle of 0 is the factory's "not turned yet", and it means
-         * down; any other value is the student's own facing and is honoured.
+         * The stored `orientation` is in DEGREES and means "down the sheet"
+         * at 0 - down is -y in world terms, because world y grows up. The
+         * painter measures its angle SVG-style (screen y grows down), where
+         * down is +90 degrees, so the two differ by exactly 180 degrees. A free
+         * support is therefore drawn upright, apex up and ground below, exactly
+         * as it is under a level member; any other stored facing is carried
+         * round with it.
          */
         function freeSupportAngle(geometry) {
-            const stored = Number(geometry?.orientation);
+            const out = enggBodyFrames.freeSupportOut(geometry);
 
-            return Number.isFinite(stored) && stored !== 0
-                ? stored
-                : Math.PI / 2;
+            return Math.atan2(-out.y, out.x);
         }
 
         /*
@@ -405,28 +404,31 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
                         ? toScreen(placement.render)
                         : anchor;
 
+                /*
+                 * THE WORLD FRAME THE SYMBOL IS TURNED INTO - the SAME one the
+                 * source writer reads (`supportFrameFor`).
+                 *
+                 * A triangle pin / roller hangs ACROSS the member: `out` is the
+                 * member's outward normal (the side the symbol hangs) and `across`
+                 * is the member's axis.
+                 *
+                 * A FIXED support is turned AS ONE RIGID SYMBOL about the centre
+                 * of the member's THICKNESS-END face: `out` is the member's axis
+                 * pointing PAST that end - the side the hatching runs - and
+                 * `across` is the member's normal, along which its wall lies. The
+                 * symbol keeps its own proportions; only its position and turn
+                 * come from the beam, so a left end, a right end and an angled
+                 * beam all get the same support, rotated.
+                 */
+                const supportFrame = frame
+                    ? enggBodyFrames.supportFrameFor(entity, state.objects)
+                    : null;
+
                 appendSupportSymbol(
                     svg,
                     drawn,
                     entity.type,
 
-                    /*
-                     * THE SYMBOL POINTS AWAY FROM THE MEMBER.
-                     *
-                     * A NON-FIXED support uses the frame's outward angle - the
-                     * direction the member's normal points, on the side the
-                     * symbol hangs.
-                     *
-                     * THE FIXED SUPPORT USED `-placement.orientation`, which is
-                     * the member's TANGENT turned by a quarter: on a level beam
-                     * that is straight sideways, so the wall was drawn along the
-                     * member instead of across it and the fixed end looked
-                     * rotated into its own beam. Its wall runs PERPENDICULAR to
-                     * the member at its end, which is a direction across the
-                     * body, not along it - so it takes the same outward angle as
-                     * every other support, and the wall below is drawn ACROSS
-                     * that direction.
-                     */
                     frame
                         ? enggBodyFrames.supportAngle(
                             frame,
@@ -454,21 +456,39 @@ import { isConnectionType, isSupportType } from "../../model/feature-types.js";
                      * the whole symbol inside the beam. A free support has no
                      * member and no clearance to step back through.
                      */
-                    frame ? enggBodyFrames.SUPPORT_CLEARANCE : 0
+                    frame ? enggBodyFrames.SUPPORT_CLEARANCE : 0,
+
+                    /* The symbol's world frame, when it is attached to a body. */
+                    supportFrame
+                        ? { out: supportFrame.out, across: supportFrame.across }
+                        : null
                 );
 
                 /*
-                 * A short stem from the attachment out to the symbol.
+                 * A SHORT STEM FROM THE ATTACHMENT OUT TO THE SYMBOL - ONLY
+                 * WHEN THE SYMBOL ACTUALLY STANDS OFF THE FACE.
                  *
-                 * It is what makes the two separate positions
-                 * LEGIBLE: without it a support drawn clear of the beam
-                 * looks like it is simply floating near it, and the
-                 * student cannot see that it is attached to the
-                 * centreline rather than hovering beside the member.
+                 * The stem exists to make a support that is drawn CLEAR of the
+                 * beam legible: without it such a symbol looks like it is
+                 * floating near the member rather than attached to its
+                 * centreline. That clearance is zero (`SUPPORT_FACE_CLEARANCE`),
+                 * so the apex sits exactly ON the member's face and there is no
+                 * separate position to make legible.
+                 *
+                 * Drawn anyway, the stem runs from the ATTACHMENT (on the
+                 * centreline, INSIDE the beam) out to the face - a line crossing
+                 * the member's own body. On the sheet that reads as a separation
+                 * line between the support and the beam, and the generated source
+                 * has no such line because it writes only the symbol. So the stem
+                 * is drawn ONLY when there is a real gap to bridge, which keeps
+                 * the canvas and the source agreeing.
                  */
+                const standoff = Number(enggBodyFrames.SUPPORT_CLEARANCE) || 0;
+
                 if (
                     placement &&
-                    attachmentPoint
+                    attachmentPoint &&
+                    standoff > 1e-9
                 ) {
                     const from =
                         toScreen(attachmentPoint);

@@ -462,8 +462,19 @@ test("and every declared width is a nominal preset at the drawing's one factor",
    * presets - which is the whole contract in one assertion.
    */
   const factor = exportTransformFor(drawingState.objects).factor;
-  const { THICKNESS_PRESETS } = require(locate("tikz-style.js"));
-  const presets = Object.values(THICKNESS_PRESETS);
+  const style = require(locate("tikz-style.js"));
+  const { THICKNESS_PRESETS } = style;
+  /*
+   * THE PRESETS ARE MODEL UNITS; A DECLARED WIDTH IS POINTS.
+   *
+   * One unit of `lineWidth` is one drawing millimetre, written as
+   * `preset x POINTS_PER_LINE_WIDTH` points. Dividing the declared pt width by
+   * the export factor gives back that POINT figure, so it is compared with the
+   * presets converted, not with the bare model numbers.
+   */
+  const presets = Object.values(THICKNESS_PRESETS).map(
+    (preset) => preset * style.POINTS_PER_LINE_WIDTH,
+  );
 
   for (const width of declared) {
     const nominal = width / factor;

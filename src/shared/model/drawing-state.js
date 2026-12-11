@@ -256,7 +256,15 @@ function createDrawingState() {
              */
             lineWidth: "thin",
             lineType: "solid",
-            opacity: 1
+            opacity: 1,
+            /*
+             * THE TYPE A NEW PIECE OF TEXT IS DRAWN AT - the primary role of
+             * the shared typography system (\u00a7`canvas-typography.js`), so a
+             * note starts at the size the control shows with nothing selected.
+             * It is the DEFAULT only: an object that already stores a size keeps
+             * it, and a student's choice overwrites this, never the reverse.
+             */
+            fontSize: 16
         },
         /*
          * SELECT IS THE DEFAULT, and was `null`.
@@ -871,8 +879,27 @@ function drawnArrowLength(options) {
  */
 
 
+/**
+ * THE SIZE A NEW PIECE OF TEXT IS DRAWN AT.
+ *
+ * ONE reading of the document's quick-access default, so every text-bearing
+ * factory (an annotate of any kind, a dimension, a math equation) starts at the
+ * SAME size the control shows with nothing selected - and a restored object
+ * with no size takes the same one. `fallback` is the factory's own role default
+ * for the types whose size is not the student's to set.
+ */
+function styleDefaultFontSize(document, fallback = null) {
+    const wanted = Number(document?.styleDefaults?.fontSize);
+
+    if (document && Array.isArray(document.objects) && Number.isFinite(wanted) && wanted > 0) {
+        return Math.min(96, Math.max(8, wanted));
+    }
+
+    return fallback;
+}
+
 /* The feature types that carry canvas text, and so take the default size. */
-const TEXT_DEFAULT_TYPES = Object.freeze(["annotate", "dimension"]);
+const TEXT_DEFAULT_TYPES = Object.freeze(["annotate", "dimension", "math-equation"]);
 
 const geometryFactories = {
     line: (start, end, options) =>
@@ -1098,7 +1125,7 @@ const geometryFactories = {
             {
                 start,
                 end,
-                depth: 12
+                depth: 6
             },
             options
         ),
@@ -1983,6 +2010,11 @@ function applyStyleDefaultFontSize(document, object) {
         return object;
     }
 
+    /*
+     * THE FACTORY'S OWN STYLE IS PASSED THROUGH `style`. A tool that stated a
+     * size of its own in `style` keeps it; an annotate factory passes no style
+     * (`options.style` is undefined here), so it takes the default.
+     */
     const style = object.style || {};
 
     if (Number(style.fontSize) > 0 || Number(style.labelSize) > 0) {
@@ -1998,7 +2030,7 @@ function applyStyleDefaultFontSize(document, object) {
         return object;
     }
 
-    const wanted = Number(document.styleDefaults?.fontSize);
+    const wanted = styleDefaultFontSize(document);
 
     if (!Number.isFinite(wanted) || wanted <= 0) {
         return object;
@@ -2008,7 +2040,7 @@ function applyStyleDefaultFontSize(document, object) {
         ...object,
         style: {
             ...style,
-            fontSize: Math.min(96, Math.max(8, wanted)),
+            fontSize: wanted,
         },
     };
 }
@@ -2756,9 +2788,7 @@ function commitDrawingChange(state, previousObjects) {
  * on one style and only when that field cannot mean anything.
  */
 function normaliseRestoredFontSizes(state) {
-    const fallback = Number(state?.styleDefaults?.fontSize) > 0
-        ? Math.min(96, Math.max(8, Number(state.styleDefaults.fontSize)))
-        : 16;
+    const fallback = styleDefaultFontSize(state, 16);
 
     state.objects.forEach((object) => {
         if (!object || !TEXT_DEFAULT_TYPES.includes(object.type)) {

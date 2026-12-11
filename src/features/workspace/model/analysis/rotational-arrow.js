@@ -326,19 +326,19 @@ function arcPath(arc) {
  */
 function headPoints(arc, headSizePx) {
     /*
-     * THE SIZE IS THE CALLER'S, WITHIN A SANE RANGE.
+     * THE SIZE IS THE CALLER'S.
      *
-     * The ceiling used to be 16 px, which was fine while the head was sized
-     * from the line weight alone and the arc was small. Now that the head
-     * follows the ARC's radius, a moment drawn large - a resized symbol, or a
-     * 16-unit default carried through a zoomed view - needs a head bigger than
-     * 16 px to stay in proportion to the curve it terminates. The range still
-     * bounds it: below a few pixels it stops reading as an arrow, and past a
-     * third of the circle it would overlap the arc's own opening.
+     * The caller now states the head in the DRAWING's units (converted through
+     * the camera), so it already holds the same fraction of the arc at every
+     * zoom. This used to clamp to a fixed `[5, 34]` SCREEN range here, which
+     * re-broke that: the upper bound held the head while the arc grew at high
+     * zoom, and the lower bound held it while the arc shrank at low zoom - the
+     * head's apparent size changed with the zoom. Only a tiny absolute floor
+     * remains, so a degenerate head cannot vanish; there is no screen cap.
      */
     const size = Math.max(
-        5,
-        Math.min(34, Number(headSizePx) || 9)
+        2,
+        Number(headSizePx) || 9
     );
 
     const angle = Math.atan2(arc.tangent.y, arc.tangent.x);

@@ -183,6 +183,41 @@ export const LINE_SPACING = 1.2;
  */
 export const BASE_PIXELS_PER_UNIT = (72.27 / 25.4) * (96 / 72);
 
+/*
+ * ============================================================
+ * THE TYPE UNIT - ONE CANVAS FONT PIXEL, IN DRAWING UNITS
+ * ============================================================
+ *
+ * A CANVAS FONT SIZE IS A SCREEN PIXEL SIZE AT 100% (16 px, the primary role),
+ * and the canvas draws type through the SAME camera it draws geometry through
+ * (`applyCanvasText` / `textNode` paint `size x zoom` overlay pixels). One
+ * drawing unit is `BASE_PIXELS_PER_UNIT` of those pixels, so ONE CANVAS FONT
+ * PIXEL IS `1 / BASE_PIXELS_PER_UNIT` DRAWING UNITS.
+ *
+ * This constant is that one coefficient, stated once. It converts a canvas font
+ * size into the drawing units the type actually occupies, so every box measured
+ * around type - the selection frame, the in-place editor's field, the callout
+ * balloon - is sized in the SAME unit as the glyphs it encloses.
+ *
+ * IT USED TO BE ASSUMED TO BE 1, in the wrong direction. A note measured its
+ * width as `characters x fontSize x 0.62` DRAWING units while the canvas painted
+ * the same glyphs at `fontSize x zoom` overlay pixels - so the words took
+ * `fontSize x zoom / BASE` drawing units and the box reserved
+ * `fontSize x BASE` of them (after the camera projected it). The box was
+ * `BASE x BASE` too large at 100%, and the error was a CONSTANT, not a zoom
+ * correction, which is why it looked like a zoom problem and never settled.
+ *
+ * At 100% zoom: overlay pixels = drawing units x BASE_PIXELS_PER_UNIT, and the
+ * font-size painted is `canvasPx x 1` - so one canvas font pixel is
+ * `1 / BASE_PIXELS_PER_UNIT` drawing units.
+ */
+export const TEXT_UNIT_DRAWING_UNITS = 1 / BASE_PIXELS_PER_UNIT;
+
+/* One canvas font size, as the drawing length the glyphs occupy. */
+export function textSizeInDrawingUnits(size) {
+  return fontSizeOf(size, DEFAULT_CANVAS_FONT_PX) * TEXT_UNIT_DRAWING_UNITS;
+}
+
 /* ============================================================
  * VALIDATION
  * ============================================================ */
@@ -327,42 +362,51 @@ export function textFontAttributes(typography, zoom = 1) {
 }
 
 /*
- * THE INVERSE-ZOOM COMPENSATION, or null at 1:1.
+ * TEXT SCALES WITH THE DRAWING - THERE IS NO ZOOM COMPENSATION.
  *
- * Exported separately because a caller that rotates text (a dimension label on
- * an angled dimension, a rotated note) must COMPOSE this with its own transform
- * rather than replace it: rotation is about the same anchor point, so
- * `rotate(a) scale(1/zoom)` about the anchor keeps both properties at once.
+ * A `<text>` in the overlay inherits the camera, so its `font-size` grows and
+ * shrinks with the zoom exactly as the lines and arrowheads do: zoom out and
+ * the words get smaller, like everything else on the sheet. That is the one
+ * rule the Drawing Space follows, and this function is what used to break it.
+ *
+ * It used to return `scale(1 / zoom)` - a counter-scale that held every label
+ * at a fixed SCREEN size while the geometry around it magnified. The words then
+ * refused to shrink as the student zoomed out (and ballooned as they zoomed
+ * in), sliding away from the frame that was supposed to contain them. The
+ * compensation is gone: there is nothing to divide out, at any zoom.
+ *
+ * The name is kept so every caller that composes a rotation with this keeps
+ * working: it now only ever states the rotation, never a camera inverse.
  */
 export function compensationFor(zoom = 1) {
-  const view = Number(zoom) > 0 ? Number(zoom) : 1;
+  void zoom;
 
-  return view === 1 ? null : `scale(${round(1 / view, 6)})`;
+  return null;
 }
 
 /*
- * THE SIZE A NODE'S ATTRIBUTE STATES, so that the camera scaling and the
- * inverse transform cancel on screen.
+ * THE SIZE A NODE'S ATTRIBUTE STATES.
  *
- * The glyph is drawn inside an SVG the camera already scales by `zoom`, so its
- * `font-size` must carry that scale for `scale(1 / zoom)` to divide it back
- * out. At 1:1 this is the size itself - the attribute a test, a screenshot and
- * the source all expect.
+ * The glyph is drawn in DRAWING units and the camera carries it, exactly as it
+ * carries every coordinate - so the attribute is the stated size itself, at
+ * every zoom. It used to be multiplied by the zoom to cancel a `scale(1/zoom)`
+ * that no longer exists; multiplying now would only make the type grow by the
+ * square of the zoom.
  */
 export function fontScaleForZoom(size, zoom = 1) {
-  const view = Number(zoom) > 0 ? Number(zoom) : 1;
-  const value = fontSizeOf(size, DEFAULT_CANVAS_FONT_PX);
+  void zoom;
 
-  return view === 1 ? value : round(value * view, 3);
+  return fontSizeOf(size, DEFAULT_CANVAS_FONT_PX);
 }
 
 /*
- * THE TRANSFORM A TEXT NODE IS GIVEN: invariant to the camera.
+ * THE TRANSFORM A TEXT NODE IS GIVEN: the caller's rotation about the anchor,
+ * and nothing else.
  *
  * `at` is the projected (screen) anchor; `transform` is whatever rotation or
  * mirror the caller wants - it is applied INSIDE the translation, so it turns
- * about the anchor. The compensation is appended last, so it scales the rotated
- * glyphs without touching where they sit.
+ * about the anchor. There is no camera compensation appended any more: the type
+ * scales with the drawing (see `compensationFor`).
  */
 export function textTransform(at, zoom = 1, transform = "") {
   const compensation = compensationFor(zoom);
@@ -444,12 +488,17 @@ export function textWidthEstimate(text, size, options = {}) {
     Number(options.characterWidth) > 0 ? Number(options.characterWidth) : 0.62;
   const weight = options.bold === true ? 1.06 : 1;
 
-  return (
-    Math.max(1, longest) *
-    fontSizeOf(size, DEFAULT_CANVAS_FONT_PX) *
-    factor *
-    weight
-  );
+  /*
+   * A CANVAS FONT SIZE IS A SCREEN SIZE, SO IT IS CONVERTED INTO THE DRAWING
+   * LENGTH THE GLYPHS OCCUPY (see `TEXT_UNIT_DRAWING_UNITS`). Callers that
+   * already pass a drawing-unit size state `sizeIsDrawingUnits: true`, so the
+   * conversion is never applied twice.
+   */
+  const sizeInUnits = options.sizeIsDrawingUnits === true
+    ? fontSizeOf(size, DEFAULT_CANVAS_FONT_PX)
+    : textSizeInDrawingUnits(size);
+
+  return Math.max(1, longest) * sizeInUnits * factor * weight;
 }
 
 export function textHeightEstimate(text, size, options = {}) {
@@ -459,7 +508,11 @@ export function textHeightEstimate(text, size, options = {}) {
       ? Number(options.lineSpacing)
       : LINE_SPACING;
 
-  return lines * fontSizeOf(size, DEFAULT_CANVAS_FONT_PX) * spacing;
+  const sizeInUnits = options.sizeIsDrawingUnits === true
+    ? fontSizeOf(size, DEFAULT_CANVAS_FONT_PX)
+    : textSizeInDrawingUnits(size);
+
+  return lines * sizeInUnits * spacing;
 }
 
 /* ============================================================
@@ -589,22 +642,24 @@ export function textEntryMetricsAt(scale, text = "") {
   const firstLine = String(text ?? "").split("\n")[0];
 
   /*
-   * THE TYPE, IN SCREEN PIXELS.
+   * THE TYPE, AS STATED (points of paper).
    *
-   * 14 pt of the drawing, and that is what is drawn on screen - the field's type
-   * is a canvas text size, so it is never multiplied by the camera. It is NOT
-   * put through `fontSizeOf`, which CLAMPS into the role range (8-96): that is
-   * for a size a student stores, and applying it to a size stated in the
-   * drawing's own units inflated a 14 pt label to 96 px.
+   * The box's width is measured in the same unit as its definition, so the
+   * estimate below uses the DEFINITION's size - a width in points is a width in
+   * points. The camera is applied once, at the end, to both the box and the
+   * type (`fontSizePx`), so the field always holds the note it is writing. It
+   * is NOT put through `fontSizeOf`, which CLAMPS into the role range (8-96):
+   * that is for a size a student stores, and applying it to a size stated in
+   * points inflated a 14 pt label to the maximum.
    */
-  const fontSizePx = TEXT_ENTRY_BOX_PT.fontSize;
+  const typePt = TEXT_ENTRY_BOX_PT.fontSize;
 
   /* One character's width, generously, as the shortest a caret needs. */
-  const caret = fontSizePx * 0.62;
+  const caret = typePt * 0.62;
 
   const content =
     firstLine.length > 0
-      ? textWidthEstimate(firstLine, fontSizePx) + caret
+      ? textWidthEstimate(firstLine, typePt, { sizeIsDrawingUnits: true }) + caret
       : 0;
 
   /*
@@ -621,7 +676,9 @@ export function textEntryMetricsAt(scale, text = "") {
     widthPt,
     heightPt: TEXT_ENTRY_BOX_PT.height,
     minWidthPt: TEXT_ENTRY_BOX_PT.minWidth,
-    fontSizePt: fontSizePx,
+
+    /* The definition's own type size, in points of paper (never the camera's). */
+    fontSizePt: TEXT_ENTRY_BOX_PT.fontSize,
     paddingXPt: TEXT_ENTRY_BOX_PT.paddingX,
     paddingYPt: TEXT_ENTRY_BOX_PT.paddingY,
 
@@ -632,14 +689,30 @@ export function textEntryMetricsAt(scale, text = "") {
     paddingX: TEXT_ENTRY_BOX.paddingX,
     paddingY: TEXT_ENTRY_BOX.paddingY,
 
-    /* Screen pixels: the box scaled by the camera, the type as it is drawn. */
+    /*
+     * THE BOX IN SCREEN PIXELS - AND THE TYPE IN IT BY THE SAME SCALE.
+     *
+     * The box is a rectangle of the DRAWING, so it grows with the camera. The
+     * field's type must grow with it: a field whose box doubled while its glyphs
+     * stayed 14 px no longer held what the sheet will draw there, and the words
+     * slid out of their own box as the sheet was magnified.
+     *
+     * ONE SCALE FOR BOTH. `fontSizePx` is read back off the conversion every
+     * other length here uses, so the box, its padding and its type are one
+     * consistent set at every zoom - the field matches the note it is writing,
+     * in both its dimensions AND its type size.
+     *
+     * (It used to be a constant 14 px while the box scaled, which is why the
+     * text "flew off" during a zoom: the box stayed the size of the note, the
+     * glyphs did not.)
+     */
     widthPx: pointsToPixels(widthPt, k / BASE_PIXELS_PER_UNIT),
     heightPx: pointsToPixels(TEXT_ENTRY_BOX_PT.height, k / BASE_PIXELS_PER_UNIT),
     minWidthPx: pointsToPixels(TEXT_ENTRY_BOX_PT.minWidth, k / BASE_PIXELS_PER_UNIT),
-    fontSizePx,
+    fontSizePx: pointsToPixels(TEXT_ENTRY_BOX_PT.fontSize, k / BASE_PIXELS_PER_UNIT),
     paddingXPx: pointsToPixels(TEXT_ENTRY_BOX_PT.paddingX, k / BASE_PIXELS_PER_UNIT),
     paddingYPx: pointsToPixels(TEXT_ENTRY_BOX_PT.paddingY, k / BASE_PIXELS_PER_UNIT),
-    lineHeightPx: fontSizePx * LINE_SPACING,
+    lineHeightPx: pointsToPixels(TEXT_ENTRY_BOX_PT.fontSize, k / BASE_PIXELS_PER_UNIT) * LINE_SPACING,
 
     /* What one drawn pixel is worth in points, for a caller fitting text. */
     pointsPerPixel,

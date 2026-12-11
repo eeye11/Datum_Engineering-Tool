@@ -184,12 +184,27 @@ export function supportSymbol(type, sizeValue = SUPPORT_DEFAULT_SIZE) {
 
   if (type === "fixed-support") {
     /*
-     * A WALL AT THE MEMBER'S END.
+     * A WALL AT THE MEMBER'S THICKNESS-END FACE.
      *
-     * The wall runs ACROSS the member at the contact point - u = 0 - and its
-     * hatching stands on the far side, AWAY from the member. On a left end that
-     * is to the left, on a right end to the right: the caller's `out` direction
-     * is already the side the member is not on, so one drawing serves both.
+     * The wall runs ACROSS the member at the contact point - u = 0, which the
+     * caller puts at the centre of the beam's end cap - along `v` (the beam's
+     * thickness), and its hatching stands on the far side, AWAY from the
+     * member, along `+u`. The caller derives `out` from the beam and the end
+     * the support is built into, so one drawing serves a left end, a right end
+     * and any beam attitude: the whole symbol is simply turned about its
+     * contact point.
+     */
+    /*
+     * THE SYMBOL IS RIGID: the wall's half-length is its own proportion of
+     * `size`, exactly as every other shape in this module is. It is NOT the
+     * member's depth - stretching it to the beam would compress the whole
+     * symbol to a thin bar on a slim beam and is a resizing of the student's
+     * support, not a rotation of it.
+     *
+     * The symbol is placed on the member's THICKNESS-END FACE by the caller
+     * (`supportPlacement`), which puts the contact point on the cap centre and
+     * points `+u` away from the body; only the wall's POSITION and TURN change
+     * with the beam, never its length.
      */
     const half = at(p.fixedWallHalfLength);
 

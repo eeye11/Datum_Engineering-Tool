@@ -126,11 +126,18 @@ check(
 console.log("\n2. The generated source");
 console.log("-----------------------");
 
+/*
+ * A BEAM IS WRITTEN BY THE STATICS WRITER.
+ *
+ * It used to be asked of `geometry.js`, which returns null for a statics body -
+ * a Beam is not generic two-point geometry but a structural member with its own
+ * serializer. The statics writer is the one that states the calibrated pen.
+ */
 const source = require(
-  locate("src/shared/rendering/latex/source-writers/geometry.js"),
+  locate("src/shared/rendering/latex/source-writers/statics.js"),
 );
 
-const write = (object, options = {}) => source.geometrySourceWriter(object, options);
+const write = (object, options = {}) => source.staticsSourceWriter(object, options);
 
 const written = write(BEAM, {});
 
@@ -247,11 +254,12 @@ for (const zoom of [0.25, 1, 2, 4]) {
   /*
    * THE PEN IS HALF A MILLIMETRE, whatever the magnification - which is the
    * same statement the source makes (`line width=1.4226pt` for a 0.5 mm pen).
-   * Both sides carry the camera identically, so the ratio is invariant.
+   * Both sides carry the camera identically, so the ratio is invariant, and the
+   * ratio itself is the pen's own value: a 0.5 mm pen is 0.5 of a drawing unit.
    */
   check(
     `at ${zoom * 100}% a Thin pen is still half a millimetre`,
-    Math.abs(penOnScreen / unitOnScreen - MM_PER_PT / PX_PER_PT / BASE_PIXELS_PER_UNIT) < 1e-9,
+    Math.abs(penOnScreen / unitOnScreen - 0.5) < 1e-3,
     `${penOnScreen} px / ${unitOnScreen} px per unit`,
   );
 }

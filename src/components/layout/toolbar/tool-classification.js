@@ -128,6 +128,15 @@ export const POINT_TOOLS = [
      * own first click. Asked beside the twins they mirror, so the three stay
      * in step by construction.
      */
+    /*
+     * THE DYNAMICS PLACEMENT TOOLS PLACE ON ONE CLICK.
+     *
+     * A Particle and a Reference Point are finished by a single aimed click.
+     * The Angular Vector is NOT here: it is drawn centre-out by a drag (centre
+     * to radius point), so it is an ordinary path-style tool and must not be
+     * treated as "placed by a click" - which is what left it with nothing to
+     * drag and a fixed default sweep.
+     */
     "dynamics-particle",
     "dynamics-reference-point",
 
