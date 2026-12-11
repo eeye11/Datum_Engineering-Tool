@@ -110,9 +110,10 @@ test("a load's span is previewed after its start is placed", () => {
   const drawn = state.interaction.preview;
 
   assert.ok(drawn, "the span is previewed while the end is being chosen");
-  assert.deepEqual(drawn.start, start);
-  assert.equal(drawn.end.x, 120);
-  assert.equal(drawn.end.y, 0);
+  assert.equal(drawn.type, "line");
+  assert.deepEqual(drawn.geometry.start, start);
+  assert.equal(drawn.geometry.end.x, 120);
+  assert.equal(drawn.geometry.end.y, 0);
 });
 
 test("the span preview follows the cursor", () => {
@@ -129,10 +130,10 @@ test("the span preview follows the cursor", () => {
   preview.updatePreview(resolutionAt({ x: 170, y: 0 }));
   const far = { ...state.interaction.preview };
 
-  assert.deepEqual(near.start, start);
-  assert.deepEqual(far.start, start, "the placed end does not move");
-  assert.notEqual(near.end.x, far.end.x, "the moving end follows the pointer");
-  assert.equal(far.end.x, 170);
+  assert.deepEqual(near.geometry.start, start);
+  assert.deepEqual(far.geometry.start, start, "the placed end does not move");
+  assert.notEqual(near.geometry.end.x, far.geometry.end.x, "the moving end follows the pointer");
+  assert.equal(far.geometry.end.x, 170);
 });
 
 test("the span preview ends at the snapping construction point", () => {
@@ -152,8 +153,8 @@ test("the span preview ends at the snapping construction point", () => {
     effectiveConstructionPoint: { x: 200, y: 0 },
   });
 
-  assert.equal(state.interaction.preview.end.x, 200);
-  assert.equal(state.interaction.preview.end.y, 0);
+  assert.equal(state.interaction.preview.geometry.end.x, 200);
+  assert.equal(state.interaction.preview.geometry.end.y, 0);
 });
 
 test("the span preview gives way to the arrow field", () => {
@@ -166,7 +167,7 @@ test("the span preview gives way to the arrow field", () => {
 
   preview.updatePreview(resolutionAt({ x: 140, y: 0 }));
 
-  assert.equal(state.interaction.preview?.id, undefined);
+  assert.equal(state.interaction.preview?.type, "line");
 
   /* Both ends are now in: the region exists and the vector step begins. */
   state.interaction.phase = "distributed-load-vector";
@@ -178,6 +179,7 @@ test("the span preview gives way to the arrow field", () => {
   const drawn = state.interaction.preview;
 
   assert.ok(drawn, "the region is previewed in the vector step");
-  assert.equal(drawn.start?.x, 40);
-  assert.equal(drawn.end?.x, 140);
+  assert.equal(drawn.type, "load");
+  assert.equal(drawn.geometry.start.x, 40);
+  assert.equal(drawn.geometry.end.x, 140);
 });
