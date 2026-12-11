@@ -36,7 +36,7 @@ const TOOLS = [
     ["ANNOTATE", "dimension", null, "line", ["c:0.25,0.6", "c:0.7,0.6", "c:0.475,0.45"]],
     ["ANNOTATE", "angle", null, "angle", ["edge:0", "edge:1", "c:0.35,0.45"]],
     ["ANNOTATE", "note", null, null, ["c:0.3,0.55"]],
-    ["ANNOTATE", "label", null, "line", ["c:0.475,0.6"]],
+    ["ANNOTATE", "label", null, "line", ["d:0.475,0.6,0.6,0.35"]],
     ["ANNOTATE", "callout", null, "line", ["c:0.475,0.6", "c:0.6,0.35"]],
     ["ANNOTATE", "symbol"], ["ANNOTATE", "table"],
     ["STATICS", "body", "particle"], ["STATICS", "body", "rigid-body", null, ["d:0.3,0.55,0.6,0.35"]],
